@@ -14,7 +14,7 @@ export type EditableContact = { id: string; name: string; phone: string | null; 
 
 /** Corrects a contact that has no property linked. Saving never searches or spends. */
 export function ContactEditDialog({ contact, onClose, onSaved }: {
-  contact: EditableContact | null; onClose: () => void; onSaved: () => void;
+  contact: EditableContact | null; onClose: () => void; onSaved: (saved: EditableContact) => void;
 }) {
   const { language } = useLanguage();
   const L = (en: string, es: string) => (language === "es" ? es : en);
@@ -33,7 +33,7 @@ export function ContactEditDialog({ contact, onClose, onSaved }: {
     onSuccess: (r) => {
       if (!r.ok) { setProblem(r.code); return; }
       toast.success(L("Contact saved — no search was run", "Contacto guardado — no se hizo ninguna búsqueda"));
-      onSaved(); onClose();
+      onSaved({ id: contact!.id, name: r.name, phone: r.phone, email: r.email }); onClose();
     },
     onError: () => setProblem("save_failed"),
   });

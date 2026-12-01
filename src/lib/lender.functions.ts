@@ -274,21 +274,10 @@ export const getPortfolio = createServerFn({ method: "GET" })
 
     // Contacts kept without a property. Listed separately: they are never counted in
     // client totals, capacity or any loan/equity figure below.
-    const { data: contactRows, error: coErr } = await (context.supabase as any).rpc(
-      "book_contact_only_rows",
-      { p_book: data.id },
-    );
-    if (coErr) throw new Error("Couldn't load contacts without a property.");
-    const contacts = ((contactRows ?? []) as any[]).map((r) => ({
-      id: r.staged_id as string,
-      batchId: r.batch_id as string,
-      name: (r.contact_name ?? "") as string,
-      phone: (r.contact_phone ?? null) as string | null,
-      email: (r.contact_email ?? null) as string | null,
-      edited: !!r.edited,
-      canEdit: !!r.can_edit,
-      searchCount: Number(r.search_count ?? 0),
-    }));
+    const { listBookContacts } = await import("./staged-contacts.server");
+    const contacts = await listBookContacts(context.supabase, data.id);
+    const { uploadReverseEnabled } = await import("./upload-reverse");
+    const ownerSearchEnabled = uploadReverseEnabled(context.userId, process.env["UPLOAD_REVERSE_ENABLED"], process.env["MIXED_UPLOAD_USER_IDS"]);
 
     const homeownerIds = (clients ?? [])
       .map((c: any) => c.homeowner_id)
@@ -424,6 +413,7 @@ export const getPortfolio = createServerFn({ method: "GET" })
       top_refi_opportunities: topRefi,
       clients: enriched,
       contacts,
+      ownerSearchEnabled,
     };
   });
 

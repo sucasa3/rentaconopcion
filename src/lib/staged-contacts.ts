@@ -44,3 +44,36 @@ export const CONTACT_EDIT_MESSAGES: Record<ContactEditCode, { en: string; es: st
   duplicate_contact: { en: "Another contact in this book already uses that phone or email.", es: "Otro contacto de esta cartera ya usa ese teléfono o correo." },
   save_failed: { en: "Couldn't save. Nothing was changed.", es: "No se pudo guardar. No se cambió nada." },
 };
+
+export type ContactOnlyRow = {
+  id: string; batchId: string; name: string; phone: string | null; email: string | null;
+  edited: boolean; canEdit: boolean; searchCount: number;
+};
+
+const onlyDigits = (v: string) => v.replace(/\D/g, "");
+
+/** Search text only — segment chips, status filters and paging belong to homes, not to these contacts. */
+export function matchContactOnly(rows: ContactOnlyRow[], query: string): ContactOnlyRow[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return rows;
+  const qd = onlyDigits(q);
+  return rows.filter((c) => c.name.toLowerCase().includes(q) || (c.email ?? "").toLowerCase().includes(q)
+    || (qd.length >= 3 && onlyDigits(c.phone ?? "").includes(qd)));
+}
+
+/**
+ * One results area for a roster: homes that pass the search and filters, plus retained contacts
+ * that pass the search. Contacts are never added to the home count, and "nothing found" is only
+ * true when neither list has a match.
+ */
+export function rosterResults(propertyMatches: number, contacts: ContactOnlyRow[], query: string) {
+  const searching = query.trim().length > 0;
+  const contactMatches = matchContactOnly(contacts, query);
+  return {
+    searching,
+    contactMatches,
+    /** Matching contacts sit directly under the search box while searching, under the list otherwise. */
+    contactsFirst: searching && contactMatches.length > 0,
+    showNoMatch: propertyMatches === 0 && (!searching || contactMatches.length === 0),
+  };
+}

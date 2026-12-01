@@ -10,6 +10,8 @@ import { BusinessShell } from "@/components/business-shell";
 import { AgentCoveragePanel } from "@/components/agent-coverage-panel";
 import { GuidedOnboarding } from "@/components/guided-onboarding";
 import { CopilotSearch } from "@/components/copilot-search";
+import { ContactOnlyList, RosterResultCount } from "@/components/contact-only-list";
+import { rosterResults } from "@/lib/staged-contacts";
 import { useUserId } from "@/hooks/use-user-id";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { readOnboarding } from "@/lib/onboarding";
@@ -465,6 +467,7 @@ function AgentPortfolio() {
   }, [data, band, search, statusParam]);
 
 
+  const results = rosterResults(filtered.length, data?.contacts ?? [], search);
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageRows = filtered.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
 
@@ -640,11 +643,23 @@ function AgentPortfolio() {
                   </span>
                 </div>
 
+                {results.searching && (
+                  <RosterResultCount homes={filtered.length} contacts={results.contactMatches.length}
+                    homesLabel={{ en: ["household", "households"], es: ["hogar", "hogares"] }} />
+                )}
+                {/* Matching contacts sit directly under search; homes follow. */}
+                {results.contactsFirst && (
+                  <ContactOnlyList portfolioId={id} contacts={data.contacts ?? []} query={search}
+                    figures={[t("biz.apd.th_value"), t("biz.apd.th_equity")]} ownerSearch={!!data.ownerSearchEnabled} first={true} />
+                )}
+
                 <div className="mt-4 space-y-3 md:hidden">
                   {pageRows.length === 0 ? (
-                    <p className="py-6 text-center text-sm text-muted-foreground">
-                      {t("biz.apd.no_match")}
-                    </p>
+                    results.showNoMatch ? (
+                      <p className="py-6 text-center text-sm text-muted-foreground">
+                        {t("biz.apd.no_match")}
+                      </p>
+                    ) : null
                   ) : (
                     pageRows.map((c: any) => (
                       <PersonCard
@@ -680,7 +695,7 @@ function AgentPortfolio() {
                   )}
                 </div>
 
-                <div className="mt-4 hidden overflow-x-auto md:block">
+                <div className={`mt-4 overflow-x-auto ${pageRows.length === 0 && !results.showNoMatch ? "hidden" : "hidden md:block"}`}>
                   <table className="w-full min-w-[980px] text-left text-sm">
                     <thead>
                       <tr className="border-b border-border text-xs uppercase text-muted-foreground">
@@ -758,7 +773,7 @@ function AgentPortfolio() {
                           </td>
                         </tr>
                       ))}
-                      {pageRows.length === 0 && (
+                      {pageRows.length === 0 && results.showNoMatch && (
                         <tr>
                           <td colSpan={9} className="py-8 text-center text-muted-foreground">
                             {t("biz.apd.no_match")}
@@ -798,6 +813,12 @@ function AgentPortfolio() {
                       </button>
                     </div>
                   </div>
+                )}
+
+                {/* Contacts kept without a property: outside band filters and paging */}
+                {!results.contactsFirst && (
+                  <ContactOnlyList portfolioId={id} contacts={data.contacts ?? []} query={search}
+                    figures={[t("biz.apd.th_value"), t("biz.apd.th_equity")]} ownerSearch={!!data.ownerSearchEnabled} first={false} />
                 )}
               </div>
 

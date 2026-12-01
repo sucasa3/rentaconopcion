@@ -15,7 +15,8 @@ import { useT } from "@/lib/i18n";
 import type { TranslationKey } from "@/lib/i18n/en";
 import { cn } from "@/lib/utils";
 import { HomeownerAssignment } from "@/components/homeowner-assignment";
-import { ContactOnlyList } from "@/components/contact-only-list";
+import { ContactOnlyList, RosterResultCount } from "@/components/contact-only-list";
+import { rosterResults } from "@/lib/staged-contacts";
 
 
 import {
@@ -206,6 +207,7 @@ function PortfolioDetail() {
   }, [data, t]);
 
 
+  const results = rosterResults(filtered.length, data?.contacts ?? [], search);
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageRows = filtered.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
   const missingCount = data
@@ -231,6 +233,9 @@ function PortfolioDetail() {
 
 
 
+
+              {/* Record progress stays outside the search results */}
+              <EnrichmentQueueStrip portfolioId={id} />
 
               {/* Client table with search + pagination */}
 
@@ -315,10 +320,15 @@ function PortfolioDetail() {
                   </span>
                 </div>
 
-                <div className="mt-4">
-                  <EnrichmentQueueStrip portfolioId={id} />
-                  <div className="mt-4"><OwnerGroups portfolioId={id} /></div>
-                </div>
+                {results.searching && (
+                  <RosterResultCount homes={filtered.length} contacts={results.contactMatches.length}
+                    homesLabel={{ en: ["client", "clients"], es: ["cliente", "clientes"] }} />
+                )}
+                {/* Matching contacts sit directly under search; homes follow. */}
+                {results.contactsFirst && (
+                  <ContactOnlyList portfolioId={id} contacts={data.contacts ?? []} query={search}
+                    figures={[t("biz.lpd.th_balance"), t("biz.lpd.th_equity")]} ownerSearch={!!data.ownerSearchEnabled} first={true} />
+                )}
 
                 <div
                   className={`mt-4 space-y-3 md:hidden ${
@@ -326,9 +336,11 @@ function PortfolioDetail() {
                   }`}
                 >
                   {pageRows.length === 0 ? (
-                     <p className="py-6 text-center text-sm text-muted-foreground">
-                      {t("biz.lpd.no_match")}
-                    </p>
+                    results.showNoMatch ? (
+                      <p className="py-6 text-center text-sm text-muted-foreground">
+                        {t("biz.lpd.no_match")}
+                      </p>
+                    ) : null
                   ) : (
                     pageRows.map((c: any) => (
                       <PersonCard
@@ -360,7 +372,7 @@ function PortfolioDetail() {
                     ))
                   )}
                 </div>
-                <div className={`mt-4 hidden overflow-x-auto md:block ${enrich.isPending ? "pointer-events-none opacity-60" : ""}`}>
+                <div className={`mt-4 overflow-x-auto ${pageRows.length === 0 && !results.showNoMatch ? "hidden" : "hidden md:block"} ${enrich.isPending ? "pointer-events-none opacity-60" : ""}`}>
                   <table className="w-full min-w-[900px] text-left text-sm">
                     <thead className="sticky top-0 bg-card">
                       <tr className="border-b border-border text-xs uppercase text-muted-foreground">
@@ -418,7 +430,7 @@ function PortfolioDetail() {
                           </td>
                         </tr>
                       ))}
-                      {pageRows.length === 0 && (
+                      {pageRows.length === 0 && results.showNoMatch && (
                         <tr>
                           <td colSpan={9} className="py-8 text-center text-muted-foreground">
                             {t("biz.lpd.no_match")}
@@ -462,8 +474,14 @@ function PortfolioDetail() {
                 )}
 
                 {/* Contacts kept without a property: outside segment filters and paging */}
-                <ContactOnlyList portfolioId={id} contacts={data.contacts ?? []} query={search} />
+                {!results.contactsFirst && (
+                  <ContactOnlyList portfolioId={id} contacts={data.contacts ?? []} query={search}
+                    figures={[t("biz.lpd.th_balance"), t("biz.lpd.th_equity")]} ownerSearch={!!data.ownerSearchEnabled} first={false} />
+                )}
               </div>
+
+              {/* Owners with several homes: a summary of the book, kept below the search results */}
+              <OwnerGroups portfolioId={id} />
 
               {/* 1. What to do now */}
               {priority && (

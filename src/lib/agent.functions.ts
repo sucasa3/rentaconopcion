@@ -187,6 +187,12 @@ export const getAgentPortfolio = createServerFn({ method: "GET" })
       .eq("portfolio_id", data.id);
     if (cErr) throw new Error(cErr.message);
 
+    // Contacts kept without a property: listed apart, never counted in households or any figure below.
+    const { listBookContacts } = await import("./staged-contacts.server");
+    const contacts = await listBookContacts(context.supabase, data.id);
+    const { uploadReverseEnabled } = await import("./upload-reverse");
+    const ownerSearchEnabled = uploadReverseEnabled(context.userId, process.env["UPLOAD_REVERSE_ENABLED"], process.env["MIXED_UPLOAD_USER_IDS"]);
+
     const ids = (clients ?? []).map((c: any) => c.id);
     let listings: Record<string, any> = {};
     if (ids.length) {
@@ -647,6 +653,8 @@ export const getAgentPortfolio = createServerFn({ method: "GET" })
         name: (portfolio as any).name,
         orgName: (portfolio as any).lender_orgs?.name ?? "Agency",
       },
+      contacts,
+      ownerSearchEnabled,
       summary: {
         total: enriched.length,
         with_intel: enriched.filter((c) => c.has_intel).length,

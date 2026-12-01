@@ -1,5 +1,9 @@
 # Roadmap — Agent experience repair (Oct 22, 2026)
 
+## One roster results area — Dec 1
+- [x] Agent and lender rosters show matching homes and retained contacts together under search, with separate counts; no migration needed.
+- [x] Verified in preview at 1280px and 390px for neil+agent and neil+loanofficer (search, filters, paging, in-place edit restored); not published.
+
 ## Signed-in public navigation — Dec 1
 - [x] Link signed-in agents and lenders to their existing workspaces in EN/ES without changing access.
 - [x] Verified 14 focused checks, preview build OK, and signed-in homepage → agent/lender workspace navigation on desktop/mobile; not published.

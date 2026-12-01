@@ -5,29 +5,38 @@ import { useLanguage } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { ContactEditDialog, type EditableContact } from "@/components/contact-edit-dialog";
 import { UploadReversePanel } from "@/components/upload-reverse-panel";
+import { matchContactOnly, type ContactOnlyRow } from "@/lib/staged-contacts";
 
-export type ContactOnlyRow = {
-  id: string; batchId: string; name: string; phone: string | null; email: string | null;
-  edited: boolean; canEdit: boolean; searchCount: number;
-};
+export { matchContactOnly, type ContactOnlyRow };
 
 const VISIBLE = 10;
-const digits = (v: string) => v.replace(/\D/g, "");
 
-/** Search text only — segment chips, status filters and paging belong to homes, not to these contacts. */
-export function matchContactOnly(rows: ContactOnlyRow[], query: string): ContactOnlyRow[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return rows;
-  const qd = digits(q);
-  return rows.filter((c) => c.name.toLowerCase().includes(q) || (c.email ?? "").toLowerCase().includes(q)
-    || (qd.length >= 3 && digits(c.phone ?? "").includes(qd)));
+/** Says how many homes and how many retained contacts a search found. Contacts are never added to the home count. */
+export function RosterResultCount({ homes, contacts, homesLabel }: { homes: number; contacts: number; homesLabel: { en: [string, string]; es: [string, string] } }) {
+  const { language } = useLanguage();
+  const es = language === "es";
+  const [one, many] = es ? homesLabel.es : homesLabel.en;
+  const contactWord = es ? (contacts === 1 ? "contacto sin propiedad" : "contactos sin propiedad") : (contacts === 1 ? "contact without a property" : "contacts without a property");
+  return (
+    <p className="mt-3 text-xs text-muted-foreground" role="status" data-testid="roster-result-count">
+      {homes.toLocaleString()} {homes === 1 ? one : many} · {contacts.toLocaleString()} {contactWord}
+    </p>
+  );
 }
 
 /**
  * Contacts kept without a property. Shown under the client list on every page and under every
  * segment filter; never counted as clients or homes.
  */
-export function ContactOnlyList({ portfolioId, contacts, query }: { portfolioId: string; contacts: ContactOnlyRow[]; query: string }) {
+export function ContactOnlyList({ portfolioId, contacts, query, figures, ownerSearch, first = false }: {
+  portfolioId: string; contacts: ContactOnlyRow[]; query: string;
+  /** Property figure names for this roster; a contact has none, so each shows "—". */
+  figures: string[];
+  /** Whether owner search is switched on for the signed-in person. Editing rights still come per contact. */
+  ownerSearch: boolean;
+  /** True when shown directly under the search box, above the homes. */
+  first?: boolean;
+}) {
   const { language } = useLanguage();
   const L = (en: string, es: string) => (language === "es" ? es : en);
   const qc = useQueryClient();
@@ -36,13 +45,24 @@ export function ContactOnlyList({ portfolioId, contacts, query }: { portfolioId:
   const [searchFor, setSearchFor] = useState<string | null>(null);
   const matched = useMemo(() => matchContactOnly(contacts, query), [contacts, query]);
   if (!contacts.length) return null;
+  // While searching, an empty contact list says nothing useful: the roster reports "no match" once.
+  if (query.trim() && matched.length === 0) return null;
   const shown = showAll || query.trim() ? matched : matched.slice(0, VISIBLE);
-  const refresh = () => {
+  const refresh = (saved?: EditableContact) => {
+    // Show the correction at once; a large roster can take a while to reload behind it.
+    if (saved) {
+      for (const key of [["lender-portfolio", portfolioId], ["agent-portfolio", portfolioId]]) {
+        qc.setQueriesData<{ contacts?: ContactOnlyRow[] }>({ queryKey: key }, (prev) => prev?.contacts
+          ? { ...prev, contacts: prev.contacts.map((c) => (c.id === saved.id ? { ...c, name: saved.name, phone: saved.phone, email: saved.email, edited: true } : c)) }
+          : prev);
+      }
+    }
     qc.invalidateQueries({ queryKey: ["lender-portfolio", portfolioId] });
+    qc.invalidateQueries({ queryKey: ["agent-portfolio", portfolioId] });
     qc.invalidateQueries({ queryKey: ["upload-reverse"] });
   };
   return (
-    <section className="mt-6 border-t border-border pt-5" aria-label={L("Contacts without a property", "Contactos sin propiedad")}>
+    <section className={first ? "mt-4 border-b border-border pb-4" : "mt-6 border-t border-border pt-5"} data-testid="contact-only-section" aria-label={L("Contacts without a property", "Contactos sin propiedad")}>
       <h3 className="text-sm font-semibold text-foreground">
         {L(`Contacts without a property (${matched.length})`, `Contactos sin propiedad (${matched.length})`)}
       </h3>
@@ -66,6 +86,11 @@ export function ContactOnlyList({ portfolioId, contacts, query }: { portfolioId:
                     {[c.phone, c.email].filter(Boolean).join(" · ") || L("No phone or email", "Sin teléfono ni correo")}
                     {c.edited && <span className="ml-1">· {L("edited", "editado")}</span>}
                   </p>
+                  {figures.length > 0 && (
+                    <p className="mt-1 text-xs text-muted-foreground" data-testid="contact-only-figures">
+                      {figures.map((f) => `${f} —`).join(" · ")}
+                    </p>
+                  )}
                 </div>
                 {c.canEdit && (
                   <Button size="sm" variant="outline" className="shrink-0" aria-label={L(`Edit ${c.name}`, `Editar ${c.name}`)}
@@ -74,13 +99,13 @@ export function ContactOnlyList({ portfolioId, contacts, query }: { portfolioId:
                   </Button>
                 )}
               </div>
-              {c.canEdit && (
+              {c.canEdit && ownerSearch && (
                 <button type="button" className="mt-2 text-xs font-medium text-primary underline-offset-2 hover:underline"
                   aria-expanded={searchFor === c.id} onClick={() => setSearchFor((v) => (v === c.id ? null : c.id))}>
                   {searchFor === c.id ? L("Hide owner search", "Ocultar búsqueda de propietario") : L("Owner search and history", "Búsqueda de propietario e historial")}
                 </button>
               )}
-              {searchFor === c.id && <UploadReversePanel batchId={c.batchId} onlyContactId={c.id} />}
+              {c.canEdit && ownerSearch && searchFor === c.id && <UploadReversePanel batchId={c.batchId} onlyContactId={c.id} />}
             </li>
           ))}
         </ul>
