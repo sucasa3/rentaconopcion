@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import type { ReactNode } from "react";
 import { Menu, X } from "lucide-react";
 import logoAsset from "@/assets/sucasa-logo.png.asset.json";
@@ -9,6 +10,15 @@ import type { Session } from "@supabase/supabase-js";
 import { IDX_BASE_URL } from "@/lib/site-urls";
 import { useLanguage } from "@/lib/i18n";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { getMyWorkspace } from "@/lib/business.functions";
+import { Button } from "@/components/ui/button";
+
+export function professionalDestinations(workspace?: { isAgent: boolean; isLender: boolean }) {
+  return {
+    agent: workspace?.isAgent ? "/agent" : "/agents",
+    lender: workspace?.isLender ? "/lender" : "/lenders",
+  } as const;
+}
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
@@ -16,6 +26,14 @@ export function SiteHeader() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { t } = useLanguage();
+  const fetchWorkspace = useServerFn(getMyWorkspace);
+  const { data: workspace } = useQuery({
+    queryKey: ["my-workspace", session?.user.id ?? "anon"],
+    queryFn: () => fetchWorkspace(),
+    enabled: Boolean(session?.user.id),
+    staleTime: 5 * 60 * 1000,
+  });
+  const destinations = professionalDestinations(session ? workspace : undefined);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -24,17 +42,18 @@ export function SiteHeader() {
   }, []);
 
   async function signOut() {
-    await supabase.auth.signOut();
-    // Drop every cached answer so the next account never sees this one's home.
+    setOpen(false);
+    await qc.cancelQueries();
     qc.clear();
-    navigate({ to: "/" });
+    await supabase.auth.signOut();
+    navigate({ to: "/auth", replace: true });
   }
 
   const links = [
     { to: "/services", label: t("pub.nav.services") },
     { to: "/partner", label: t("pub.nav.for_pros") },
-    { to: "/lenders", label: t("pub.nav.for_lenders") },
-    { to: "/agents", label: t("pub.nav.for_agents") },
+    { to: destinations.lender, label: t(destinations.lender === "/lender" ? "account.lender_dashboard" : "pub.nav.for_lenders") },
+    { to: destinations.agent, label: t(destinations.agent === "/agent" ? "account.agent_dashboard" : "pub.nav.for_agents") },
     { to: "/dashboard", label: t("pub.nav.my_home") },
   ] as const;
   return (
@@ -43,7 +62,7 @@ export function SiteHeader() {
         <Link to="/" className="flex items-center gap-2" aria-label="SuCasa home">
           <img src={logoAsset.url} alt="SuCasa" className="h-8 w-auto" />
         </Link>
-        <nav className="hidden items-center gap-1 md:flex">
+        <nav className="hidden items-center gap-1 xl:flex">
           {links.map(l => (
             <Link key={l.to} to={l.to} className="rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground" activeProps={{ className: "text-foreground bg-secondary" }}>
               {l.label}
@@ -54,9 +73,9 @@ export function SiteHeader() {
           </a>
           <LanguageSwitcher compact className="ml-1" />
           {session ? (
-            <button onClick={signOut} className="ml-2 rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-secondary">
+            <Button variant="outline" onClick={signOut} className="ml-2 rounded-full">
               {t("pub.nav.sign_out")}
-            </button>
+            </Button>
           ) : (
             <>
               <Link to="/auth" className="ml-2 rounded-full px-4 py-2 text-sm font-medium text-foreground hover:bg-secondary">
@@ -68,15 +87,15 @@ export function SiteHeader() {
             </>
           )}
         </nav>
-        <div className="flex items-center gap-2 md:hidden">
+        <div className="flex items-center gap-2 xl:hidden">
           <LanguageSwitcher compact />
-          <button onClick={() => setOpen(v => !v)} className="grid h-10 w-10 place-items-center rounded-full border border-border" aria-label={t("pub.nav.toggle_menu")}>
+          <Button variant="outline" size="icon" onClick={() => setOpen(v => !v)} className="h-10 w-10 rounded-full" aria-label={t("pub.nav.toggle_menu")} aria-expanded={open}>
             {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-          </button>
+          </Button>
         </div>
       </div>
       {open && (
-        <div className="border-t border-border bg-background md:hidden">
+        <div className="border-t border-border bg-background xl:hidden">
           <div className="mx-auto flex max-w-6xl flex-col gap-1 p-4">
             {links.map(l => (
               <Link key={l.to} to={l.to} onClick={() => setOpen(false)} className="rounded-xl px-4 py-3 text-sm text-foreground hover:bg-secondary">
@@ -87,9 +106,9 @@ export function SiteHeader() {
               {t("pub.nav.browse_homes")}
             </a>
             {session ? (
-              <button onClick={() => { setOpen(false); signOut(); }} className="mt-2 rounded-xl border border-border px-4 py-3 text-center text-sm font-medium">
+              <Button variant="outline" onClick={signOut} className="mt-2 h-auto rounded-xl px-4 py-3">
                 {t("pub.nav.sign_out")}
-              </button>
+              </Button>
             ) : (
               <>
                 <Link to="/auth" onClick={() => setOpen(false)} className="rounded-xl px-4 py-3 text-center text-sm font-medium">

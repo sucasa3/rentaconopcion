@@ -1,5 +1,9 @@
 # Roadmap — Agent experience repair (Oct 22, 2026)
 
+## Signed-in public navigation — Dec 1
+- [x] Link signed-in agents and lenders to their existing workspaces in EN/ES without changing access.
+- [x] Verified 14 focused checks, preview build OK, and signed-in homepage → agent/lender workspace navigation on desktop/mobile; not published.
+
 ## Lender client panel — Nov 20
 - [x] Clarify connection badges, next action, property details and empty signals; verified activated fixture at 390px and desktop without writes; 19 invitation tests pass, preview build OK.
 
