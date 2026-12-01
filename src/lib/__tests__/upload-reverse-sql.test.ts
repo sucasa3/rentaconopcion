@@ -24,7 +24,9 @@ beforeAll(() => {
     CREATE TABLE property_intel(address_line1 text,zip text,avm jsonb,detail jsonb);
     CREATE TABLE batchdata_reverse_lookups(id uuid DEFAULT gen_random_uuid(),org_id uuid,requested_by uuid,input_phone text,input_email text,status text,estimated_cost_cents int,created_at timestamptz DEFAULT now());`);
   sql(readFileSync("docs/release-candidates/upload-reverse-migration.sql", "utf8"));
+  sql(readFileSync("drizzle/migrations/0051_upload_reverse_all_persons_rerun.sql", "utf8"));
   sql(readFileSync("docs/release-candidates/reverse-identity-guard.sql", "utf8"));
+  sql(readFileSync("docs/release-candidates/contact-correction.sql", "utf8"));
   sql(`INSERT INTO lender_orgs(id,org_type,profile_allowance) VALUES('${org}','agent',0);
     INSERT INTO lender_portfolios VALUES('${book}','${org}','${actor}'); INSERT INTO lender_members VALUES('${actor}','${org}');
     INSERT INTO contact_import_batches(id,book_id,created_by,upload_flow,total_rows) VALUES('${batch}','${book}','${actor}','mixed',1);

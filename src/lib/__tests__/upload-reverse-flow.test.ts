@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { approveReverseUpload, reverseUploadSummary, confirmReverseUploadProperty, dismissReverseUploadProperty } from "../upload-reverse.server";
 import { approveMixedUploadSpend, getMixedUploadSummary } from "../mixed-upload.server";
+import { updateStagedContact } from "../staged-contacts.server";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 
 const differentPerson = JSON.parse(readFileSync("src/lib/__tests__/fixtures/reverse-different-person.json", "utf8"));
 
@@ -70,7 +73,9 @@ beforeAll(() => {
     CREATE TABLE batchdata_reverse_lookups(id uuid DEFAULT gen_random_uuid(),org_id uuid,requested_by uuid,input_phone text,input_email text,status text,estimated_cost_cents int,created_at timestamptz DEFAULT now());
     CREATE TABLE deletion_suppressions(email_hmac text,phone_hmac text,address_hmac text,scope text DEFAULT 'all');`);
   sql(readFileSync("docs/release-candidates/upload-reverse-migration.sql","utf8"));
+  sql(readFileSync("drizzle/migrations/0051_upload_reverse_all_persons_rerun.sql","utf8"));
   sql(readFileSync("docs/release-candidates/reverse-identity-guard.sql","utf8"));
+  sql(readFileSync("docs/release-candidates/contact-correction.sql","utf8"));
 });
 
 for (const [role, offset] of [["agent",100],["lender",200]] as const) {
@@ -197,5 +202,194 @@ describe("a different person is returned for the contact information", () => {
     expect(s.matchup).toMatchObject({ added: 1, needsReview: 0, notThisPerson: 1 });
     expect(clients()).toBe("1");
     expect(sql(`SELECT count(*) FROM upload_reverse_searches WHERE batch_id='${batch}'`)).toBe("2");
+  });
+});
+
+describe("contact-only correction: find, edit and search a retained contact again", () => {
+  const actor = U(500), book = U(501), org = U(502), batch = U(503), manager = U(510), stranger = U(511);
+  const jeff = U(504), ana = U(505), juan = U(506), pat = U(507);
+  const key = "local-fixture-not-a-credential";
+  const sent: any[] = [];
+  const provider = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    sent.push(JSON.parse(String(init?.body)).requests[0]);
+    return new Response(JSON.stringify({ result: { data: [{ persons: [] }] } }), { status: 200 });
+  });
+  const approve = (ids: string[]) => approveReverseUpload({ admin, actor, batchId: batch, selectedIds: ids, maxLookups: ids.length, maxCostCents: ids.length * 30, apiKey: key, monthCap: 1000, fetcher: provider });
+  const contact = async (id: string) => (await reverseUploadSummary(admin, actor, batch)).contacts.find((c) => c.id === id)!;
+  const payload = (id: string) => JSON.parse(sql(`SELECT payload FROM upload_staged_rows WHERE id='${id}'`));
+  const searches = (id: string) => sql(`SELECT count(*) FROM upload_reverse_searches WHERE staged_id='${id}'`);
+  const clients = () => sql(`SELECT count(*) FROM lender_portfolio_clients WHERE portfolio_id='${book}'`);
+  const used = () => sql(`SELECT org_active_profile_count('${org}')`);
+  /** The contact list as one signed-in person sees it. */
+  const listAs = (user: string) => JSON.parse(sql(`SET test.uid='${user}'; SELECT coalesce(jsonb_agg(to_jsonb(t)),'[]') FROM book_contact_only_rows('${book}') t`));
+
+  it("setup: one contact uploaded with two emails in one field, already searched by phone only", () => {
+    sql(`CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current_setting('test.uid',true),'')::uuid $$;
+      CREATE OR REPLACE FUNCTION lender_book_visible(_u uuid,_o uuid,_a uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT _u=_a OR _u='${manager}' $$;
+      INSERT INTO lender_orgs(id,org_type,profile_allowance) VALUES('${org}','lender',5);
+      INSERT INTO lender_portfolios VALUES('${book}','${org}','${actor}');
+      INSERT INTO lender_members VALUES('${actor}','${org}'),('${manager}','${org}');
+      INSERT INTO contact_import_batches(id,book_id,created_by,upload_flow,total_rows,counts) VALUES('${batch}','${book}','${actor}','mixed',4,'{"contact_only":4}');
+      INSERT INTO upload_staged_rows(id,batch_id,book_id,row_number,outcome,identity_key,payload) VALUES
+        ('${jeff}','${batch}','${book}',1,'contact_only','phone:6787000001',${literal({ name: "Jeff Davis", phone: "6787000001", email: "jeff.a@example.com, jeff.b@example.com" })}),
+        ('${ana}','${batch}','${book}',2,'contact_only','phone:6787000002',${literal({ name: "Ana Ruiz", phone: "6787000002", email: null })}),
+        ('${juan}','${batch}','${book}',3,'contact_only','phone:6787000003',${literal({ name: "Juan Example", phone: "6787000003", email: null })}),
+        ('${pat}','${batch}','${book}',4,'contact_only','phone:6787000004',${literal({ name: "Pat Stone", phone: "678-700-0004", email: "not-an-email" })});
+      INSERT INTO upload_reverse_searches(batch_id,staged_id,book_id,requested_by,input_phone,input_name,status,estimated_cost_cents)
+        VALUES('${batch}','${jeff}','${book}','${actor}','6787000001','Jeff Davis','no_match',0);
+      INSERT INTO upload_reverse_searches(id,batch_id,staged_id,book_id,requested_by,input_phone,input_name,status,estimated_cost_cents,persons)
+        VALUES('${U(520)}','${batch}','${juan}','${book}','${actor}','6787000003','Juan Example','needs_review',10,'[{"fullName":"Serena Other","propertyOwner":true}]');
+      INSERT INTO upload_reverse_properties(id,search_id,person_index,property_key,payload) VALUES('${U(521)}','${U(520)}',0,'9elm|30518',
+        '{"name":"Juan Example","address":"9 Elm St","city":"Buford","state":"GA","zip":"30518","address_key":"9elm|30518"}');`);
+    expect(clients()).toBe("0");
+  });
+
+  it("an invalid supplied email or phone stops the search: nothing is dropped, reserved or sent", async () => {
+    const p = await contact(pat);
+    expect(p).toMatchObject({ eligible: false, reasonCode: "invalid_identifier", willSend: null });
+    expect(p.reason).toMatch(/email/);
+    await expect(approve([pat])).rejects.toThrow(/Nothing sent/);
+    expect(searches(pat)).toBe("0"); expect(provider).not.toHaveBeenCalled();
+    // Jeff's two-emails-in-one-field value is invalid too, and he has no unsearched valid identifier.
+    expect(await contact(jeff)).toMatchObject({ eligible: false, reasonCode: "invalid_identifier" });
+    await expect(approve([jeff])).rejects.toThrow(/Nothing sent/);
+    expect(searches(jeff)).toBe("1"); expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("contacts are listed for whoever can see the book, but seeing it does not allow editing", async () => {
+    expect(listAs(actor).map((c: any) => [c.contact_name, c.can_edit])).toEqual(expect.arrayContaining([["Jeff Davis", true], ["Ana Ruiz", true]]));
+    expect(listAs(actor)).toHaveLength(4);
+    expect(listAs(manager).every((c: any) => c.can_edit === false)).toBe(true);
+    expect(listAs(manager)).toHaveLength(4);
+    expect(listAs(stranger)).toEqual([]);
+    const before = payload(jeff);
+    for (const who of [manager, stranger]) {
+      expect(await updateStagedContact(admin, who, { stagedId: jeff, name: "Changed", phone: "6787000001", email: "x@example.com" })).toEqual({ ok: false, code: "contact_not_found" });
+      // An unauthorized caller learns nothing from validation either.
+      expect(await updateStagedContact(admin, who, { stagedId: jeff, name: "", phone: "1", email: "bad" })).toEqual({ ok: false, code: "contact_not_found" });
+    }
+    const direct = await admin.rpc("update_staged_contact", { p_staged: jeff, p_actor: manager, p_name: "Changed", p_phone: "6787000001", p_email: "" });
+    expect(direct.error?.message).toMatch(/contact_not_found/);
+    expect(payload(jeff)).toEqual(before);
+  });
+
+  it("an edit with an invalid, multiple or duplicate identifier is refused and changes nothing", async () => {
+    const before = payload(jeff);
+    const edit = (v: { name?: string; phone?: string; email?: string }) => updateStagedContact(admin, actor, { stagedId: jeff, name: "Jeff Davis", phone: "6787000001", email: "", ...v });
+    expect(await edit({ email: "jeff.a@example.com, jeff.b@example.com" })).toEqual({ ok: false, code: "multiple_emails" });
+    expect(await edit({ email: "jeff.b@" })).toEqual({ ok: false, code: "invalid_email" });
+    expect(await edit({ phone: "555-01" })).toEqual({ ok: false, code: "invalid_phone" });
+    expect(await edit({ phone: "", email: "" })).toEqual({ ok: false, code: "identifier_required" });
+    expect(await edit({ name: "  " })).toEqual({ ok: false, code: "name_required" });
+    expect(await edit({ phone: "6787000002" })).toEqual({ ok: false, code: "duplicate_contact" });
+    // The database rule refuses bad values on its own, without the app's validation in front of it.
+    expect((await admin.rpc("update_staged_contact", { p_staged: jeff, p_actor: actor, p_name: "Jeff Davis", p_phone: "6787000001", p_email: "a@b.com, c@d.com" })).error?.message).toMatch(/invalid_email/);
+    expect(payload(jeff)).toEqual(before);
+  });
+
+  it("a valid edit keeps the same record, the uploaded values and the history, and triggers no search, lookup or capacity use", async () => {
+    const capacity = used(), counts = sql(`SELECT counts::text||'|'||total_rows FROM contact_import_batches WHERE id='${batch}'`);
+    expect(await updateStagedContact(admin, actor, { stagedId: jeff, name: "Jeff Davis", phone: "(678) 700-0001", email: " Jeff.B@Example.com " }))
+      .toEqual({ ok: true, name: "Jeff Davis", phone: "6787000001", email: "jeff.b@example.com" });
+    const p = payload(jeff);
+    expect(p).toMatchObject({ name: "Jeff Davis", phone: "6787000001", email: "jeff.b@example.com" });
+    expect(p.uploaded).toEqual({ name: "Jeff Davis", phone: "6787000001", email: "jeff.a@example.com, jeff.b@example.com" });
+    expect(sql(`SELECT batch_id||'|'||row_number||'|'||outcome||'|'||identity_key FROM upload_staged_rows WHERE id='${jeff}'`)).toBe(`${batch}|1|contact_only|phone:6787000001`);
+    // A second edit never overwrites the values as uploaded.
+    await updateStagedContact(admin, actor, { stagedId: jeff, name: "Jeffrey Davis", phone: "6787000001", email: "jeff.b@example.com" });
+    expect(payload(jeff).uploaded.email).toBe("jeff.a@example.com, jeff.b@example.com");
+    expect(sql(`SELECT count(*) FROM upload_staged_rows WHERE batch_id='${batch}'`)).toBe("4");
+    expect(searches(jeff)).toBe("1");
+    expect(sql(`SELECT input_name||'|'||input_phone||'|'||coalesce(input_email,'-') FROM upload_reverse_searches WHERE staged_id='${jeff}'`)).toBe("Jeff Davis|6787000001|-");
+    expect(provider).not.toHaveBeenCalled(); expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+    expect(clients()).toBe("0"); expect(used()).toBe(capacity);
+    expect(sql(`SELECT count(*) FROM enrichment_intake_holds WHERE batch_id='${batch}'`)).toBe("0");
+    expect(sql(`SELECT count(*) FROM property_enrichment_queue WHERE portfolio_id='${book}'`)).toBe("0");
+    expect(sql(`SELECT counts::text||'|'||total_rows FROM contact_import_batches WHERE id='${batch}'`)).toBe(counts);
+  });
+
+  it("only the never-searched identifier qualifies, and the preview names exactly what will be sent", async () => {
+    const c = await contact(jeff);
+    expect(c).toMatchObject({ name: "Jeffrey Davis", eligible: true, corrected: true, willSend: { phone: null, email: "jeff.b@example.com" } });
+    expect(c.searches).toHaveLength(1);
+    expect(c.searches[0]?.input).toEqual({ name: "Jeff Davis", phone: "6787000001", email: null });
+  });
+
+  it("a renamed contact or a changed combination of already-searched identifiers does not qualify", async () => {
+    sql(`INSERT INTO upload_reverse_searches(batch_id,staged_id,book_id,requested_by,input_phone,input_name,status,estimated_cost_cents)
+      VALUES('${batch}','${ana}','${book}','${actor}','6787000002','Ana Ruiz','no_match',0);
+      INSERT INTO batchdata_reverse_lookups(org_id,input_email,status,estimated_cost_cents) VALUES('${org}','ana.lab@example.com','no_match',0)`);
+    expect(await updateStagedContact(admin, actor, { stagedId: ana, name: "Ana M Ruiz", phone: "6787000002", email: "" })).toMatchObject({ ok: true });
+    expect(await contact(ana)).toMatchObject({ eligible: false, reasonCode: "already_searched", willSend: null });
+    // Phone searched on this contact + email searched elsewhere in the workspace: a new pair, nothing new.
+    expect(await updateStagedContact(admin, actor, { stagedId: ana, name: "Ana M Ruiz", phone: "6787000002", email: "ana.lab@example.com" })).toMatchObject({ ok: true });
+    expect(await contact(ana)).toMatchObject({ eligible: false, reasonCode: "already_searched" });
+    expect(await approve([ana])).toEqual({ sent: 0, maxCostCents: 0 });
+    expect((await admin.rpc("reserve_upload_reverse", { p_batch: batch, p_actor: actor, p_items: [{ stagedId: ana, phone: null, email: "ana.lab@example.com" }], p_max_lookups: 1, p_max_cost_cents: 30, p_month_cap: 1000 })).error?.message).toMatch(/Previously searched/);
+    expect(searches(ana)).toBe("1"); expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("an explicitly approved corrected search sends only the new identifier, once, and keeps the earlier search", async () => {
+    expect(await approve([jeff])).toEqual({ sent: 1, maxCostCents: 30 });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].email).toBe("jeff.b@example.com"); expect(sent[0].phone).toBeUndefined();
+    expect(sql(`SELECT string_agg(coalesce(input_phone,'-')||'/'||coalesce(input_email,'-')||'/'||input_name||'/'||status,',' ORDER BY created_at) FROM upload_reverse_searches WHERE staged_id='${jeff}'`))
+      .toBe("6787000001/-/Jeff Davis/no_match,-/jeff.b@example.com/Jeffrey Davis/no_match");
+    expect(await approve([jeff])).toEqual({ sent: 0, maxCostCents: 0 });
+    expect(await contact(jeff)).toMatchObject({ eligible: false, reasonCode: "already_searched" });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("simultaneous reservations of the same new identifier produce exactly one search", async () => {
+    await updateStagedContact(admin, actor, { stagedId: ana, name: "Ana M Ruiz", phone: "6787000002", email: "ana.new@example.com" });
+    const run = promisify(execFile);
+    const q = `SELECT reserve_upload_reverse('${batch}','${actor}','[{"stagedId":"${ana}","email":"ana.new@example.com"}]',1,30,1000)`;
+    const results = await Promise.all(Array.from({ length: 6 }, () => run("psql", [...args, "-d", "reverse_flow", "-c", q], { encoding: "utf8" })));
+    const dispatched = results.flatMap((r) => JSON.parse(r.stdout.trim()).dispatchIds as string[]);
+    expect(dispatched).toHaveLength(1);
+    expect(sql(`SELECT count(*) FROM upload_reverse_searches WHERE staged_id='${ana}' AND input_email='ana.new@example.com'`)).toBe("1");
+    expect(sql(`SELECT status FROM upload_reverse_searches WHERE id='${dispatched[0]}'`)).toBe("reserved");
+  });
+
+  it("an uncertain or held earlier search blocks any new search for that contact, even with a new identifier", async () => {
+    // Ana's reserved-but-undispatched search above is a held outcome.
+    await updateStagedContact(admin, actor, { stagedId: ana, name: "Ana M Ruiz", phone: "6787000099", email: "ana.new@example.com" });
+    expect(await contact(ana)).toMatchObject({ eligible: false, reasonCode: "unresolved", willSend: null });
+    expect(await approve([ana])).toEqual({ sent: 0, maxCostCents: 0 });
+    const direct = await admin.rpc("reserve_upload_reverse", { p_batch: batch, p_actor: actor, p_items: [{ stagedId: ana, phone: "6787000099", email: null }], p_max_lookups: 1, p_max_cost_cents: 30, p_month_cap: 1000 });
+    expect(direct.error?.message).toMatch(/unresolved_search/);
+    sql(`UPDATE upload_reverse_searches SET status='provider_error' WHERE staged_id='${ana}' AND status='reserved'`);
+    expect(await contact(ana)).toMatchObject({ eligible: false, reasonCode: "unresolved" });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("the monthly cap still applies to a corrected search", async () => {
+    sql(`UPDATE upload_staged_rows SET payload=payload||'{"email":"pat.ok@example.com"}' WHERE id='${pat}'`);
+    await expect(approveReverseUpload({ admin, actor, batchId: batch, selectedIds: [pat], maxLookups: 1, maxCostCents: 30, apiKey: key, monthCap: 1, fetcher: provider })).rejects.toThrow(/Nothing sent/);
+    expect(searches(pat)).toBe("0"); expect(sent).toHaveLength(1);
+  });
+
+  it("renaming a contact to the returned person's name cannot make an old mismatched candidate confirmable", async () => {
+    expect(await updateStagedContact(admin, actor, { stagedId: juan, name: "Serena Other", phone: "6787000003", email: "" })).toMatchObject({ ok: true });
+    const property = (await contact(juan)).searches[0]?.properties[0];
+    expect(property).toMatchObject({ contactName: "Juan Example", personName: "Serena Other", identity: "mismatch", status: "needs_review" });
+    await expect(confirmReverseUploadProperty(admin, actor, U(521))).rejects.toThrow(/Different person returned for this contact information/);
+    expect((await admin.rpc("confirm_upload_reverse_property", { p_property: U(521), p_actor: actor })).error?.message).toMatch(/identity_mismatch/);
+    expect(clients()).toBe("0");
+    expect(sql(`SELECT status FROM upload_reverse_properties WHERE id='${U(521)}'`)).toBe("needs_review");
+    expect(sql(`SELECT input_name FROM upload_reverse_searches WHERE id='${U(520)}'`)).toBe("Juan Example");
+  });
+
+  it("a contact leaves the contact-only list once its property is associated, and is counted once as a client", async () => {
+    sql(`UPDATE upload_reverse_searches SET status='matched',persons='[{"fullName":"Jeffrey Davis","propertyOwner":true}]' WHERE staged_id='${jeff}' AND input_email='jeff.b@example.com';
+      INSERT INTO upload_reverse_properties(id,search_id,person_index,property_key,payload)
+        SELECT '${U(522)}',id,0,'5oak|30518','{"name":"Jeffrey Davis","address":"5 Oak St","city":"Buford","state":"GA","zip":"30518","address_key":"5oak|30518"}'
+        FROM upload_reverse_searches WHERE staged_id='${jeff}' AND input_email='jeff.b@example.com'`);
+    expect(listAs(actor).map((c: any) => c.contact_name)).toContain("Jeffrey Davis");
+    expect(await confirmReverseUploadProperty(admin, actor, U(522))).toEqual({ status: "added", cached: false });
+    expect(listAs(actor).map((c: any) => c.contact_name).sort()).toEqual(["Ana M Ruiz", "Pat Stone", "Serena Other"]);
+    expect(clients()).toBe("1"); expect(used()).toBe("1");
+    // Associated contacts are no longer edited here; the client record is the one to maintain.
+    expect(await updateStagedContact(admin, actor, { stagedId: jeff, name: "Other", phone: "6787000001", email: "" })).toEqual({ ok: false, code: "contact_not_editable" });
   });
 });

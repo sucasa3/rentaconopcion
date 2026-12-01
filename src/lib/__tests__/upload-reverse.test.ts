@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { uploadReverseEnabled, uploadReverseInput, reverseBatchCeiling, reversePropertyCandidates, REVERSE_UPLOAD_TEST_USERS } from "../upload-reverse";
+import { uploadReverseEnabled, uploadReverseInput, reverseBatchCeiling, reversePropertyCandidates, reverseSearchPlan, REVERSE_UPLOAD_TEST_USERS } from "../upload-reverse";
 import { classifyReverseItem } from "../batchdata-reverse";
 import { dispatchReverseItem } from "../reverse-provider.server";
 import { isSuppressed, candidateFor } from "../suppression.server";
@@ -75,5 +75,33 @@ describe("upload totals by source", () => {
     ]);
     expect(t.file).toEqual({ paidLookupsWaiting: 1, savedRecordsWaiting: 0 });
     expect(t.matchup).toEqual({ added: 2, waitingApproval: 1, savedRecordsWaiting: 1, alreadyInBook: 1, waitingCapacity: 1, needsReview: 1, notThisPerson: 0 });
+  });
+});
+
+describe("which identifiers a paid search may send", () => {
+  const done = (phone: string | null, email: string | null, status = "no_match") => ({ status, input_phone: phone, input_email: email });
+  const none = { phone: false, email: false };
+  it("a supplied invalid email or phone fails the whole input instead of narrowing the search", () => {
+    expect(uploadReverseInput({ phone: "6787000001", email: "a@example.com, b@example.com" })).toMatchObject({ ok: false });
+    expect(uploadReverseInput({ phone: "12", email: "a@example.com" })).toMatchObject({ ok: false });
+    expect(uploadReverseInput({ phone: "6787000001", email: "" })).toMatchObject({ ok: true, phone: "6787000001" });
+  });
+  it("a first search sends both identifiers unless either was searched in the workspace", () => {
+    expect(reverseSearchPlan({ phone: "1", email: "a@b.co" }, [], none)).toEqual({ ok: true, phone: "1", email: "a@b.co", corrected: false });
+    expect(reverseSearchPlan({ phone: "1", email: "a@b.co" }, [], { phone: true, email: false })).toMatchObject({ ok: false, code: "already_searched" });
+  });
+  it("after an earlier search only a never-searched identifier is sent", () => {
+    expect(reverseSearchPlan({ phone: "1", email: "new@b.co" }, [done("1", null)], none)).toEqual({ ok: true, email: "new@b.co", corrected: true });
+    expect(reverseSearchPlan({ phone: "2", email: "a@b.co" }, [done("1", "a@b.co")], none)).toEqual({ ok: true, phone: "2", corrected: true });
+  });
+  it("a new combination of already-searched identifiers does not qualify", () => {
+    expect(reverseSearchPlan({ phone: "1", email: "a@b.co" }, [done("1", null), done(null, "a@b.co")], none)).toMatchObject({ ok: false, code: "already_searched" });
+    expect(reverseSearchPlan({ phone: "1", email: "a@b.co" }, [done("1", null)], { phone: false, email: true })).toMatchObject({ ok: false, code: "already_searched" });
+    expect(reverseSearchPlan({ phone: "1" }, [done("1", "old@b.co")], none)).toMatchObject({ ok: false, code: "already_searched" });
+  });
+  it("a reserved, pending or uncertain earlier search blocks a new one", () => {
+    for (const status of ["reserved", "pending", "provider_error"]) {
+      expect(reverseSearchPlan({ phone: "2" }, [done("1", null, status)], none)).toMatchObject({ ok: false, code: "unresolved" });
+    }
   });
 });

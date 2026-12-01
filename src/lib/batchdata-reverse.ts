@@ -86,7 +86,8 @@ export function normalizeReverseEmail(raw: string | null | undefined):
 
 /**
  * Validate a contact's phone/email into one reverse-lookup item. At least one
- * valid input is required; invalid present inputs are reported, not sent.
+ * valid input is required, and every supplied input must be valid: an invalid
+ * phone or email is rejected, never dropped to send a narrower search.
  */
 export function buildReverseInput(opts: {
   phone?: string | null;
@@ -108,16 +109,13 @@ export function buildReverseInput(opts: {
     else invalid.push(`email: ${e.reason}`);
   }
 
-  if (!phone && !email) {
-    return {
-      ok: false,
-      reason: invalid.length
-        ? `No usable contact input (${invalid.join("; ")})`
-        : "Contact has no phone or email on file",
-      invalid,
-    };
+  if (invalid.length) {
+    return { ok: false, reason: `Fix before searching — ${invalid.join("; ")}`, invalid };
   }
-  return { ok: true, phone, email, ...(invalid.length ? { invalid } : {}) };
+  if (!phone && !email) {
+    return { ok: false, reason: "Contact has no phone or email on file", invalid };
+  }
+  return { ok: true, phone, email };
 }
 
 /**

@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Search } from "lucide-react";
+import { Search, Pencil } from "lucide-react";
+import { ContactEditDialog, type EditableContact } from "@/components/contact-edit-dialog";
 import { getUploadReverseResults, approveUploadReverseSearch, confirmUploadReverseMatch, dismissUploadReverseMatch, approveUploadReverseRerun } from "@/lib/upload-reverse.functions";
 import { useLanguage } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
@@ -12,12 +13,13 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 
 type Candidate = { id: string; address: string; status: string; contactName: string | null; personName: string | null; ownerFlag: boolean | null; identity: string };
 
-export function UploadReversePanel({ batchId }: { batchId: string }) {
+export function UploadReversePanel({ batchId, onlyContactId }: { batchId: string; onlyContactId?: string }) {
   const { language } = useLanguage();
   const L = (en: string, es: string) => language === "es" ? es : en;
   const [selected, setSelected] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [property, setProperty] = useState<Candidate | null>(null);
+  const [editing, setEditing] = useState<EditableContact | null>(null);
   const qc = useQueryClient();
   const read = useServerFn(getUploadReverseResults);
   const approve = useServerFn(approveUploadReverseSearch);
@@ -27,7 +29,7 @@ export function UploadReversePanel({ batchId }: { batchId: string }) {
   const [rerunFor, setRerunFor] = useState<{ id: string; name: string } | null>(null);
   const key = ["upload-reverse", batchId];
   const { data, error } = useQuery({ queryKey: key, queryFn: () => read({ data: { batchId } }), retry: false });
-  const refresh = () => { qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ["upload-results", batchId] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ["upload-results", batchId] }); qc.invalidateQueries({ queryKey: ["lender-portfolio"] }); };
   const search = useMutation({ mutationFn: () => approve({ data: { batchId, selectedIds: selected, maxLookups: selected.length, maxCostCents: selected.length * 30 } }),
     onSuccess: () => { setSelected([]); setConfirming(false); refresh(); }, onError: (e) => { toast.error(e.message); refresh(); } });
   const match = useMutation({ mutationFn: (propertyId: string) => confirm({ data: { propertyId } }),
@@ -44,6 +46,17 @@ export function UploadReversePanel({ batchId }: { batchId: string }) {
   if (error) return <p className="mt-4 text-sm text-destructive">{L("Couldn't load owner-search results.", "No se pudieron cargar los resultados.")}</p>;
   if (!data?.enabled) return null;
   const dollars = (n: number) => `$${(n / 100).toFixed(2)}`;
+  const contacts = onlyContactId ? data.contacts.filter((c) => c.id === onlyContactId) : data.contacts;
+  if (onlyContactId && !contacts.length) return null;
+  /** The identifiers an approved search would send for one contact — shown before any approval. */
+  const sends = (w: { phone: string | null; email: string | null }) => [w.phone && `${L("phone", "teléfono")} ${w.phone}`, w.email && `${L("email", "correo")} ${w.email}`].filter(Boolean).join(" · ");
+  const blocked = (c: { reasonCode: string | null; reason: string | null }) => c.reasonCode === "invalid_identifier"
+    ? L(`${c.reason}. Edit the contact to correct it — nothing is sent until it is valid.`, `Corrige el contacto antes de buscar (${c.reason}). No se envía nada hasta que sea válido.`)
+    : c.reasonCode === "unresolved" ? L("An earlier search is still held — no new search.", "Una búsqueda anterior sigue retenida — no hay búsqueda nueva.")
+    : c.reasonCode === "opted_out" ? L("Opted out", "Excluido")
+    : c.reasonCode === "already_searched" ? L("Already searched — a new search needs a phone or email that has never been searched.", "Ya buscado — una búsqueda nueva requiere un teléfono o correo nunca buscado.")
+    : c.reason;
+  const chosen = data.contacts.filter((c) => selected.includes(c.id));
   const status = (s: string) => ({ matched: L("Matched", "Coincidencia"), no_match: L("No match", "Sin coincidencia"),
     needs_review: L("Needs review", "Requiere revisión"), provider_error: L("Uncertain — held, no retry", "Incierto — retenido, sin reintento"),
     pending: L("Pending — do not retry", "Pendiente — no reintentar"), reserved: L("Reserved — held", "Reservado — retenido"),
@@ -53,16 +66,25 @@ export function UploadReversePanel({ batchId }: { batchId: string }) {
   return <div className="mt-5 border-t border-border pt-5">
     <h3 className="flex items-center gap-2 font-semibold"><Search className="size-4" />{L("Find owned properties", "Buscar propiedades de contactos")}</h3>
     <ul className="mt-3 divide-y divide-border">
-      {data.contacts.map((c) => <li key={c.id} className="py-3 text-sm">
+      {contacts.map((c) => <li key={c.id} className="py-3 text-sm">
         <div className="flex items-start gap-3">
           <Checkbox id={`reverse-${c.id}`} aria-label={L(`Select ${c.name}`, `Seleccionar ${c.name}`)}
             checked={selected.includes(c.id)} disabled={!c.eligible || search.isPending || (!selected.includes(c.id) && selected.length >= 10)}
             onCheckedChange={(checked) => setSelected((v) => checked ? [...v, c.id] : v.filter((id) => id !== c.id))} />
-          <div className="min-w-0 flex-1"><label htmlFor={`reverse-${c.id}`} className="font-medium">{c.name}</label>
-            {!c.searches.length && <p className="text-xs text-muted-foreground">{c.reason ?? L("Ready for owner search", "Listo para búsqueda")}</p>}
+          <div className="min-w-0 flex-1">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+              <div className="min-w-0"><label htmlFor={`reverse-${c.id}`} className="break-words font-medium">{c.name}</label>
+                <p className="break-words text-xs text-muted-foreground">{[c.phone, c.email].filter(Boolean).join(" · ") || L("No phone or email", "Sin teléfono ni correo")}{c.edited && ` · ${L("edited", "editado")}`}</p></div>
+              {!onlyContactId && <Button size="sm" variant="ghost" className="shrink-0" aria-label={L(`Edit ${c.name}`, `Editar ${c.name}`)}
+                onClick={() => setEditing({ id: c.id, name: c.name, phone: c.phone, email: c.email })}><Pencil className="mr-1 size-3.5" />{L("Edit", "Editar")}</Button>}
+            </div>
+            {c.eligible && c.willSend
+              ? <p className="mt-1 break-words text-xs font-medium text-foreground">{c.corrected ? L("New search available — will send only: ", "Búsqueda nueva disponible — se enviará solo: ") : L("Ready for owner search — will send: ", "Listo para búsqueda — se enviará: ")}{sends(c.willSend)}</p>
+              : (!c.searches.length || c.reasonCode === "invalid_identifier" || c.reasonCode === "unresolved" || c.edited) && <p className={`mt-1 break-words text-xs ${c.reasonCode === "invalid_identifier" ? "font-medium text-destructive" : "text-muted-foreground"}`}>{blocked(c)}</p>}
             {c.searches.map((sr: any) => <div key={sr.id} className="mt-2 rounded-md border border-border p-2">
               <p className="text-xs font-medium">{sr.ownerFilter === "owners_only" ? L("Original search · owners only", "Búsqueda original · solo propietarios") : L("Search · all matched people", "Búsqueda · todas las personas")}
                 <span className="ml-1 font-normal text-muted-foreground">— {status(sr.status)}</span></p>
+              <p className="mt-1 break-words text-xs text-muted-foreground">{L("Searched as", "Buscado como")}: {[sr.input.name, sr.input.phone, sr.input.email].filter(Boolean).join(" · ")}</p>
               <p className="mt-1 text-xs text-muted-foreground">{sr.estimatedCents === null ? L("Cost uncertain; reserved up to $0.30", "Costo incierto; reservado hasta $0.30")
                 : L(`Estimated search cost: ${dollars(sr.estimatedCents)} · not billing-confirmed`, `Costo estimado: ${dollars(sr.estimatedCents)} · no confirmado`)}</p>
               {(sr.persons as any[]).map((p, i) => <div key={i} className="mt-2 text-xs">
@@ -94,8 +116,12 @@ export function UploadReversePanel({ batchId }: { batchId: string }) {
     </Button>
     <AlertDialog open={confirming} onOpenChange={setConfirming}><AlertDialogContent>
       <AlertDialogHeader><AlertDialogTitle>{L("Approve owner-search batch?", "¿Aprobar búsquedas de propietarios?")}</AlertDialogTitle>
-        <AlertDialogDescription>{L(`${selected.length} searches. Maximum estimated cost ${dollars(selected.length * 30)}: up to 3 returned people per search at $0.10 per person. This is separate from property enrichment; no property lookup is approved. Billing is not provider-confirmed. Uncertain outcomes stay held without retries.`,
-          `${selected.length} búsquedas. Costo máximo estimado ${dollars(selected.length * 30)}: hasta 3 personas por búsqueda a $0.10 cada una. Separado del enriquecimiento; no se aprueban búsquedas de propiedades. Facturación no confirmada. Resultados inciertos retenidos sin reintento.`)}</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogDescription asChild><div className="space-y-3 text-left text-sm text-muted-foreground">
+          <p>{L(`${selected.length} searches. Maximum estimated cost ${dollars(selected.length * 30)}: up to 3 returned people per search at $0.10 per person. This is separate from property enrichment; no property lookup is approved. Billing is not provider-confirmed. Uncertain outcomes stay held without retries.`,
+          `${selected.length} búsquedas. Costo máximo estimado ${dollars(selected.length * 30)}: hasta 3 personas por búsqueda a $0.10 cada una. Separado del enriquecimiento; no se aprueban búsquedas de propiedades. Facturación no confirmada. Resultados inciertos retenidos sin reintento.`)}</p>
+          <div><p className="font-medium text-foreground">{L("Exactly what will be sent:", "Exactamente lo que se enviará:")}</p>
+            <ul className="mt-1 space-y-1">{chosen.map((c) => <li key={c.id} className="break-words"><span className="font-medium text-foreground">{c.name}</span> — {c.willSend ? sends(c.willSend) : L("nothing", "nada")}</li>)}</ul></div>
+        </div></AlertDialogDescription></AlertDialogHeader>
       <AlertDialogFooter><AlertDialogCancel disabled={search.isPending}>{L("Cancel", "Cancelar")}</AlertDialogCancel>
         <AlertDialogAction disabled={search.isPending} onClick={(e) => { e.preventDefault(); search.mutate(); }}>{L("Approve searches", "Aprobar búsquedas")}</AlertDialogAction></AlertDialogFooter>
     </AlertDialogContent></AlertDialog>
@@ -135,5 +161,6 @@ export function UploadReversePanel({ batchId }: { batchId: string }) {
         <Button variant="outline" disabled={match.isPending || notThem.isPending} onClick={() => { if (property) notThem.mutate(property.id); }}>{L("Not this person", "No es esta persona")}</Button>
         {property?.identity !== "mismatch" && <AlertDialogAction disabled={match.isPending || notThem.isPending} onClick={(e) => { e.preventDefault(); if (property) match.mutate(property.id); }}>{L("Confirm association", "Confirmar asociación")}</AlertDialogAction>}</AlertDialogFooter>
     </AlertDialogContent></AlertDialog>
+    <ContactEditDialog contact={editing} onClose={() => setEditing(null)} onSaved={() => { setSelected([]); refresh(); }} />
   </div>;
 }

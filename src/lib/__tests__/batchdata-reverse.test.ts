@@ -77,6 +77,9 @@ describe("input normalization", () => {
     expect(normalizeReverseEmail("not-an-email").ok).toBe(false);
     const r = buildReverseInput({ phone: "123", email: "bad", requestId: "r1" });
     expect(r.ok).toBe(false);
+    // One valid identifier never excuses an invalid one: nothing narrower is sent.
+    expect(buildReverseInput({ phone: "6025550142", email: "a@b.com, c@d.com", requestId: "r1" })).toMatchObject({ ok: false, invalid: ["email: not a valid email address"] });
+    expect(buildReverseInput({ phone: "123", email: "a@b.com", requestId: "r1" }).ok).toBe(false);
   });
 
   it("strips mailto: and Markdown formatting from emails", () => {

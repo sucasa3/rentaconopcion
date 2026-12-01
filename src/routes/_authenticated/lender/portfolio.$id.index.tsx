@@ -15,6 +15,7 @@ import { useT } from "@/lib/i18n";
 import type { TranslationKey } from "@/lib/i18n/en";
 import { cn } from "@/lib/utils";
 import { HomeownerAssignment } from "@/components/homeowner-assignment";
+import { ContactOnlyList } from "@/components/contact-only-list";
 
 
 import {
@@ -459,6 +460,9 @@ function PortfolioDetail() {
                     </div>
                   </div>
                 )}
+
+                {/* Contacts kept without a property: outside segment filters and paging */}
+                <ContactOnlyList portfolioId={id} contacts={data.contacts ?? []} query={search} />
               </div>
 
               {/* 1. What to do now */}

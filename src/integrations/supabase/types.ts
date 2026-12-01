@@ -7548,6 +7548,7 @@ export type Database = {
           estimated_cost_cents: number | null
           id: string
           input_email: string | null
+          input_name: string | null
           input_phone: string | null
           owner_filter: string
           persons: NonNullable<Json>
@@ -7569,6 +7570,7 @@ export type Database = {
           estimated_cost_cents?: number | null
           id?: string
           input_email?: string | null
+          input_name?: string | null
           input_phone?: string | null
           owner_filter?: string
           persons?: NonNullable<Json>
@@ -7589,6 +7591,7 @@ export type Database = {
           estimated_cost_cents?: number | null
           id?: string
           input_email?: string | null
+          input_name?: string | null
           input_phone?: string | null
           owner_filter?: string
           persons?: NonNullable<Json>
@@ -7821,6 +7824,20 @@ export type Database = {
       begin_enrichment_dispatch: {
         Args: { p_id: string; p_token: string }
         Returns: Json
+      }
+      book_contact_only_rows: {
+        Args: { p_book: string }
+        Returns: {
+          batch_id: string
+          can_edit: boolean
+          contact_email: string
+          contact_name: string
+          contact_phone: string
+          created_at: string
+          edited: boolean
+          search_count: number
+          staged_id: string
+        }[]
       }
       business_funnel: {
         Args: { _org_id: string; _since?: string }
@@ -8126,6 +8143,16 @@ export type Database = {
           p_file_sha256: string
           p_flow: string
           p_rows: Json
+        }
+        Returns: Json
+      }
+      update_staged_contact: {
+        Args: {
+          p_actor: string
+          p_email: string
+          p_name: string
+          p_phone: string
+          p_staged: string
         }
         Returns: Json
       }
