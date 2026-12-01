@@ -60,3 +60,20 @@ describe("agent and lender retained-contact reverse search", () => {
     expect(result.uncertain).toBe(true); expect(result.estimatedCostCents).toBeNull(); expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("upload totals by source", () => {
+  it("keeps file rows apart from later Matchup additions and preserves duplicate and waiting-capacity outcomes", async () => {
+    const { uploadSourceTotals } = await import("../mixed-upload.server");
+    const t = uploadSourceTotals([
+      { id: "a", row_number: 1, outcome: "contact_only", cached: false, client_id: null },
+      { id: "b", row_number: 2, outcome: "added_needs_lookup", cached: false, client_id: "c1" },
+      { id: "m", row_number: 3, outcome: "added_needs_lookup", cached: false, client_id: "c2" },
+      { id: "n", row_number: 4, outcome: "added_cached", cached: true, client_id: "c3" },
+    ], 2, new Set(["c1", "c2", "c3"]), [
+      { status: "added", staged_id: "m" }, { status: "added", staged_id: "n" }, { status: "already_in_book", staged_id: null },
+      { status: "waiting_capacity", staged_id: null }, { status: "needs_review", staged_id: null },
+    ]);
+    expect(t.file).toEqual({ paidLookupsWaiting: 1, savedRecordsWaiting: 0 });
+    expect(t.matchup).toEqual({ added: 2, waitingApproval: 1, savedRecordsWaiting: 1, alreadyInBook: 1, waitingCapacity: 1, needsReview: 1, notThisPerson: 0 });
+  });
+});

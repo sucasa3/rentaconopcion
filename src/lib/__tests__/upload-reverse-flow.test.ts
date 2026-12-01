@@ -1,8 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { approveReverseUpload, reverseUploadSummary, confirmReverseUploadProperty } from "../upload-reverse.server";
-import { approveMixedUploadSpend } from "../mixed-upload.server";
+import { approveReverseUpload, reverseUploadSummary, confirmReverseUploadProperty, dismissReverseUploadProperty } from "../upload-reverse.server";
+import { approveMixedUploadSpend, getMixedUploadSummary } from "../mixed-upload.server";
+
+const differentPerson = JSON.parse(readFileSync("src/lib/__tests__/fixtures/reverse-different-person.json", "utf8"));
 
 // Production server orchestration + real review RPCs against a disposable local DB.
 // Every provider request is an injected in-process fixture; global fetch throws.
@@ -51,6 +53,8 @@ const fixture = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
   let persons: unknown[] = [];
   if (phone.endsWith("0001")) persons = [person("12 Oak St", "Matched Owner")];
   if (phone.endsWith("0003")) persons = [person("40 Pine Rd"),person("70 Elm Ln")];
+  if (phone.endsWith("0007")) persons = [person("88 Birch Way", "Matched Owner")];
+  if (phone.endsWith("0042")) persons = differentPerson.rawPersons;
   return new Response(JSON.stringify({ result: { data: [{ persons }] } }), { status: 200 });
 });
 beforeAll(() => {
@@ -66,6 +70,7 @@ beforeAll(() => {
     CREATE TABLE batchdata_reverse_lookups(id uuid DEFAULT gen_random_uuid(),org_id uuid,requested_by uuid,input_phone text,input_email text,status text,estimated_cost_cents int,created_at timestamptz DEFAULT now());
     CREATE TABLE deletion_suppressions(email_hmac text,phone_hmac text,address_hmac text,scope text DEFAULT 'all');`);
   sql(readFileSync("docs/release-candidates/upload-reverse-migration.sql","utf8"));
+  sql(readFileSync("docs/release-candidates/reverse-identity-guard.sql","utf8"));
 });
 
 for (const [role, offset] of [["agent",100],["lender",200]] as const) {
@@ -135,3 +140,62 @@ for (const [role, offset] of [["agent",100],["lender",200]] as const) {
     });
   });
 }
+describe("a different person is returned for the contact information", () => {
+  const actor = U(300), book = U(301), org = U(302), batch = U(303), same = U(304), other = U(305);
+  const candidate = (stagedId: string) => sql(`SELECT p.id FROM upload_reverse_properties p JOIN upload_reverse_searches s ON s.id=p.search_id WHERE s.staged_id='${stagedId}'`);
+  const clients = () => sql(`SELECT count(*) FROM lender_portfolio_clients WHERE portfolio_id='${book}'`);
+  const holds = () => sql(`SELECT count(*) FROM enrichment_intake_holds WHERE batch_id='${batch}'`);
+  it("shows the original contact, returned person, address and provider-reported ownership together; nothing is added", async () => {
+    sql(`INSERT INTO lender_orgs(id,org_type,profile_allowance) VALUES('${org}','lender',5);
+      INSERT INTO lender_portfolios VALUES('${book}','${org}','${actor}'); INSERT INTO lender_members VALUES('${actor}','${org}');
+      INSERT INTO contact_import_batches(id,book_id,created_by,upload_flow,total_rows,counts) VALUES('${batch}','${book}','${actor}','mixed',2,'{"contact_only":2}');
+      INSERT INTO upload_staged_rows(id,batch_id,book_id,row_number,outcome,payload) VALUES
+        ('${same}','${batch}','${book}',1,'contact_only',${literal({ name: "Matched Owner", phone: "6785000007" })}),
+        ('${other}','${batch}','${book}',2,'contact_only',${literal(differentPerson.contact)});`);
+    await approveReverseUpload({ admin, actor, batchId: batch, selectedIds: [same, other], maxLookups: 2, maxCostCents: 60, apiKey: "local-fixture-not-a-credential", monthCap: 1000, fetcher: fixture });
+    const summary = await reverseUploadSummary(admin, actor, batch);
+    const properties = summary.contacts.find((c) => c.id === other)?.searches.at(-1)?.properties ?? [];
+    expect(properties).toHaveLength(1);
+    expect(properties[0]).toMatchObject({ contactName: "Javier Tello", personName: "Selena A Towers", ownerFlag: true, identity: "mismatch", status: "needs_review" });
+    expect(properties[0]?.address).toContain("410 Brook Ln");
+    expect(clients()).toBe("0");
+  });
+  it("the handler refuses to associate the other person's property", async () => {
+    await expect(confirmReverseUploadProperty(admin, actor, candidate(other))).rejects.toThrow(/Different person returned for this contact information/);
+    expect(clients()).toBe("0"); expect(holds()).toBe("0");
+  });
+  it("a direct database call is refused too, even with a rewritten name and a confirmation flag on the candidate", async () => {
+    const id = candidate(other);
+    const direct = await admin.rpc("confirm_upload_reverse_property", { p_property: id, p_actor: actor });
+    expect(direct.data).toBeNull(); expect(direct.error?.message).toMatch(/identity_mismatch/);
+    sql(`UPDATE upload_reverse_properties SET payload=payload||'{"name":"Selena A Towers","personName":"Javier Tello","identityConfirmed":true}' WHERE id='${id}'`);
+    const tampered = await admin.rpc("confirm_upload_reverse_property", { p_property: id, p_actor: actor });
+    expect(tampered.error?.message).toMatch(/identity_mismatch/);
+    expect(clients()).toBe("0"); expect(holds()).toBe("0");
+    expect(sql(`SELECT status FROM upload_reverse_properties WHERE id='${id}'`)).toBe("needs_review");
+    expect(sql(`SELECT count(*) FROM upload_staged_rows WHERE batch_id='${batch}'`)).toBe("2");
+  });
+  it("a same-name result can still be confirmed, and totals keep the file apart from Matchup additions", async () => {
+    expect(await confirmReverseUploadProperty(admin, actor, candidate(same))).toEqual({ status: "added", cached: false });
+    const s = await getMixedUploadSummary(admin, batch, actor);
+    expect(s.totalRows).toBe(2);
+    expect(s.counts).toEqual({ contact_only: 2 });
+    expect(s.file).toEqual({ paidLookupsWaiting: 0, savedRecordsWaiting: 0 });
+    expect(s.matchup).toEqual({ added: 1, waitingApproval: 1, savedRecordsWaiting: 0, alreadyInBook: 0, waitingCapacity: 0, needsReview: 1, notThisPerson: 0 });
+    expect(s.spend.paidLookupsWaiting).toBe(1);
+    expect(s.rows.filter((r) => r.source === "file")).toHaveLength(2);
+    expect(s.rows.filter((r) => r.source === "matchup")).toHaveLength(1);
+    expect(sql(`SELECT client_name FROM lender_portfolio_clients WHERE portfolio_id='${book}'`)).toBe("Matched Owner");
+  });
+  it("'Not this person' keeps the candidate on record, unassociated, and it can no longer be confirmed", async () => {
+    const id = candidate(other);
+    expect(await dismissReverseUploadProperty(admin, actor, id)).toEqual({ status: "not_this_person" });
+    await expect(confirmReverseUploadProperty(admin, actor, id)).rejects.toThrow();
+    expect((await admin.rpc("confirm_upload_reverse_property", { p_property: id, p_actor: actor })).error).not.toBeNull();
+    await expect(dismissReverseUploadProperty(admin, U(999), id)).rejects.toThrow();
+    const s = await getMixedUploadSummary(admin, batch, actor);
+    expect(s.matchup).toMatchObject({ added: 1, needsReview: 0, notThisPerson: 1 });
+    expect(clients()).toBe("1");
+    expect(sql(`SELECT count(*) FROM upload_reverse_searches WHERE batch_id='${batch}'`)).toBe("2");
+  });
+});

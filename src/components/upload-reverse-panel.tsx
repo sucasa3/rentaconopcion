@@ -3,24 +3,27 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Search } from "lucide-react";
-import { getUploadReverseResults, approveUploadReverseSearch, confirmUploadReverseMatch, approveUploadReverseRerun } from "@/lib/upload-reverse.functions";
+import { getUploadReverseResults, approveUploadReverseSearch, confirmUploadReverseMatch, dismissUploadReverseMatch, approveUploadReverseRerun } from "@/lib/upload-reverse.functions";
 import { useLanguage } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription,
   AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 
+type Candidate = { id: string; address: string; status: string; contactName: string | null; personName: string | null; ownerFlag: boolean | null; identity: string };
+
 export function UploadReversePanel({ batchId }: { batchId: string }) {
   const { language } = useLanguage();
   const L = (en: string, es: string) => language === "es" ? es : en;
   const [selected, setSelected] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
-  const [property, setProperty] = useState<{ id: string; address: string } | null>(null);
+  const [property, setProperty] = useState<Candidate | null>(null);
   const qc = useQueryClient();
   const read = useServerFn(getUploadReverseResults);
   const approve = useServerFn(approveUploadReverseSearch);
   const confirm = useServerFn(confirmUploadReverseMatch);
   const again = useServerFn(approveUploadReverseRerun);
+  const dismiss = useServerFn(dismissUploadReverseMatch);
   const [rerunFor, setRerunFor] = useState<{ id: string; name: string } | null>(null);
   const key = ["upload-reverse", batchId];
   const { data, error } = useQuery({ queryKey: key, queryFn: () => read({ data: { batchId } }), retry: false });
@@ -31,7 +34,11 @@ export function UploadReversePanel({ batchId }: { batchId: string }) {
     onSuccess: (r) => { toast.success(r.status === "waiting_capacity" ? L("Match kept — waiting for capacity", "Coincidencia guardada — esperando capacidad")
       : r.status === "already_in_book" ? L("Property already in your book", "Propiedad ya en tu cartera")
       : L("Home added — property spending remains unapproved", "Casa agregada — gasto pendiente de aprobación")); setProperty(null); refresh(); },
-    onError: (e) => toast.error(e.message) });
+    onError: (e) => { toast.error(e.message); refresh(); } });
+  const notThem = useMutation({ mutationFn: (propertyId: string) => dismiss({ data: { propertyId } }),
+    onSuccess: () => { toast.success(L("Marked as not this person — nothing was added", "Marcado como otra persona — no se agregó nada")); setProperty(null); refresh(); },
+    onError: (e) => { toast.error(e.message); refresh(); } });
+  const differentPerson = L("Different person returned for this contact information", "Se devolvió una persona distinta para estos datos de contacto");
   const rerun = useMutation({ mutationFn: (searchId: string) => again({ data: { searchId, maxCostCents: 30 } }),
     onSuccess: () => { setRerunFor(null); refresh(); }, onError: (e) => { toast.error(e.message); setRerunFor(null); refresh(); } });
   if (error) return <p className="mt-4 text-sm text-destructive">{L("Couldn't load owner-search results.", "No se pudieron cargar los resultados.")}</p>;
@@ -41,7 +48,8 @@ export function UploadReversePanel({ batchId }: { batchId: string }) {
     needs_review: L("Needs review", "Requiere revisión"), provider_error: L("Uncertain — held, no retry", "Incierto — retenido, sin reintento"),
     pending: L("Pending — do not retry", "Pendiente — no reintentar"), reserved: L("Reserved — held", "Reservado — retenido"),
     waiting_capacity: L("Waiting for capacity", "Esperando capacidad"), added: L("Added — enrichment approval separate", "Agregado — aprobación separada"),
-    already_in_book: L("Already in book", "Ya en tu cartera") }[s] ?? s);
+    already_in_book: L("Already in book", "Ya en tu cartera"),
+    not_this_person: L("Not this person — nothing added", "Otra persona — nada agregado") }[s] ?? s);
   return <div className="mt-5 border-t border-border pt-5">
     <h3 className="flex items-center gap-2 font-semibold"><Search className="size-4" />{L("Find owned properties", "Buscar propiedades de contactos")}</h3>
     <ul className="mt-3 divide-y divide-border">
@@ -66,10 +74,13 @@ export function UploadReversePanel({ batchId }: { batchId: string }) {
                   .filter((a, index, all) => a && all.indexOf(a) === index).map((a) => <li key={a}>{a}</li>)}</ul>
               </div>)}
               {sr.properties.length > 0 && <p className="mt-2 text-xs font-medium">{L("Possible owned properties — review required", "Posibles propiedades — requiere revisión")}</p>}
-              {sr.properties.map((p: { id: string; address: string; status: string }) => <div key={p.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
-                <span className="min-w-0 break-words">{p.address}<span className="block text-xs text-muted-foreground">{status(p.status)}</span></span>
+              {sr.properties.map((p: Candidate) => <div key={p.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
+                <span className="min-w-0 break-words">{p.address}
+                  <span className="block text-xs text-muted-foreground">{L("Returned person", "Persona devuelta")}: {p.personName ?? L("no name returned", "sin nombre")}</span>
+                  {p.identity === "mismatch" && <span className="block text-xs font-medium text-destructive">{differentPerson}</span>}
+                  <span className="block text-xs text-muted-foreground">{status(p.status)}</span></span>
                 {["needs_review", "waiting_capacity"].includes(p.status) && <Button size="sm" variant="outline" disabled={match.isPending}
-                  onClick={() => setProperty({ id: p.id, address: p.address })}>{p.status === "waiting_capacity" ? L("Check capacity", "Ver capacidad") : L("Review match", "Revisar coincidencia")}</Button>}
+                  onClick={() => setProperty(p)}>{p.status === "waiting_capacity" ? L("Check capacity", "Ver capacidad") : L("Review match", "Revisar coincidencia")}</Button>}
               </div>)}
             </div>)}
             {c.rerunSearchId && <Button size="sm" variant="outline" className="mt-2" disabled={rerun.isPending}
@@ -96,11 +107,33 @@ export function UploadReversePanel({ batchId }: { batchId: string }) {
         <AlertDialogAction disabled={rerun.isPending} onClick={(e) => { e.preventDefault(); if (rerunFor) rerun.mutate(rerunFor.id); }}>{L("Approve one search", "Aprobar una búsqueda")}</AlertDialogAction></AlertDialogFooter>
     </AlertDialogContent></AlertDialog>
     <AlertDialog open={!!property} onOpenChange={(v) => { if (!v) setProperty(null); }}><AlertDialogContent>
-      <AlertDialogHeader><AlertDialogTitle>{L("Confirm this property association?", "¿Confirmar esta propiedad?")}</AlertDialogTitle>
-        <AlertDialogDescription>{property?.address}<br />{L("Confirm only after reviewing identity and ownership. Duplicate properties will not be added. Without capacity, the match stays waiting. Any paid property enrichment needs another approval.",
-          "Confirma solo tras revisar identidad y propiedad. No se agregarán duplicados. Sin capacidad, la coincidencia espera. El enriquecimiento pagado requiere otra aprobación.")}</AlertDialogDescription></AlertDialogHeader>
-      <AlertDialogFooter><AlertDialogCancel>{L("Cancel", "Cancelar")}</AlertDialogCancel>
-        <AlertDialogAction disabled={match.isPending} onClick={(e) => { e.preventDefault(); if (property) match.mutate(property.id); }}>{L("Confirm association", "Confirmar asociación")}</AlertDialogAction></AlertDialogFooter>
+      <AlertDialogHeader><AlertDialogTitle>{property?.identity === "mismatch" ? differentPerson : L("Review this property match", "Revisar esta coincidencia")}</AlertDialogTitle>
+        <AlertDialogDescription asChild><div className="space-y-3 text-left text-sm text-muted-foreground">
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5">
+            <dt>{L("Original contact", "Contacto original")}</dt>
+            <dd className="break-words font-medium text-foreground">{property?.contactName ?? L("No name on file", "Sin nombre")}</dd>
+            <dt>{L("Returned person", "Persona devuelta")}</dt>
+            <dd className="break-words font-medium text-foreground">{property?.personName ?? L("No name returned", "Sin nombre devuelto")}</dd>
+            <dt>{L("Candidate address", "Dirección candidata")}</dt>
+            <dd className="break-words font-medium text-foreground">{property?.address}</dd>
+            <dt>{L("Ownership", "Propiedad")}</dt>
+            <dd className="break-words text-foreground">{property?.ownerFlag === true
+              ? L("Provider-reported owner: the returned person — not independently verified", "Propietario según el proveedor: la persona devuelta — sin verificación independiente")
+              : L("Ownership not reported", "Propiedad no reportada")}</dd>
+          </dl>
+          {property?.identity === "mismatch"
+            ? <p className="font-medium text-destructive">{L("The returned record names a different person than your uploaded contact. This property stays unassociated and nothing is added to your contact.",
+                "El registro devuelto nombra a una persona distinta de tu contacto. Esta propiedad queda sin asociar y no se agrega nada a tu contacto.")}</p>
+            : property?.identity === "match"
+              ? <p>{L("The names are similar, which is not proof of identity. Confirm only after reviewing identity and ownership.", "Los nombres son similares, lo cual no prueba la identidad. Confirma solo tras revisar identidad y propiedad.")}</p>
+              : <p className="font-medium text-foreground">{L("The returned name does not clearly identify your contact. Confirm only if you know this is the same person; otherwise leave it for review.",
+                  "El nombre devuelto no identifica claramente a tu contacto. Confirma solo si sabes que es la misma persona; si no, déjalo en revisión.")}</p>}
+          {property?.identity !== "mismatch" && <p>{L("Duplicate properties will not be added. Without capacity, the match stays waiting. Any paid property enrichment needs another approval.",
+            "No se agregarán duplicados. Sin capacidad, la coincidencia espera. El enriquecimiento pagado requiere otra aprobación.")}</p>}
+        </div></AlertDialogDescription></AlertDialogHeader>
+      <AlertDialogFooter><AlertDialogCancel disabled={match.isPending || notThem.isPending}>{L("Leave for review", "Dejar en revisión")}</AlertDialogCancel>
+        <Button variant="outline" disabled={match.isPending || notThem.isPending} onClick={() => { if (property) notThem.mutate(property.id); }}>{L("Not this person", "No es esta persona")}</Button>
+        {property?.identity !== "mismatch" && <AlertDialogAction disabled={match.isPending || notThem.isPending} onClick={(e) => { e.preventDefault(); if (property) match.mutate(property.id); }}>{L("Confirm association", "Confirmar asociación")}</AlertDialogAction>}</AlertDialogFooter>
     </AlertDialogContent></AlertDialog>
   </div>;
 }

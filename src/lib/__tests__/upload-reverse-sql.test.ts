@@ -2,6 +2,7 @@ import { execFileSync, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readFileSync } from "node:fs";
 import { beforeAll, it, expect } from "vitest";
+import { nameEvidence } from "../batchdata-reverse";
 
 // Disposable local PostgreSQL only, no hosted writes and no provider IO.
 const args = ["-h", "/tmp/worker-local-pg/socket", "-p", "55439", "-U", "local_worker", "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1"];
@@ -23,6 +24,7 @@ beforeAll(() => {
     CREATE TABLE property_intel(address_line1 text,zip text,avm jsonb,detail jsonb);
     CREATE TABLE batchdata_reverse_lookups(id uuid DEFAULT gen_random_uuid(),org_id uuid,requested_by uuid,input_phone text,input_email text,status text,estimated_cost_cents int,created_at timestamptz DEFAULT now());`);
   sql(readFileSync("docs/release-candidates/upload-reverse-migration.sql", "utf8"));
+  sql(readFileSync("docs/release-candidates/reverse-identity-guard.sql", "utf8"));
   sql(`INSERT INTO lender_orgs(id,org_type,profile_allowance) VALUES('${org}','agent',0);
     INSERT INTO lender_portfolios VALUES('${book}','${org}','${actor}'); INSERT INTO lender_members VALUES('${actor}','${org}');
     INSERT INTO contact_import_batches(id,book_id,created_by,upload_flow,total_rows) VALUES('${batch}','${book}','${actor}','mixed',1);
@@ -126,4 +128,18 @@ it("an uncertain upload result cannot be confirmed", () => {
     SELECT '${U(45)}',id,0,'9x|30518','{"address":"9 X St","zip":"30518","address_key":"9x|30518"}' FROM upload_reverse_searches WHERE staged_id='${U(43)}';
     UPDATE upload_reverse_searches SET status='provider_error' WHERE staged_id='${U(43)}';`);
   expect(fails(() => sql(`SELECT confirm_upload_reverse_property('${U(45)}','${U(41)}')`))).toBe(true);
+});
+
+it("database identity evidence agrees with the application rule for every case", () => {
+  const cases: [string | null, string | null][] = [
+    ["Javier Tello", "Selena A Towers"], ["Javier Tello", "Javier Gabriel Tello"], ["Javier Tello", "Maria Tello"],
+    ["Javier Tello", null], [null, "Selena A Towers"], ["", ""], ["J Tello", "Javier Tello"], ["Tello, Javier", "JAVIER TELLO"],
+    ["Ana-Maria O'Neil", "Ana Maria ONeil"], ["Sabrina Castañeda", "Sabrina Castaneda"], ["Javier Tello", "Tello Javier"],
+  ];
+  const q = (v: string | null) => v === null ? "NULL" : `'${v.replace(/'/g, "''")}'`;
+  for (const [contact, person] of cases) {
+    expect(sql(`SELECT reverse_name_evidence(${q(contact)},${q(person)})`), `${contact} / ${person}`).toBe(nameEvidence(contact, person));
+  }
+  expect(nameEvidence("Javier Tello", "Selena A Towers")).toBe("mismatch");
+  expect(nameEvidence("Javier Tello", "Javier Gabriel Tello")).toBe("match");
 });

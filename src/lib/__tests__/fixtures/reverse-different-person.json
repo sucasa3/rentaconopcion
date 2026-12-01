@@ -1,0 +1,50 @@
+{
+  "note": "Sanitized: invented names, phone and addresses. Keeps the structure of a recorded result where one phone returned two people and only the second, differently named person is provider-flagged as an owner.",
+  "contact": {
+    "name": "Javier Tello",
+    "phone": "6783000042"
+  },
+  "rawPersons": [
+    {
+      "name": {
+        "full": "Javier Gabriel Tello",
+        "first": "Javier",
+        "last": "Tello"
+      },
+      "addresses": [
+        {
+          "fullAddress": "12 Harbor Blvd, Seaside, FL 33100"
+        }
+      ]
+    },
+    {
+      "name": {
+        "full": "Selena A Towers",
+        "first": "Selena",
+        "last": "Towers"
+      },
+      "propertyOwner": true,
+      "property": {
+        "address": {
+          "street": "410 Brook Ln",
+          "city": "Westfield",
+          "state": "NY",
+          "zip": "14500",
+          "fullAddress": "410 Brook Ln, Westfield, NY 14500"
+        },
+        "owners": [
+          {
+            "name": {
+              "full": "Selena A Towers"
+            }
+          }
+        ]
+      },
+      "addresses": [
+        {
+          "fullAddress": "410 Brook Ln, Westfield, NY 14500"
+        }
+      ]
+    }
+  ]
+}

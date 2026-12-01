@@ -99,6 +99,37 @@ export async function runMixedUpload(opts: {
   };
 }
 
+type StagedTotalsRow = { id?: string | null; row_number: number; outcome: string; cached?: boolean | null; client_id?: string | null };
+
+/**
+ * Keeps the file's own rows apart from homes added afterwards through Matchup.
+ * Matchup duplicates and capacity waits never become staged rows, so they are
+ * counted from the candidates themselves.
+ */
+export function uploadSourceTotals(
+  rows: StagedTotalsRow[], totalRows: number, held: Set<string>,
+  candidates: { status: string; staged_id?: string | null }[],
+) {
+  const matchupRowIds = new Set(candidates.map((c) => c.staged_id).filter((v): v is string => !!v));
+  const isMatchup = (r: StagedTotalsRow) => (!!r.id && matchupRowIds.has(r.id)) || r.row_number > totalRows;
+  const file = { paidLookupsWaiting: 0, savedRecordsWaiting: 0 };
+  const matchup = { added: 0, waitingApproval: 0, savedRecordsWaiting: 0, alreadyInBook: 0, waitingCapacity: 0, needsReview: 0, notThisPerson: 0 };
+  for (const r of rows) {
+    const fromMatchup = isMatchup(r);
+    if (fromMatchup && (r.outcome === "added_cached" || r.outcome === "added_needs_lookup")) matchup.added++;
+    if (!r.client_id || !held.has(r.client_id)) continue;
+    if (fromMatchup) { if (r.cached) matchup.savedRecordsWaiting++; else matchup.waitingApproval++; }
+    else if (r.cached) file.savedRecordsWaiting++; else file.paidLookupsWaiting++;
+  }
+  for (const c of candidates) {
+    if (c.status === "already_in_book") matchup.alreadyInBook++;
+    else if (c.status === "waiting_capacity") matchup.waitingCapacity++;
+    else if (c.status === "needs_review") matchup.needsReview++;
+    else if (c.status === "not_this_person") matchup.notThisPerson++;
+  }
+  return { file, matchup, isMatchup };
+}
+
 /** Upload results for the uploader: every row's outcome plus what still waits for spending approval. */
 export async function getMixedUploadSummary(admin: any, batchId: string, actorId: string) {
   const { data: batch } = await admin.from("contact_import_batches")
@@ -107,12 +138,18 @@ export async function getMixedUploadSummary(admin: any, batchId: string, actorId
   if (!batch) throw new Error("Upload not found.");
   const { data: book } = await admin.from("lender_portfolios").select("assigned_user_id").eq("id", batch.book_id).maybeSingle();
   if (!book || book.assigned_user_id !== actorId) throw new Error("Upload not found.");
-  const [{ data: rows }, { data: holds }] = await Promise.all([
-    admin.from("upload_staged_rows").select("row_number, outcome, cached, payload, client_id")
+  const [{ data: rows }, { data: holds }, { data: searches }] = await Promise.all([
+    admin.from("upload_staged_rows").select("id, row_number, outcome, cached, payload, client_id")
       .eq("batch_id", batchId).order("row_number").limit(5000),
     admin.from("enrichment_intake_holds").select("client_id").eq("batch_id", batchId).is("released_at", null).limit(5000),
+    admin.from("upload_reverse_searches").select("id").eq("batch_id", batchId).limit(5000),
   ]);
-  const held = new Set(((holds ?? []) as any[]).map((h) => h.client_id));
+  const searchIds = ((searches ?? []) as any[]).map((s) => s.id as string);
+  const { data: candidates } = searchIds.length
+    ? await admin.from("upload_reverse_properties").select("status, staged_id").in("search_id", searchIds).limit(5000)
+    : { data: [] };
+  const held = new Set<string>(((holds ?? []) as any[]).map((h) => h.client_id));
+  const totals = uploadSourceTotals((rows ?? []) as StagedTotalsRow[], batch.total_rows as number, held, (candidates ?? []) as any[]);
   let paidHeld = 0, cachedHeld = 0;
   const list = ((rows ?? []) as any[]).map((r) => {
     const waiting = r.client_id && held.has(r.client_id);
@@ -125,6 +162,7 @@ export async function getMixedUploadSummary(admin: any, batchId: string, actorId
       address: [p.address, p.city, p.state].filter(Boolean).join(", ") || null,
       waitingForApproval: !!waiting && !r.cached,
       waitingForSavedRecord: !!waiting && !!r.cached,
+      source: (totals.isMatchup(r) ? "matchup" : "file") as "matchup" | "file",
     };
   });
   return {
@@ -136,7 +174,9 @@ export async function getMixedUploadSummary(admin: any, batchId: string, actorId
     approvedAt: (batch.spend_approved_at ?? null) as string | null,
     spend: { paidLookupsWaiting: paidHeld, savedRecordsWaiting: cachedHeld, unitCents: LOOKUP_ESTIMATE_CENTS,
       maxCents: paidHeld * LOOKUP_ESTIMATE_CENTS },
-    rows: list.filter((r) => r.row <= batch.total_rows),
+    file: totals.file,
+    matchup: totals.matchup,
+    rows: list.filter((r) => r.source === "matchup" || r.row <= batch.total_rows),
   };
 }
 

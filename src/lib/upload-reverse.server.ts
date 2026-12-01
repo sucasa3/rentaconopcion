@@ -2,9 +2,20 @@ import { uploadReverseInput, reverseBatchCeiling, reversePropertyCandidates, wit
 import { findPriorReverseSearch } from "./reverse-prior.server";
 import { getMixedUploadSummary } from "./mixed-upload.server";
 import { isSuppressed } from "./suppression.server";
-import { buildReverseInput } from "./batchdata-reverse";
+import { buildReverseInput, nameEvidence } from "./batchdata-reverse";
 import { dispatchReverseItem } from "./reverse-provider.server";
 import { addressKey as legacyAddressKey } from "./agent-discovery";
+
+export const IDENTITY_MISMATCH_MESSAGE = "Different person returned for this contact information. This property stays unassociated.";
+
+/** Identity facts for review, read only from the saved search result and the original uploaded row. */
+function reverseIdentityFacts(contactName: unknown, persons: unknown, personIndex: number) {
+  const person = Array.isArray(persons) ? (persons as any[])[personIndex] ?? null : null;
+  const contact = typeof contactName === "string" && contactName.trim() ? contactName : null;
+  const personName = typeof person?.fullName === "string" && person.fullName.trim() ? person.fullName as string : null;
+  const ownerFlag: boolean | null = person?.propertyOwner === true ? true : person?.propertyOwner === false ? false : null;
+  return { contactName: contact, personName, ownerFlag, identity: nameEvidence(contact, personName) };
+}
 
 async function ownedRows(admin: any, actor: string, batchId: string) {
   await getMixedUploadSummary(admin, batchId, actor);
@@ -50,7 +61,7 @@ export async function reverseUploadSummary(admin: any, actor: string, batchId: s
       searches: mine.map((search: any) => ({ id: search.id, status: search.status, ownerFilter: search.owner_filter as string,
         estimatedCents: search.estimated_cost_cents as number | null, persons: search.persons, error: search.error_message,
         properties: (properties ?? []).filter((p: any) => p.search_id === search.id).map((p: any) => ({
-          id: p.id, name: p.payload.name, address: [p.payload.address, p.payload.city, p.payload.state, p.payload.zip].filter(Boolean).join(", "), status: p.status,
+          id: p.id, ...reverseIdentityFacts(r.payload.name, search.persons, p.person_index), address: [p.payload.address, p.payload.city, p.payload.state, p.payload.zip].filter(Boolean).join(", "), status: p.status,
         })) })),
     });
   }
@@ -160,17 +171,36 @@ export async function approveReverseRerun(opts: {
   return { status: result.status, maxCostCents: 30 };
 }
 
-export async function confirmReverseUploadProperty(admin: any, actor: string, propertyId: string) {
-  const { data: property, error } = await admin.from("upload_reverse_properties").select("search_id,payload").eq("id", propertyId).maybeSingle();
+/** Loads one candidate with the actor/ownership checks and the stored identity evidence. */
+async function reviewableProperty(admin: any, actor: string, propertyId: string) {
+  const { data: property, error } = await admin.from("upload_reverse_properties").select("search_id,payload,person_index").eq("id", propertyId).maybeSingle();
   if (error || !property) throw new Error("Match not found.");
-  const { data: search } = await admin.from("upload_reverse_searches").select("batch_id,requested_by,input_email,input_phone,status").eq("id", property.search_id).maybeSingle();
+  const { data: search } = await admin.from("upload_reverse_searches").select("batch_id,staged_id,requested_by,input_email,input_phone,status,persons").eq("id", property.search_id).maybeSingle();
   if (!search || search.requested_by !== actor) throw new Error("Match not found.");
+  const rows = await ownedRows(admin, actor, search.batch_id);
+  const contact = rows.find((r) => r.id === search.staged_id);
+  return { property, search, facts: reverseIdentityFacts(contact?.payload?.name, search.persons, property.person_index) };
+}
+
+export async function confirmReverseUploadProperty(admin: any, actor: string, propertyId: string) {
+  const { property, search, facts } = await reviewableProperty(admin, actor, propertyId);
   if (search.status !== "matched" && search.status !== "needs_review") throw new Error("This result can't be confirmed. It remains held.");
-  await ownedRows(admin, actor, search.batch_id);
+  // A clearly different person is never associated. The RPC repeats this check from the same stored evidence.
+  if (facts.identity === "mismatch") throw new Error(IDENTITY_MISMATCH_MESSAGE);
   if (await isSuppressed(admin, { email: search.input_email, phone: search.input_phone, street: property.payload.address, zip: property.payload.zip })) {
     throw new Error("This contact opted out. Match remains held.");
   }
   const { data, error: confirmError } = await admin.rpc("confirm_upload_reverse_property", { p_property: propertyId, p_actor: actor });
-  if (confirmError) throw new Error("Couldn't confirm this match. It remains held.");
+  if (confirmError) {
+    throw new Error(String(confirmError.message ?? "").includes("identity_mismatch") ? IDENTITY_MISMATCH_MESSAGE : "Couldn't confirm this match. It remains held.");
+  }
   return data as { status: string; cached?: boolean };
+}
+
+/** "Not this person": keeps the candidate on record, unassociated. Adds nothing and spends nothing. */
+export async function dismissReverseUploadProperty(admin: any, actor: string, propertyId: string) {
+  await reviewableProperty(admin, actor, propertyId);
+  const { data, error } = await admin.rpc("dismiss_upload_reverse_property", { p_property: propertyId, p_actor: actor });
+  if (error) throw new Error("Couldn't update this match. It remains in review.");
+  return data as { status: string };
 }
