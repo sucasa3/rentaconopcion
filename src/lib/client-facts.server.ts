@@ -108,6 +108,19 @@ export function ownerNameMismatch(clientName: string | null | undefined, ownerNa
   return true;
 }
 
+/**
+ * A recorded purchase: the latest sale in the property record that carries a
+ * price and is not a financing document. Loan or refinance dates never count.
+ */
+export function recordedPurchaseDate(
+  sale: { date?: string | null; amount?: number | null; docType?: string | null } | null,
+): string | null {
+  if (!sale?.date || Number.isNaN(Date.parse(sale.date))) return null;
+  if (!(typeof sale.amount === "number" && sale.amount > 0)) return null;
+  if (/refinanc|mortgage|deed of trust|lien/i.test(sale.docType ?? "")) return null;
+  return sale.date;
+}
+
 /** Build the canonical snapshot for one cached property record. */
 export function factsFromRecord(
   client: FactClientRow,
@@ -141,6 +154,7 @@ export function factsFromRecord(
   );
 
   const lastSaleDate = sales?.lastSale?.date ?? client.close_date ?? null;
+  const purchaseDateOnRecord = recordedPurchaseDate(sales?.lastSale ?? null);
 
   // If the record clearly names a different owner, the home may have been
   // sold since this person was added to the list. Keep the raw facts visible
@@ -178,6 +192,7 @@ export function factsFromRecord(
     mortgageOriginalAmount: lienUsable ? (mortgage?.loanAmount ?? null) : null,
     tenureYears: ribbon.tenureYears ?? yearsSince(lastSaleDate),
     lastSaleDate,
+    purchaseDateOnRecord,
     lastSalePrice: sales?.lastSale?.amount ?? null,
     beds: detail?.beds ?? null,
     baths: detail?.baths ?? null,

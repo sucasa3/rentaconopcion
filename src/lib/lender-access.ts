@@ -348,6 +348,50 @@ export function checkLenderLanguage(text: string): LanguageCheck {
   return { ok: violations.length === 0, violations };
 }
 
+/** What the saved evidence supports for one homeowner. */
+export interface ClaimSupport {
+  /** An earlier saved value/equity figure exists to compare against. */
+  historicalComparison: boolean;
+  /** Ownership tenure is known from a recorded purchase. */
+  ownershipKnown: boolean;
+  /** An equity figure is available (not withheld). */
+  equityKnown: boolean;
+}
+
+const CHANGE_WORDS =
+  /\b(grew|grown|growth|growing|appreciat\w*|increas\w*|risen|rose|rising|gain(?:ed|s|ing)?|climb\w*|jump\w*|surg\w*|built up|build-?up|accumulat\w*|chang(?:e|ed|es|ing)|crossed|higher than|more than before|up from)\b/i;
+const MONEY_SUBJECT = /\b(equity|home value|value|worth|wealth)\b/i;
+const OWNERSHIP_CLAIM =
+  /\b(anniversar\w*|first year|new home\s?owner\w*|new(?:ly)? (?:purchased|bought)|recent(?:ly)? (?:purchase\w*|bought|moved)|since (?:you|they|he|she) (?:bought|purchased|moved|closed)|years? (?:in|into) (?:the|their|your) (?:home|house)|years? of (?:home)?ownership|owned (?:the|their|your) (?:home|house) for|settl(?:ed|ing) in(?:to)?)\b/i;
+const EQUITY_AMOUNT =
+  /\$\s?\d[\d,.]*\s?[kKmM]?[^.\n]{0,40}\bequity\b|\bequity\b[^.\n$]{0,40}\$\s?\d|\bloan-to-value\b[^.\n]{0,30}\d|\bLTV\b[^.\n]{0,30}\d/;
+
+/**
+ * Deterministic check that a line or a whole brief only claims what the saved
+ * evidence supports. Prompt instructions alone are never relied on.
+ */
+export function checkClaimSupport(text: string, support: ClaimSupport): LanguageCheck {
+  const violations: LanguageCheck["violations"] = [];
+  const add = (code: string, why: string, excerpt: string) => {
+    if (!violations.some((v) => v.code === code))
+      violations.push({ code, why, excerpt: excerpt.trim().slice(0, 160) });
+  };
+  for (const sentence of text.split(/(?<=[.!?])\s+|\n+/)) {
+    if (!sentence.trim()) continue;
+    if (!support.historicalComparison) {
+      if (/\bmilestone\b/i.test(sentence))
+        add("unsupported_milestone", "no earlier figure on file to compare against", sentence);
+      if (MONEY_SUBJECT.test(sentence) && CHANGE_WORDS.test(sentence))
+        add("unsupported_change", "a single current figure does not show a change", sentence);
+    }
+    if (!support.ownershipKnown && OWNERSHIP_CLAIM.test(sentence))
+      add("unsupported_ownership", "no recorded purchase date; mortgage age is not time in the home", sentence);
+    if (!support.equityKnown && EQUITY_AMOUNT.test(sentence))
+      add("withheld_equity", "equity is withheld for this home", sentence);
+  }
+  return { ok: violations.length === 0, violations };
+}
+
 /** Instruction block prepended to every lender-facing generation. */
 export const LENDER_LANGUAGE_RULES = `Compliance rules you must follow exactly:
 - This is relationship outreach, never a credit decision. Never say or imply that the homeowner is qualified, prequalified, approved, eligible, creditworthy, likely to be approved, or that any savings, rate or payment is guaranteed.
@@ -355,7 +399,11 @@ export const LENDER_LANGUAGE_RULES = `Compliance rules you must follow exactly:
 - Never describe anyone as the preferred, recommended or best lender.
 - Every number you use must come from the FACTS provided, and every estimated figure must be described as an estimate.
 - Suggest a conversation or a review, never a specific credit product the homeowner should take.
-- If a fact is missing, leave it out. Never invent mortgage, rate or value data.`;
+- If a fact is missing, leave it out. Never invent mortgage, rate or value data.
+- Values are modeled estimates and balances are amortized estimates, not appraisals, payoff figures or servicer balances. Describe them that way.
+- Never say value or equity grew, increased, appreciated, changed, or reached a milestone unless FACTS.historical_comparison provides the earlier figure. A single current figure is not a change.
+- mortgage_age_years is the age of the loan only. Never use it as time in the home. Mention how long they have owned the home only when FACTS.ownership_years is a number; if it is null, do not mention purchase timing, anniversaries or being a new homeowner.
+- If FACTS.estimated_equity_usd is null, do not state or imply an equity amount or loan-to-value.`;
 
 export const COMPLIANCE_NOTES = [
   "Estimated values and equity are informational only. They are not an appraisal, a credit decision or an offer of credit.",
@@ -463,8 +511,10 @@ export interface ReviewMeta {
 export const REVIEW_TYPES: Record<ReviewType, ReviewMeta> = {
   equity_review: {
     label: "Equity review",
-    blurb: "Estimated equity has increased meaningfully.",
-    action: "Send an equity update",
+    // A current amount only. Growth or milestone wording needs a saved earlier
+    // figure to compare against (see equity_milestone).
+    blurb: "A current equity estimate is on file and may be worth reviewing together.",
+    action: "Share the current equity estimate",
     requires: ["estimated_equity", "estimated_value"],
   },
   mortgage_checkup: {
@@ -514,7 +564,8 @@ export const REVIEW_TYPES: Record<ReviewType, ReviewMeta> = {
     label: "Equity milestone",
     blurb: "Estimated equity crossed a notable share of the home's estimated value.",
     action: "Offer an equity review",
-    requires: ["estimated_equity", "estimated_ltv"],
+    // Needs a supported earlier-vs-now comparison; one snapshot is not a milestone.
+    requires: ["estimated_equity", "estimated_ltv", "equity_change"],
   },
   property_change: {
     label: "Property change",

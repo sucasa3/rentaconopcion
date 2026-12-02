@@ -10,6 +10,7 @@ import {
   logLenderOutcome,
 } from "@/lib/lender-workspace.functions";
 import { COMPLIANCE_NOTES } from "@/lib/lender-access";
+import { REVIEW_BRIEF_VERSION, parseBrief, type BriefSpan } from "@/lib/review-brief-format";
 import {
   Dialog,
   DialogContent,
@@ -157,7 +158,8 @@ function BriefBody({
   });
 
   const full = useQuery({
-    queryKey: ["lender-brief", clientId],
+    // Versioned: a brief written under older rules is never reused.
+    queryKey: ["lender-brief", REVIEW_BRIEF_VERSION, clientId],
     queryFn: () => {
       if (!clientId) throw new Error("A homeowner is required.");
       return fullFn({ data: { clientId } });
@@ -233,7 +235,7 @@ function BriefBody({
           {hasReview && <p className="text-base font-semibold text-foreground">{b.reviews[0]?.label}</p>}
           <p className="mt-1 text-sm text-text-secondary">{nextAction}</p>
           {supported && <Button type="button" onClick={onShowFull} disabled={showFull} className="mt-3 min-h-11 w-full whitespace-normal bg-action-primary text-action-primary-foreground"><Sparkles /> {label(showFull ? "Homeowner review brief" : "View homeowner review brief", showFull ? "Resumen del propietario" : "Ver resumen del propietario")}</Button>}
-          {showFull && (full.isFetching ? <div className="mt-3 space-y-2"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-5/6" /></div> : <pre className="mt-3 whitespace-pre-wrap border-l-2 border-intelligence-accent pl-4 font-sans text-sm leading-relaxed">{full.data?.brief}</pre>)}
+          {showFull && (full.isFetching ? <div className="mt-3 space-y-2"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-5/6" /></div> : <ReviewBrief text={full.data?.version === REVIEW_BRIEF_VERSION ? full.data.brief : null} unavailable={label("This brief was prepared under earlier rules and isn't shown. Close and reopen to prepare a new one.", "Este resumen se preparó con reglas anteriores y no se muestra. Cierra y vuelve a abrir para preparar uno nuevo.")} />)}
           <QuickContact name={name} email={b.channels.email ? email : null} phone={b.channels.call || b.channels.text ? phone : null} allowCall={b.channels.call} allowText={b.channels.text} />
         </Section>
 
@@ -255,8 +257,10 @@ function BriefBody({
             <DetailFact label={label("Est. LTV", "LTV estimado")} value={formatLtvPct(m.estimatedLtvPct) ?? "—"} />
             <DetailFact label={label("Mortgage age", "Edad de hipoteca")} value={m.loanAgeYears != null ? `${m.loanAgeYears} ${label("years", "años")}` : "—"} />
             <DetailFact label={label("Est. balance", "Saldo estimado")} value={formatCents(m.estimatedBalanceCents)} />
-            <DetailFact label={label("Tenure", "Antigüedad")} value={m.tenureYears != null ? `${m.tenureYears} ${label("years", "años")}` : "—"} />
+            <DetailFact label={label("Years owned", "Años como propietario")} value={m.tenureYears != null ? `${m.tenureYears} ${label("years", "años")}` : "—"} />
           </div>
+          {m.equityWithheldReason && <p className="mt-2 text-xs text-muted-foreground">{label("Equity and LTV not shown:", "Capital y LTV no mostrados:")} {m.equityWithheldReason}</p>}
+          {m.estimatedValueCents != null && <p className="mt-2 text-xs text-muted-foreground">{label(`Value is a modeled estimate${m.valueConfidence === "low" ? " (low confidence)" : ""}; balance is estimated from loan terms on file, not a payoff figure. Years owned comes from a recorded purchase only.`, `El valor es una estimación modelada${m.valueConfidence === "low" ? " (confianza baja)" : ""}; el saldo se estima con los términos del préstamo, no es un monto de liquidación. Los años como propietario provienen solo de una compra registrada.`)}</p>}
           {m.dataGap && <p className="mt-2 text-xs text-muted-foreground">{m.dataGap}</p>}
           <p className="mt-2 text-xs text-muted-foreground">{b.relationship}</p>
           {b.reviews.map(review => <div key={review.id} className="mt-3 border-t border-border pt-2"><p className="text-sm font-medium">{review.label}</p><p className="mt-1 text-xs text-text-secondary">{review.blurb}</p>{review.why.length > 0 && <ul className="mt-1 list-inside list-disc text-xs text-text-secondary">{[...new Set(review.why)].map(reason => <li key={reason}>{reason}</li>)}</ul>}</div>)}
@@ -279,6 +283,22 @@ function BriefBody({
 
         <Button type="button" onClick={onClose} variant="secondary" className="h-11 w-full rounded-lg">{label("Close", "Cerrar")}</Button>
       </div>
+    </div>
+  );
+}
+
+/** Renders the brief as plain text nodes — headings, bullets and bold only. */
+function ReviewBrief({ text, unavailable }: { text: string | null | undefined; unavailable: string }) {
+  if (!text) return <p className="mt-3 text-sm text-muted-foreground">{unavailable}</p>;
+  const spans = (parts: BriefSpan[]) => parts.map((s, i) => s.bold ? <strong key={i} className="font-semibold text-foreground">{s.text}</strong> : <span key={i}>{s.text}</span>);
+  return (
+    <div data-testid="review-brief" className="mt-3 min-w-0 space-y-2 break-words border-l-2 border-intelligence-accent pl-4 text-sm leading-relaxed text-text-secondary">
+      {parseBrief(text).map((block, i) => {
+        if (block.kind === "heading") return <h5 key={i} className="pt-2 text-sm font-semibold text-foreground first:pt-0">{block.text}</h5>;
+        if (block.kind === "paragraph") return <p key={i}>{spans(block.spans)}</p>;
+        const List = block.ordered ? "ol" : "ul";
+        return <List key={i} className={`${block.ordered ? "list-decimal" : "list-disc"} space-y-1 pl-5`}>{block.items.map((item, j) => <li key={j}>{spans(item)}</li>)}</List>;
+      })}
     </div>
   );
 }

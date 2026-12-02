@@ -79,7 +79,7 @@ export function compareDaily(a: RankInput, b: RankInput): number {
 
 /** What the lender is trying to achieve on this call, by review type. */
 const OBJECTIVES: Record<string, string> = {
-  equity_review: "Share the updated equity picture and ask what they're planning",
+  equity_review: "Share the current equity estimate and ask what they're planning",
   equity_milestone: "Walk through what the change in equity means for their options",
   home_equity_conversation: "Understand whether a project or expense is coming up",
   mortgage_checkup: "Review the current mortgage together and answer questions",
@@ -107,8 +107,11 @@ export function openerFor(i: {
   const name = i.firstName || "there";
   if (i.askedToConnect)
     return `Hi ${name} — thanks for reaching out through SuCasa. I've pulled up the latest information on your home so we can pick up right where your question left off.`;
-  if (i.reviewType === "equity_review" || i.reviewType === "equity_milestone")
+  if (i.reviewType === "equity_milestone")
     return `Hi ${name} — I was reviewing the updated information on your home and your estimated equity has changed meaningfully. I thought it might be useful to send the update and see if anything has changed with your plans.`;
+  // A current estimate is not a change: no "increased" or "changed" wording.
+  if (i.reviewType === "equity_review")
+    return `Hi ${name} — I was reviewing the current information on your home, including an estimate of your equity. I thought it might be useful to share it and see if anything has changed with your plans.`;
   if (i.reviewType === "ownership_anniversary")
     return `Hi ${name} — congratulations on another year in the home. I put together your updated home and estimated equity snapshot in case it's useful for your planning.`;
   if (i.reviewType === "property_change")

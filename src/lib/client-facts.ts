@@ -34,6 +34,11 @@ export interface ClientFacts {
   /** Years of ownership. */
   tenureYears: number | null;
   lastSaleDate: string | null;
+  /**
+   * Date of the most recent recorded sale with a price, from the property
+   * record only. Never an uploaded loan close date or a lien date.
+   */
+  purchaseDateOnRecord?: string | null;
   lastSalePrice: number | null;
   beds: number | null;
   baths: number | null;

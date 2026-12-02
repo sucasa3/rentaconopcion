@@ -14,7 +14,7 @@ import {
   channelDecision,
   allowedChannels,
   hasScope,
-  
+  checkClaimSupport,
   REVIEW_TYPES,
   supportsReview,
   type ChannelPermissionRecord,
@@ -22,14 +22,8 @@ import {
   type PermittedRankingInput,
   type ReviewType,
 } from "@/lib/lender-access";
-import { monthsBetween, remainingBalanceCents, estimatedValueCents } from "@/lib/opportunities";
-import {
-  centsFromCents,
-  centsFromDollars,
-  formatMoney,
-  subtractCents,
-  type Cents,
-} from "@/lib/money";
+import { deriveLenderFacts } from "@/lib/lender-facts";
+import { centsFromCents, formatMoney, type Cents } from "@/lib/money";
 import {
   compareDaily,
   nextStepFor,
@@ -84,11 +78,19 @@ export interface LenderClientRow {
   estimatedBalanceCents: Cents | null;
   estimatedEquityCents: Cents | null;
   estimatedLtvPct: number | null;
+  /** Confidence of the modeled value; null for a loan-derived estimate. */
+  valueConfidence: "high" | "medium" | "low" | null;
+  /** Set when equity and LTV are withheld by the canonical confidence rules. */
+  equityWithheldReason: string | null;
+  /** Recorded purchase date behind tenureYears; null when ownership is unknown. */
+  purchaseDateOnRecord: string | null;
+  /** Mortgage age only — never time in the home. */
   loanAgeYears: number | null;
   /** Recorded note rate, percent — mortgage scope only. */
   recordedRatePct: number | null;
   /** Equity shown as full value because no active loan was found (display only). */
   equityInferredNoLien: boolean;
+  /** Years owned, from a recorded purchase only. */
   tenureYears: number | null;
   lastContactAt: string | null;
   engagedRecently: boolean;
@@ -438,51 +440,12 @@ export async function readLenderWorkspace(
       continue;
     }
 
-    const months = monthsBetween(c.close_date, now);
-    const term = c.term_months ?? 360;
-
-    // --- Money normalization, at the source adapter --------------------------
-    // Saved property records are whole dollars. Uploaded loan columns and the
-    // opportunity helpers are already cents. Each is converted once, here, and
-    // everything downstream works in canonical `Cents`.
+    // Value, balance, equity, LTV, mortgage age and ownership tenure — one
+    // pure derivation that follows the canonical confidence rules (withheld
+    // equity is never rebuilt) and keeps mortgage age apart from ownership.
     const canonical = factsByClient.get(c.id) ?? null;
-    const recordValue = centsFromDollars(canonical?.value ?? null);
-    const recordBalance = centsFromDollars(canonical?.loanBalance ?? null);
-    const valueSource = recordValue != null ? "property_record" : "loan_estimate";
-
-    const balance = hasScope(access, "mortgage")
-      ? (recordBalance ??
-        centsFromCents(
-          remainingBalanceCents(c.loan_amount_at_close_cents, c.rate_at_close, term, months),
-        ))
-      : null;
-    const value = hasScope(access, "valuation")
-      ? (recordValue ?? centsFromCents(estimatedValueCents(c.loan_amount_at_close_cents, months)))
-      : null;
-    // Equity and LTV come from the canonical snapshot when we have a property
-    // record; the loan-derived fallback only fills in when we do not. Access
-    // scope gating is unchanged.
-    const canonicalEquity = centsFromDollars(canonical?.equityDollars ?? null);
-    const equity = hasScope(access, "equity")
-      ? (canonicalEquity ?? subtractCents(value, balance))
-      : null;
-    const ltv = !hasScope(access, "mortgage") || !hasScope(access, "valuation") ? null :
-      canonical?.ltvPct != null && recordValue != null
-        ? canonical.ltvPct
-        : value && balance
-          ? Math.round((balance / value) * 1000) / 10
-          : null;
-    // Mortgage age: the lender's own close date first; otherwise the recorded
-    // date of the same active lien the balance comes from. Never year built,
-    // purchase year or an assumption. Tenure stays tied to the uploaded close
-    // date only, exactly as before.
-    const uploadedLoanAge = c.close_date ? Math.round((months / 12) * 10) / 10 : null;
-    const recordLoanAge =
-      uploadedLoanAge == null && hasScope(access, "mortgage") && canonical?.mortgageRecordedDate
-        ? Math.round((monthsBetween(canonical.mortgageRecordedDate, now) / 12) * 10) / 10
-        : null;
-    const loanAgeYears = uploadedLoanAge ?? recordLoanAge;
-    const tenureYears = uploadedLoanAge;
+    const money = deriveLenderFacts(c, canonical, access, now);
+    const { value, balance, equity, ltv, loanAgeYears, tenureYears, valueSource } = money;
     const dataGap =
       value == null
         ? c.address_line1
@@ -514,6 +477,8 @@ export async function readLenderWorkspace(
       // Inferred full-value equity (no active loan found) never ranks Today.
       equity: canonical?.equityInferredNoLien ? null : equity,
       ltv: canonical?.equityInferredNoLien ? null : ltv,
+      // No earlier value/equity figure is saved, so change claims have no support yet.
+      historicalComparison: false,
       loanAgeYears,
       recordedRatePct: hasScope(access, "mortgage") ? (canonical?.ratePct ?? null) : null,
       rateFromRecord: !!canonical?.rateFromRecord,
@@ -609,6 +574,9 @@ export async function readLenderWorkspace(
       estimatedBalanceCents: balance,
       estimatedEquityCents: equity,
       estimatedLtvPct: ltv,
+      valueConfidence: money.valueConfidence,
+      equityWithheldReason: money.equityWithheldReason,
+      purchaseDateOnRecord: money.purchaseDate,
       loanAgeYears,
       recordedRatePct: hasScope(access, "mortgage") ? (canonical?.ratePct ?? null) : null,
       equityInferredNoLien: Boolean(canonical?.equityInferredNoLien),
@@ -790,13 +758,15 @@ export function rewriteNoLienEquity(why: string[], equityCents: number | null): 
   return [...lines, ...kept.filter((l) => !/estimated equity/i.test(l))].slice(0, 2);
 }
 
-function buildReviews(input: {
+export function buildReviews(input: {
   clientId: string;
   legacy: any[];
   facts: Partial<Record<PermittedRankingInput, unknown>>;
   value: number | null;
   equity: number | null;
   ltv: number | null;
+  /** True only when an earlier saved figure supports a growth/change claim. */
+  historicalComparison?: boolean;
   loanAgeYears: number | null;
   /** Recorded rate tied to the same active lien; null when none on record. */
   recordedRatePct?: number | null;
@@ -836,16 +806,20 @@ function buildReviews(input: {
 
   const equityPct = input.value && input.equity != null ? input.equity / input.value : null;
 
+  // A review of the current estimate. The amount alone says nothing about an
+  // increase or a milestone, so neither the code nor the wording claims one.
   if (input.equity != null && input.equity > 5_000_000) {
     push(
       "equity_review",
-      ["equity_threshold_crossed"],
+      ["equity_estimate_present"],
       ["estimated_equity", "estimated_value"],
-      [`Estimated equity of ${dollars(input.equity)} on an estimated value of ${dollars(input.value)}.`],
+      [`Current estimated equity of ${dollars(input.equity)} on a modeled value of ${dollars(input.value)}.`],
       62,
     );
   }
-  if (equityPct != null && equityPct >= 0.4) {
+  // Milestones need an earlier saved figure; `supportsReview` also requires
+  // the `equity_change` fact, which only exists with that history.
+  if (input.historicalComparison && equityPct != null && equityPct >= 0.4) {
     push(
       "equity_milestone",
       ["equity_share_milestone"],
@@ -900,7 +874,11 @@ function buildReviews(input: {
       46,
     );
   }
-  if (input.tenureYears != null && Math.abs(input.tenureYears - Math.round(input.tenureYears)) < 0.09) {
+  if (
+    input.tenureYears != null &&
+    Math.round(input.tenureYears) >= 1 &&
+    Math.abs(input.tenureYears - Math.round(input.tenureYears)) < 0.09
+  ) {
     push(
       "ownership_anniversary",
       ["ownership_anniversary"],
@@ -909,7 +887,7 @@ function buildReviews(input: {
       40,
     );
   }
-  if (input.value != null && input.value >= 50_000_000) {
+  if (input.historicalComparison && input.value != null && input.value >= 50_000_000) {
     push(
       "value_milestone",
       ["value_threshold_crossed"],
@@ -934,6 +912,15 @@ function buildReviews(input: {
       ];
     }
     if (input.noActiveLien) why = rewriteNoLienEquity(why, input.rawEquity ?? null);
+    // Saved detections keep only the lines the evidence supports: no growth,
+    // milestone or ownership wording without history or a recorded purchase.
+    const support = {
+      historicalComparison: Boolean(input.historicalComparison),
+      ownershipKnown: input.tenureYears != null,
+      equityKnown: input.equity != null || Boolean(input.noActiveLien),
+    };
+    why = why.filter((line) => checkClaimSupport(line, support).ok);
+    if (!why.length) continue;
     push(
       type,
       (o.reason_codes ?? []).length ? o.reason_codes : [`signal_${o.category}`],
