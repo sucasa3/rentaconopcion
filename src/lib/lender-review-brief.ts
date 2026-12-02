@@ -167,10 +167,10 @@ export interface BriefResult {
 export type BriefGenerator = (messages: { role: string; content: string }[]) => Promise<string | null>;
 
 /**
- * Generate with up to three attempts. Every draft is checked for prohibited
- * lending language and for claims the saved evidence does not support. A
- * failing draft is rewritten, never trimmed; after three failures the
- * deterministic brief is used.
+ * One model invocation per request, never a rewrite. The draft is checked for
+ * prohibited lending language and for claims the saved evidence does not
+ * support; a failing or empty draft, or a failed call, returns the
+ * deterministic brief built from the same facts.
  */
 export async function generateReviewBrief(
   person: BriefPerson,
@@ -178,38 +178,32 @@ export async function generateReviewBrief(
   onRejected?: (attempt: number, violations: { code: string; excerpt: string }[]) => Promise<void> | void,
 ): Promise<BriefResult> {
   const base = { version: REVIEW_BRIEF_VERSION, complianceNotes: COMPLIANCE_NOTES };
-  const fallback = deterministicBrief(person);
-  if (!generate) return { ...base, brief: fallback, ai: false, rejectedAttempts: 0 };
+  const fallback = { ...base, brief: deterministicBrief(person), ai: false };
+  if (!generate) return { ...fallback, rejectedAttempts: 0 };
 
-  const facts = buildBriefFacts(person);
-  const support = briefSupport(person);
-  const log: string[] = [];
-
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const retryNote =
-      attempt === 1
-        ? ""
-        : `\n\nYour previous draft was rejected for these problems: ${log.join(
-            "; ",
-          )}. Rewrite the whole brief so none of them appear, and do not simply delete the words — rewrite the claim.`;
-    const text = await generate([
+  let text: string | null = null;
+  try {
+    text = await generate([
       {
         role: "system",
         content: `You help a mortgage professional prepare a helpful, non-salesy relationship check-in with an existing homeowner relationship. ${LENDER_LANGUAGE_RULES}`,
       },
       {
         role: "user",
-        content: `Write a Homeowner Review Brief using ONLY these facts.\n${BRIEF_SECTIONS}${retryNote}\n\nFACTS:\n${JSON.stringify(facts, null, 2)}`,
+        content: `Write a Homeowner Review Brief using ONLY these facts.\n${BRIEF_SECTIONS}\n\nFACTS:\n${JSON.stringify(buildBriefFacts(person), null, 2)}`,
       },
     ]);
-    if (!text) break;
-    const violations = [
-      ...checkLenderLanguage(text).violations,
-      ...checkClaimSupport(text, support).violations,
-    ];
-    if (!violations.length) return { ...base, brief: text, ai: true, rejectedAttempts: log.length };
-    log.push(...violations.map((v) => `${v.code} (${v.why})`));
-    await onRejected?.(attempt, violations);
+  } catch {
+    // A failed call may still have run remotely; it is never sent again.
+    return { ...fallback, rejectedAttempts: 0 };
   }
-  return { ...base, brief: fallback, ai: false, rejectedAttempts: log.length };
+  if (!text) return { ...fallback, rejectedAttempts: 0 };
+
+  const violations = [
+    ...checkLenderLanguage(text).violations,
+    ...checkClaimSupport(text, briefSupport(person)).violations,
+  ];
+  if (!violations.length) return { ...base, brief: text, ai: true, rejectedAttempts: 0 };
+  await onRejected?.(1, violations);
+  return { ...fallback, rejectedAttempts: 1 };
 }

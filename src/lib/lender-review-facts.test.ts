@@ -111,6 +111,7 @@ describe("low-confidence equity stays suppressed", () => {
       "## Why now\nThey hold about $69,912 in equity on the home.",
     );
     expect(out.ai).toBe(false);
+    expect(out.rejectedAttempts).toBe(1);
     expect(out.brief).not.toContain("69,912");
   });
 
@@ -153,10 +154,11 @@ describe("a single snapshot cannot trigger growth language", () => {
     ).toBe(true);
   });
 
-  it("falls back to the deterministic brief when generation claims growth", async () => {
+  it("invokes the model once, then falls back when the draft claims growth", async () => {
     const { m, reviews } = reviewsFor(noLoan, actionable);
     const p = person(m, reviews);
     let calls = 0;
+    const attempts: number[] = [];
     const rejected: string[] = [];
     const out = await generateReviewBrief(
       p,
@@ -164,14 +166,40 @@ describe("a single snapshot cannot trigger growth language", () => {
         calls++;
         return "## Why now\nTheir equity has increased meaningfully — a significant milestone driven by value growth.";
       },
-      (_attempt, v) => void rejected.push(...v.map((x) => x.code)),
+      (attempt, v) => {
+        attempts.push(attempt);
+        rejected.push(...v.map((x) => x.code));
+      },
     );
-    expect(calls).toBe(3);
+    expect(calls).toBe(1);
+    expect(attempts).toEqual([1]);
     expect(out.ai).toBe(false);
+    expect(out.rejectedAttempts).toBe(1);
     expect(out.version).toBe(REVIEW_BRIEF_VERSION);
     expect(rejected).toEqual(expect.arrayContaining(["unsupported_change", "unsupported_milestone"]));
+    expect(out.brief).toBe(deterministicBrief(p));
     expect(out.brief).not.toMatch(/increas|milestone|growth|appreciat/i);
     expect(checkClaimSupport(out.brief, { historicalComparison: false, ownershipKnown: false, equityKnown: true }).ok).toBe(true);
+  });
+
+  it("does not call the model again when the call fails or returns nothing", async () => {
+    const { m, reviews } = reviewsFor(noLoan, actionable);
+    const p = person(m, reviews);
+    for (const failing of [
+      async () => {
+        throw new Error("gateway unavailable");
+      },
+      async () => null,
+      async () => "",
+    ]) {
+      let calls = 0;
+      const out = await generateReviewBrief(p, async () => {
+        calls++;
+        return failing();
+      });
+      expect(calls).toBe(1);
+      expect(out).toMatchObject({ ai: false, brief: deterministicBrief(p), rejectedAttempts: 0 });
+    }
   });
 
   it("accepts a generated brief that only restates the current estimate", async () => {

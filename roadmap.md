@@ -72,3 +72,10 @@ Source: uploaded spec "Your findings identify the gap. Implement the mixed-list 
 - [ ] Implement lossless agent/lender mixed-list staging and routing, cache-first execution, bounded batch authorization, capacity disclosure and truthful upload-scoped completion reporting.
 - [ ] Verify both upload paths with offline fixtures and isolated database acceptance; reconcile original 1,948 vs 1,322 only with identifiable source; propose bounded live test without executing it.
 - Blocker: main and newly created "Mixed-list upload — isolated preview" draft both explicitly share the live database. Existing household-storage isolation requirement prohibits changing real import/storage behavior here; no importer edits, schema changes, original-upload replay, queue release, provider calls, Amalia approval, outreach, subscription changes or publication performed. Draft instructed to stop on shared database and report read-only/offline findings only.
+
+## Lender roster facts alignment — Dec 2
+- [x] Roster and lender client search read the profile's gated facts (`readLenderBookFacts`); unknown stays "—", totals state coverage
+- [x] Homeowner review brief: one model invocation per request, then the deterministic brief
+- [ ] Roster request is about 1.2s slower in preview (cached-record read plus sequential scope lookups) — waiting on a decision to optimize the shared scope lookup
+- [ ] Agent-book client search still uses the loan-derived estimate (unknowns no longer shown as 0) — canonical alignment not requested yet
+

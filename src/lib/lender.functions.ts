@@ -176,63 +176,6 @@ export const createPortfolio = createServerFn({ method: "POST" })
   });
 
 
-function monthlyPayment(principalCents: number, ratePct: number, termMonths: number): number {
-  if (!principalCents || !ratePct || !termMonths) return 0;
-  const r = ratePct / 100 / 12;
-  const n = termMonths;
-  const p = principalCents / 100;
-  return (p * r) / (1 - Math.pow(1 + r, -n));
-}
-
-function monthsBetween(from: string | null, to: Date): number {
-  if (!from) return 0;
-  const d = new Date(from);
-  if (Number.isNaN(d.getTime())) return 0;
-  return Math.max(0, Math.round((to.getTime() - d.getTime()) / (1000 * 60 * 60 * 24 * 30.44)));
-}
-
-// Rough amortization: how much principal is left after `elapsed` months.
-function remainingBalanceCents(
-  origCents: number | null,
-  ratePct: number | null,
-  termMonths: number | null,
-  elapsedMonths: number,
-): number | null {
-  if (!origCents || !ratePct || !termMonths || elapsedMonths <= 0) return origCents ?? null;
-  const r = ratePct / 100 / 12;
-  const n = termMonths;
-  const k = Math.min(elapsedMonths, n);
-  const factor = (Math.pow(1 + r, n) - Math.pow(1 + r, k)) / (Math.pow(1 + r, n) - 1);
-  return Math.round(origCents * factor);
-}
-
-// Simple appreciation heuristic: 4%/yr compounded, capped at 60%.
-function estimatedValueCents(origCents: number | null, monthsSinceClose: number): number | null {
-  if (!origCents) return null;
-  const years = monthsSinceClose / 12;
-  const growth = Math.min(0.6, Math.pow(1.04, years) - 1);
-  // Assume LTV at close ~80% -> value at close = loan / 0.80.
-  const valueAtClose = origCents / 0.8;
-  return Math.round(valueAtClose * (1 + growth));
-}
-
-type Segment = "refi-ready" | "rate-and-term" | "cash-out" | "watchlist";
-
-function segmentFor(
-  ratePct: number | null,
-  balanceCents: number | null,
-  valueCents: number | null,
-  monthsSinceClose: number,
-  benchmark: number,
-): Segment {
-  const equity = (valueCents ?? 0) - (balanceCents ?? 0);
-  const seasoned = monthsSinceClose >= 12;
-  if (ratePct && seasoned && ratePct - benchmark >= 1) return "refi-ready";
-  if (ratePct && seasoned && ratePct - benchmark >= 0.5) return "rate-and-term";
-  if (equity >= 75_000 * 100) return "cash-out";
-  return "watchlist";
-}
-
 export const getPortfolio = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i: unknown) =>
@@ -245,6 +188,14 @@ export const getPortfolio = createServerFn({ method: "GET" })
   )
   .handler(async ({ data, context }) => {
     await assertLenderAccess(context.supabase, context.userId);
+
+    // Value, balance, equity, LTV, rate and mortgage age come from the same
+    // gated read as the homeowner profile: one batched load of cached records
+    // for the book, started here so it runs alongside the roster queries.
+    const { readLenderBookFacts } = await import("./lender-workspace.server");
+    const { rosterFigures, rosterSummary } = await import("./lender-roster-facts");
+    const bookFactsLoad = readLenderBookFacts(context.supabase, context.userId, data.id);
+    bookFactsLoad.catch(() => undefined);
 
     const { data: portfolio, error } = await context.supabase
       .from("lender_portfolios")
@@ -293,35 +244,16 @@ export const getPortfolio = createServerFn({ method: "GET" })
       consentedIds = new Set((consents ?? []).map((c: any) => c.homeowner_id));
     }
 
-    const now = new Date();
+    const bookFacts = await bookFactsLoad;
     const enriched = (clients ?? []).map((c: any) => {
       const isColdLead = !c.homeowner_id;
       const consented = c.homeowner_id ? consentedIds.has(c.homeowner_id) : false;
       // Cold leads are the lender's own uploads → always show full name.
       // Linked homeowners are masked until they grant consent.
       const showName = isColdLead || consented;
-      const monthsSinceClose = monthsBetween(c.close_date, now);
-      const termMonths = c.term_months ?? 360;
-      const balance = remainingBalanceCents(
-        c.loan_amount_at_close_cents,
-        c.rate_at_close,
-        termMonths,
-        monthsSinceClose,
-      );
-      const value = estimatedValueCents(c.loan_amount_at_close_cents, monthsSinceClose);
-      const equity = (value ?? 0) - (balance ?? 0);
-      const ltv =
-        value && balance ? Math.round((balance / value) * 1000) / 10 : null; // %
-      // No sourced comparison rate means no savings figure and no rate segment.
-      const currentPmt = monthlyPayment(balance ?? 0, c.rate_at_close ?? 0, termMonths);
-      const refiPmt =
-        benchmark != null ? monthlyPayment(balance ?? 0, benchmark, termMonths) : null;
-      const savingsPerMonth =
-        refiPmt != null ? Math.max(0, Math.round(currentPmt - refiPmt)) : 0;
-      const segment =
-        benchmark != null
-          ? segmentFor(c.rate_at_close, balance, value, monthsSinceClose, benchmark)
-          : "unknown";
+      // A client outside the caller's gated facts shows no figures at all;
+      // nothing is estimated here and an unknown is never turned into 0.
+      const figures = rosterFigures(bookFacts?.facts.get(c.id), c.term_months, benchmark);
 
       return {
         id: c.id,
@@ -332,57 +264,38 @@ export const getPortfolio = createServerFn({ method: "GET" })
         city: c.city,
         state: c.state,
         zip: c.zip,
-        loan_at_close_cents: c.loan_amount_at_close_cents,
-        loan_balance_cents: balance,
-        estimated_value_cents: value,
-        equity_cents: equity,
-        ltv_pct: ltv,
-        rate_at_close: c.rate_at_close,
+        loan_at_close_cents: c.loan_amount_at_close_cents as number | null,
+        ...figures,
         close_date: c.close_date,
-        months_since_close: monthsSinceClose,
-        term_months: termMonths,
-        savings_per_month_dollars: savingsPerMonth,
+        term_months: c.term_months as number | null,
         note: c.notes,
-        segment,
         consent_state: c.homeowner_id ? (consented ? "granted" : "pending") : "cold-lead",
         missing_loan_data: c.loan_amount_at_close_cents == null,
       };
     });
 
+    // Aggregates cover only the rows that have each figure, and say how many.
+    const totals = rosterSummary(enriched);
 
-    // Aggregates.
-    const total = enriched.length;
-    const totalLoanCents = enriched.reduce(
-      (s, c) => s + (c.loan_at_close_cents ?? 0),
-      0,
-    );
-    const totalBalanceCents = enriched.reduce(
-      (s, c) => s + (c.loan_balance_cents ?? 0),
-      0,
-    );
-    const totalEquityCents = enriched.reduce((s, c) => s + (c.equity_cents ?? 0), 0);
-    const weightedRateNum = enriched.reduce(
-      (s, c) => s + (c.rate_at_close ?? 0) * (c.loan_at_close_cents ?? 0),
-      0,
-    );
-    const avgRate = totalLoanCents > 0 ? weightedRateNum / totalLoanCents : 0;
-    const avgMonthsSinceClose =
-      total > 0 ? enriched.reduce((s, c) => s + c.months_since_close, 0) / total : 0;
-
-    const segmentCounts = {
+    const segmentCounts: Record<string, number> = {
       "refi-ready": 0,
       "rate-and-term": 0,
       "cash-out": 0,
       watchlist: 0,
-    } as Record<Segment, number>;
+    };
     const consentCounts = { granted: 0, pending: 0, "cold-lead": 0 } as Record<string, number>;
     for (const c of enriched) {
-      segmentCounts[c.segment as Segment] += 1;
-      consentCounts[c.consent_state] += 1;
+      if (c.segment in segmentCounts) segmentCounts[c.segment] = (segmentCounts[c.segment] ?? 0) + 1;
+      consentCounts[c.consent_state] = (consentCounts[c.consent_state] ?? 0) + 1;
     }
 
-    const topRefi = [...enriched]
-      .filter((c) => c.savings_per_month_dollars > 0)
+    // Only rows with a known, positive modeled saving; the amount is a number here.
+    const topRefi = enriched
+      .flatMap((c) =>
+        c.savings_per_month_dollars != null && c.savings_per_month_dollars > 0
+          ? [{ ...c, savings_per_month_dollars: c.savings_per_month_dollars }]
+          : [],
+      )
       .sort((a, b) => b.savings_per_month_dollars - a.savings_per_month_dollars)
       .slice(0, 10);
 
@@ -394,12 +307,7 @@ export const getPortfolio = createServerFn({ method: "GET" })
         orgName: (portfolio as any).lender_orgs?.name ?? "Org",
       },
       summary: {
-        total,
-        total_loan_cents: totalLoanCents,
-        total_balance_cents: totalBalanceCents,
-        total_equity_cents: totalEquityCents,
-        avg_rate: Math.round(avgRate * 100) / 100,
-        avg_months_since_close: Math.round(avgMonthsSinceClose),
+        ...totals,
         benchmark_rate: benchmark,
         benchmark_label: benchmarkInfo?.label ?? null,
         benchmark_source: benchmarkInfo?.source ?? null,

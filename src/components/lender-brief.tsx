@@ -166,6 +166,10 @@ function BriefBody({
     },
     enabled: Boolean(clientId) && showFull,
     staleTime: 5 * 60_000,
+    // One request is one model invocation: never retried or refetched in the background.
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 
   const outcome = useMutation({

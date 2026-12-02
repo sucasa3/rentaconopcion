@@ -207,6 +207,12 @@ function PortfolioDetail() {
   }, [data, t]);
 
 
+  // A total that does not cover every client says how many it covers.
+  const coverage = (known: number) =>
+    data && known < data.summary.total
+      ? t("biz.lpd.coverage", { known: known.toLocaleString(), total: data.summary.total.toLocaleString() })
+      : undefined;
+
   const results = rosterResults(filtered.length, data?.contacts ?? [], search);
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageRows = filtered.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
@@ -364,7 +370,7 @@ function PortfolioDetail() {
                           { label: t("biz.lpd.balance"), value: moneyCompact(c.loan_balance_cents) },
                           {
                             label: t("biz.lpd.rate_ltv"),
-                            value: `${c.rate_at_close ? `${c.rate_at_close}%` : "—"} · ${c.ltv_pct != null ? `${c.ltv_pct}%` : "—"}`,
+                            value: `${c.rate_at_close != null ? `${c.rate_at_close}%` : "—"} · ${c.ltv_pct != null ? `${c.ltv_pct}%` : "—"}`,
                           },
                         ]}
                         onAction={() => setContact(c)}
@@ -408,12 +414,12 @@ function PortfolioDetail() {
                           </td>
                           <td className="py-2.5 pr-3">{money(c.loan_at_close_cents)}</td>
                           <td className="py-2.5 pr-3">
-                            {c.rate_at_close ? `${c.rate_at_close}%` : "—"}
+                            {c.rate_at_close != null ? `${c.rate_at_close}%` : "—"}
                           </td>
                           <td className="py-2.5 pr-3">{moneyCompact(c.loan_balance_cents)}</td>
                           <td className="py-2.5 pr-3">{moneyCompact(c.equity_cents)}</td>
                           <td className="py-2.5 pr-3 text-muted-foreground">
-                            {Math.round(c.months_since_close / 12)}y
+                            {c.loan_age_years != null ? `${c.loan_age_years}y` : "—"}
                           </td>
                           <td className="py-2.5 pr-3">
                             <span
@@ -530,7 +536,7 @@ function PortfolioDetail() {
                         heroValue={`$${c.savings_per_month_dollars.toLocaleString()}`}
                         metrics={[
                           { label: t("biz.lpd.balance"), value: moneyCompact(c.loan_balance_cents) },
-                          { label: t("biz.lpd.rate_ltv"), value: `${c.rate_at_close ? `${c.rate_at_close}%` : "—"} · ${c.ltv_pct != null ? `${c.ltv_pct}%` : "—"}` },
+                          { label: t("biz.lpd.rate_ltv"), value: `${c.rate_at_close != null ? `${c.rate_at_close}%` : "—"} · ${c.ltv_pct != null ? `${c.ltv_pct}%` : "—"}` },
                         ]}
                         onAction={() => setContact(c)}
                       />
@@ -571,7 +577,7 @@ function PortfolioDetail() {
                                 </div>
                               </td>
                               <td className="py-2.5 pr-3">
-                                {c.rate_at_close ? `${c.rate_at_close}%` : "—"}
+                                {c.rate_at_close != null ? `${c.rate_at_close}%` : "—"}
                               </td>
                               <td className="py-2.5 pr-3">{moneyCompact(c.loan_balance_cents)}</td>
                               <td className="py-2.5 pr-3">
@@ -611,16 +617,23 @@ function PortfolioDetail() {
                   <SummaryTile
                     label={t("biz.lpd.st_originated")}
                     value={moneyCompact(data.summary.total_loan_cents)}
+                    note={coverage(data.summary.loan_known)}
                   />
                   <SummaryTile
                     label={t("biz.lpd.st_est_balance")}
                     value={moneyCompact(data.summary.total_balance_cents)}
+                    note={coverage(data.summary.balance_known)}
                   />
                   <SummaryTile
                     label={t("biz.lb.est_equity")}
                     value={moneyCompact(data.summary.total_equity_cents)}
+                    note={coverage(data.summary.equity_known)}
                   />
-                  <SummaryTile label={t("biz.lpd.st_avg_rate")} value={`${data.summary.avg_rate.toFixed(2)}%`} />
+                  <SummaryTile
+                    label={t("biz.lpd.st_avg_rate")}
+                    value={data.summary.avg_rate != null ? `${data.summary.avg_rate.toFixed(2)}%` : "—"}
+                    note={coverage(data.summary.rate_known)}
+                  />
                 </div>
 
               </section>
@@ -644,11 +657,12 @@ function PortfolioDetail() {
 }
 
 
-function SummaryTile({ label, value }: { label: string; value: string }) {
+function SummaryTile({ label, value, note }: { label: string; value: string; note?: string | undefined }) {
   return (
     <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
       <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</p>
       <p className="mt-1 text-lg font-semibold tracking-tight">{value}</p>
+      {note && <p className="mt-0.5 text-[11px] text-muted-foreground">{note}</p>}
     </div>
   );
 }

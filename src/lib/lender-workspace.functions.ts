@@ -164,9 +164,11 @@ export const setOutreachPermissions = createServerFn({ method: "POST" })
  * Generation is instructed with the compliance rules, then the completed output
  * is validated for prohibited lending language AND for claims the saved
  * evidence does not support (growth, milestones, ownership timing, withheld
- * equity). A failing draft is regenerated, never word-stripped; after three
- * failures the deterministic brief is returned. Nothing is stored: every brief
- * is built on request from current facts and stamped with the rules version.
+ * equity). The model is invoked at most once per request — the plain fetch
+ * below has no retry of its own — and a failing draft or a failed call returns
+ * the deterministic brief; nothing is rewritten or word-stripped. Nothing is
+ * stored: every brief is built on request from current facts and stamped with
+ * the rules version.
  */
 export const generateHomeownerReviewBrief = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

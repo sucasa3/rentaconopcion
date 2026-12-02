@@ -241,10 +241,15 @@ export async function clientFactsFor(
   const { readPropertyIntelByNormalized, readPropertyIntelByLine1 } = await import(
     "@/lib/property-access.server"
   );
-  for (const row of await readPropertyIntelByNormalized(INTEL_COLUMNS, fullKeys)) {
+  // The two cached-record reads are independent, so they run together.
+  const [fullRows, lineRows] = await Promise.all([
+    readPropertyIntelByNormalized(INTEL_COLUMNS, fullKeys),
+    readPropertyIntelByLine1(INTEL_COLUMNS, lineKeys),
+  ]);
+  for (const row of fullRows) {
     byFull.set(row.address_normalized, row);
   }
-  for (const row of await readPropertyIntelByLine1(INTEL_COLUMNS, lineKeys)) {
+  for (const row of lineRows) {
     const k = normalizeAddress(row.address_line1 ?? "");
     if (k && !byLine.has(k)) byLine.set(k, row);
   }

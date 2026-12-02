@@ -1705,6 +1705,7 @@ export const es: Dictionary = {
   "biz.lpd.st_originated": "Originado",
   "biz.lpd.st_est_balance": "Saldo est.",
   "biz.lpd.st_avg_rate": "Tasa prom.",
+  "biz.lpd.coverage": "De {known} de {total} clientes",
   "biz.lpd.all_chip": "Todos {count}",
   "biz.lpd.seg.refi-ready": "Listo para refi",
   "biz.lpd.seg.rate-and-term": "Tasa y plazo",

@@ -158,10 +158,11 @@ export type CopilotClient = {
   loan_cents: number | null;
   balance_cents: number | null;
   value_cents: number | null;
-  equity_cents: number;
-  savings_per_month: number;
+  /** Null when unknown or withheld — never 0 for missing data. */
+  equity_cents: number | null;
+  savings_per_month: number | null;
   close_date: string | null;
-  years_since_close: number;
+  years_since_close: number | null;
   intent: "high" | "medium" | "low" | null;
   intent_score: number | null;
   categories: string[];
@@ -199,14 +200,15 @@ export function applyFilter(rows: CopilotClient[], f: CopilotFilter): CopilotCli
     if (cityQ && (r.city ?? "").toLowerCase() !== cityQ) return false;
     if (stateQ && (r.state ?? "").toLowerCase() !== stateQ) return false;
     if (zipQ && (r.zip ?? "") !== zipQ) return false;
-    if (f.min_equity_dollars != null && r.equity_cents / 100 < f.min_equity_dollars) return false;
-    if (f.max_equity_dollars != null && r.equity_cents / 100 > f.max_equity_dollars) return false;
+    // An unknown figure never satisfies a numeric filter in either direction.
+    if (f.min_equity_dollars != null && (r.equity_cents == null || r.equity_cents / 100 < f.min_equity_dollars)) return false;
+    if (f.max_equity_dollars != null && (r.equity_cents == null || r.equity_cents / 100 > f.max_equity_dollars)) return false;
     if (f.min_rate != null && (r.rate ?? -1) < f.min_rate) return false;
     if (f.max_rate != null && (r.rate ?? 999) > f.max_rate) return false;
     if (f.min_loan_dollars != null && (r.loan_cents ?? 0) / 100 < f.min_loan_dollars) return false;
     if (f.max_loan_dollars != null && (r.loan_cents ?? 0) / 100 > f.max_loan_dollars) return false;
-    if (f.min_years_since_close != null && r.years_since_close < f.min_years_since_close) return false;
-    if (f.max_years_since_close != null && r.years_since_close > f.max_years_since_close) return false;
+    if (f.min_years_since_close != null && (r.years_since_close == null || r.years_since_close < f.min_years_since_close)) return false;
+    if (f.max_years_since_close != null && (r.years_since_close == null || r.years_since_close > f.max_years_since_close)) return false;
     if (f.intent && f.intent !== "any" && r.intent !== f.intent) return false;
     if (cat && !r.categories.includes(cat)) return false;
     if (f.has_email && !r.email) return false;
@@ -218,15 +220,18 @@ export function applyFilter(rows: CopilotClient[], f: CopilotFilter): CopilotCli
   });
 
   const rank = { high: 3, medium: 2, low: 1 } as Record<string, number>;
+  // Largest first, unknowns last (a real 0 sorts ahead of an unknown).
+  const desc = (a: number | null, b: number | null) =>
+    a == null ? (b == null ? 0 : 1) : b == null ? -1 : b - a;
   switch (f.sort) {
     case "equity":
-      out.sort((a, b) => b.equity_cents - a.equity_cents);
+      out.sort((a, b) => desc(a.equity_cents, b.equity_cents));
       break;
     case "rate":
       out.sort((a, b) => (b.rate ?? 0) - (a.rate ?? 0));
       break;
     case "savings":
-      out.sort((a, b) => b.savings_per_month - a.savings_per_month);
+      out.sort((a, b) => desc(a.savings_per_month, b.savings_per_month));
       break;
     case "name":
       out.sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
@@ -240,7 +245,7 @@ export function applyFilter(rows: CopilotClient[], f: CopilotFilter): CopilotCli
         (a, b) =>
           (rank[b.intent ?? ""] ?? 0) - (rank[a.intent ?? ""] ?? 0) ||
           (b.intent_score ?? 0) - (a.intent_score ?? 0) ||
-          b.equity_cents - a.equity_cents,
+          desc(a.equity_cents, b.equity_cents),
       );
   }
 

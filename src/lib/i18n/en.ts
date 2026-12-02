@@ -1674,6 +1674,7 @@ export const en = {
   "biz.lpd.st_originated": "Originated",
   "biz.lpd.st_est_balance": "Est. balance",
   "biz.lpd.st_avg_rate": "Avg rate",
+  "biz.lpd.coverage": "From {known} of {total} clients",
   "biz.lpd.all_chip": "All {count}",
   "biz.lpd.seg.refi-ready": "Refi-ready",
   "biz.lpd.seg.rate-and-term": "Rate & term",

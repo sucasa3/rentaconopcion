@@ -18,8 +18,8 @@ type Result = {
   state: string | null;
   zip: string | null;
   rate: number | null;
-  equity_cents: number;
-  savings_per_month: number;
+  equity_cents: number | null;
+  savings_per_month: number | null;
   intent: "high" | "medium" | "low" | null;
   last_contact_at: string | null;
 };
@@ -183,7 +183,7 @@ export function CopilotSearch({
                           <span className="tabular-nums">{money(r.equity_cents)}</span>
                         )}
                         {cols.includes("savings") && (
-                          <span className="tabular-nums">${r.savings_per_month}/mo</span>
+                          <span className="tabular-nums">{r.savings_per_month != null ? `$${r.savings_per_month}/mo` : "—"}</span>
                         )}
                         {cols.includes("last_contact") && (
                           <span className="text-muted-foreground">

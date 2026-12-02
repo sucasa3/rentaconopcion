@@ -123,27 +123,27 @@ export const searchClients = createServerFn({ method: "POST" })
       if (!lastContact.has(a.portfolio_client_id)) lastContact.set(a.portfolio_client_id, a.created_at);
     }
 
+    // Lender books use the same gated facts as the roster and the profile.
+    // Books outside a lender workspace keep the loan-derived estimate, with
+    // unknown inputs left unknown instead of counted as 0.
+    const { readLenderBookFacts } = await import("./lender-workspace.server");
+    const { monthlySavingsDollars, UNKNOWN_ROSTER_FACTS } = await import("./lender-roster-facts");
+    const bookFacts = await readLenderBookFacts(context.supabase, context.userId, data.portfolioId ?? null);
+    const lenderBooks = new Set(bookFacts?.bookIds ?? []);
+
     const now = new Date();
     const rows = (clients ?? []).map((c: any) => {
-      const months = monthsBetween(c.close_date, now);
       const term = c.term_months ?? 360;
-      const balance = remainingBalanceCents(c.loan_amount_at_close_cents, c.rate_at_close, term, months);
-      const value = estimatedValueCents(c.loan_amount_at_close_cents, months);
-      const equity = (value ?? 0) - (balance ?? 0);
-      const pmt = (p: number, r: number) => {
-        const mr = r / 100 / 12;
-        return mr <= 0 ? p / term : (p * mr) / (1 - Math.pow(1 + mr, -term));
-      };
-      const savings =
-        benchmarkRatePct == null
-          ? 0
-          : Math.max(
-              0,
-              Math.round(
-                pmt((balance ?? 0) / 100, c.rate_at_close ?? 0) -
-                  pmt((balance ?? 0) / 100, benchmarkRatePct),
-              ),
-            );
+      const gated = lenderBooks.has(c.portfolio_id);
+      const f = gated ? (bookFacts?.facts.get(c.id) ?? UNKNOWN_ROSTER_FACTS) : null;
+      const months = monthsBetween(c.close_date, now);
+      const balance = f
+        ? f.balanceCents
+        : remainingBalanceCents(c.loan_amount_at_close_cents, c.rate_at_close, term, months);
+      const value = f ? f.valueCents : estimatedValueCents(c.loan_amount_at_close_cents, months);
+      const equity = f ? f.equityCents : value != null && balance != null ? value - balance : null;
+      const rate = f ? f.ratePct : c.rate_at_close != null ? Number(c.rate_at_close) : null;
+      const savings = monthlySavingsDollars({ balanceCents: balance, ratePct: rate }, term, benchmarkRatePct);
       const opp = oppMap.get(c.id);
       return {
         id: c.id,
@@ -155,14 +155,14 @@ export const searchClients = createServerFn({ method: "POST" })
         city: c.city,
         state: c.state,
         zip: c.zip,
-        rate: c.rate_at_close != null ? Number(c.rate_at_close) : null,
+        rate,
         loan_cents: c.loan_amount_at_close_cents,
         balance_cents: balance,
         value_cents: value,
         equity_cents: equity,
         savings_per_month: savings,
         close_date: c.close_date,
-        years_since_close: Math.round((months / 12) * 10) / 10,
+        years_since_close: f ? f.loanAgeYears : c.close_date ? Math.round((months / 12) * 10) / 10 : null,
         intent: (opp?.best ?? null) as "high" | "medium" | "low" | null,
         intent_score: opp?.score ?? null,
         categories: opp?.categories ?? [],

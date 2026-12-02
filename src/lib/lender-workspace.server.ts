@@ -23,6 +23,7 @@ import {
   type ReviewType,
 } from "@/lib/lender-access";
 import { deriveLenderFacts } from "@/lib/lender-facts";
+import type { RosterFacts } from "@/lib/lender-roster-facts";
 import { centsFromCents, formatMoney, type Cents } from "@/lib/money";
 import {
   compareDaily,
@@ -206,18 +207,61 @@ export async function readLenderWorkspace(
   userId: string,
   opts: { orgId?: string | null } = {},
 ) {
+  return readWorkspace(supabase, userId, { orgId: opts.orgId ?? null });
+}
+
+/**
+ * Gated money facts for a roster or client search: the same scope, access
+ * classification and `deriveLenderFacts` derivation the profile uses, without
+ * the outreach, opportunity and outcome reads a list of figures does not need.
+ * `bookIds` are the books in the caller's scope; a client missing from `facts`
+ * is one the caller may not see figures for.
+ */
+export async function readLenderBookFacts(
+  supabase: any,
+  userId: string,
+  bookId?: string | null,
+): Promise<{ bookIds: string[]; facts: Map<string, RosterFacts> } | null> {
+  const ws = await readWorkspace(supabase, userId, { bookId: bookId ?? null, factsOnly: true });
+  if (!ws) return null;
+  const facts = new Map<string, RosterFacts>();
+  for (const r of ws.book as LenderClientRow[]) {
+    facts.set(r.id, {
+      valueCents: r.estimatedValueCents,
+      balanceCents: r.estimatedBalanceCents,
+      equityCents: r.estimatedEquityCents,
+      ltvPct: r.estimatedLtvPct,
+      ratePct: r.recordedRatePct,
+      loanAgeYears: r.loanAgeYears,
+      equityInferredNoLien: r.equityInferredNoLien,
+    });
+  }
+  return { bookIds: ws.books.map((b: { id: string }) => b.id), facts };
+}
+
+/**
+ * `factsOnly` skips the reads that only feed reviews, ranking and contact
+ * history; it is private so no caller can receive a workspace built without them.
+ */
+async function readWorkspace(
+  supabase: any,
+  userId: string,
+  opts: { orgId?: string | null; bookId?: string | null; factsOnly?: boolean },
+) {
   const scope = await lenderScope(supabase, userId, opts.orgId ?? null);
   if (!scope) return null;
+  const bookIds = opts.bookId ? scope.bookIds.filter((b) => b === opts.bookId) : scope.bookIds;
+  const none = { data: [] as any[] };
 
   const [{ data: clients }, { data: consents }, { data: sponsorships }, { data: agentLinks }] =
     await Promise.all([
-      scope.bookIds.length
+      bookIds.length
         ? admin()
             .from("lender_portfolio_clients")
             .select(
               "id, portfolio_id, client_name, client_email, client_phone, address_line1, city, state, zip, homeowner_id, archived_at, archived_reason, relationship_basis, contact_marketing_permission, intelligence_access_scope, loan_amount_at_close_cents, rate_at_close, notes, term_months, close_date, created_at",
             )
-            .in("portfolio_id", scope.bookIds)
+            .in("portfolio_id", bookIds)
         : Promise.resolve({ data: [] }),
       admin()
         .from("consent_records")
@@ -275,7 +319,7 @@ export async function readLenderWorkspace(
       data: sortKey ? d.sort((x, y) => (sortKey === "score" ? (y.score ?? 0) - (x.score ?? 0) : String(y[sortKey]).localeCompare(String(x[sortKey])))) : d,
     }));
   const [{ data: perms }, { data: opps }, { data: events }, { data: messages }, { data: outcomes }, { data: delivery }] =
-    await Promise.all([
+    opts.factsOnly ? [none, none, none, none, none, none] : await Promise.all([
       inChunks((b) => admin().from("outreach_channel_permissions").select("*").in("portfolio_client_id", b)),
       inChunks(
         (b) =>
@@ -320,7 +364,7 @@ export async function readLenderWorkspace(
   // Person-level communication preferences override the organization layer
   // whenever they are stricter, so a homeowner's opt-out blocks SuCasa-powered
   // outreach through any organization holding their business record.
-  {
+  if (!opts.factsOnly) {
     const { personChannelBlocks } = await import("@/lib/messaging-policy.server");
     const blocks = await personChannelBlocks(
       admin(),
@@ -382,7 +426,7 @@ export async function readLenderWorkspace(
   // Latest post-call conversation per homeowner — context for the card, not
   // an input to ranking.
   // Scoped by org (not a 1000-id IN filter, which overflows the request URL).
-  const { data: convoRows } = clientIds.length
+  const { data: convoRows } = clientIds.length && !opts.factsOnly
     ? await admin()
         .from("professional_conversations")
         .select(
@@ -658,11 +702,9 @@ export async function readLenderWorkspace(
   }
 
   // Greeting name only — nothing else about the signed-in user is returned.
-  const { data: me } = await admin()
-    .from("profiles")
-    .select("full_name")
-    .eq("id", userId)
-    .maybeSingle();
+  const { data: me } = opts.factsOnly
+    ? { data: null }
+    : await admin().from("profiles").select("full_name").eq("id", userId).maybeSingle();
   const lenderFirstName = ((me as any)?.full_name ?? "").trim().split(/\s+/)[0] || null;
 
   // Prospecting is suppressed once a relationship is in a live workflow, but a
