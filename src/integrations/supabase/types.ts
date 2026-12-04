@@ -4490,6 +4490,341 @@ export type Database = {
           },
         ]
       }
+      invitation_campaigns: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          copy_version: string | null
+          created_at: string
+          created_by: string | null
+          firm_id: string
+          household_capacity: number
+          id: string
+          language: string
+          name: string
+          reply_to_email: string | null
+          sender_name: string | null
+          state: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          copy_version?: string | null
+          created_at?: string
+          created_by?: string | null
+          firm_id: string
+          household_capacity: number
+          id?: string
+          language?: string
+          name: string
+          reply_to_email?: string | null
+          sender_name?: string | null
+          state?: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          copy_version?: string | null
+          created_at?: string
+          created_by?: string | null
+          firm_id?: string
+          household_capacity?: number
+          id?: string
+          language?: string
+          name?: string
+          reply_to_email?: string | null
+          sender_name?: string | null
+          state?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invitation_campaigns_firm_id_fkey"
+            columns: ["firm_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_firms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invitation_claim_invites: {
+        Row: {
+          activated_at: string | null
+          campaign_id: string
+          claimed_at: string | null
+          claimed_by: string | null
+          client_id: string | null
+          connection_outcome: string | null
+          corrected_address: string | null
+          created_at: string
+          created_by: string
+          email: string
+          expires_at: string
+          home_confirmed_at: string | null
+          home_corrected: boolean
+          household_id: string
+          id: string
+          nonce: string
+          org_id: string
+          revoked_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          activated_at?: string | null
+          campaign_id: string
+          claimed_at?: string | null
+          claimed_by?: string | null
+          client_id?: string | null
+          connection_outcome?: string | null
+          corrected_address?: string | null
+          created_at?: string
+          created_by: string
+          email: string
+          expires_at: string
+          home_confirmed_at?: string | null
+          home_corrected?: boolean
+          household_id: string
+          id?: string
+          nonce: string
+          org_id: string
+          revoked_at?: string | null
+        }
+        Update: {
+          activated_at?: string | null
+          campaign_id?: string
+          claimed_at?: string | null
+          claimed_by?: string | null
+          client_id?: string | null
+          connection_outcome?: string | null
+          corrected_address?: string | null
+          created_at?: string
+          created_by?: string
+          email?: string
+          expires_at?: string
+          home_confirmed_at?: string | null
+          home_corrected?: boolean
+          household_id?: string
+          id?: string
+          nonce?: string
+          org_id?: string
+          revoked_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invitation_claim_invites_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invitation_claim_invites_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invitation_firms: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      invitation_households: {
+        Row: {
+          address_key: string
+          campaign_id: string
+          claimed_at: string | null
+          created_at: string
+          email_key: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          address_key: string
+          campaign_id: string
+          claimed_at?: string | null
+          created_at?: string
+          email_key: string
+          id?: string
+        }
+        Update: {
+          address_key?: string
+          campaign_id?: string
+          claimed_at?: string | null
+          created_at?: string
+          email_key?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invitation_households_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invitation_recipients: {
+        Row: {
+          address_key: string | null
+          address_line1: string | null
+          campaign_id: string
+          city: string | null
+          created_at: string
+          email: string | null
+          email_key: string | null
+          household_id: string | null
+          id: string
+          import_key: string
+          language: string
+          matched_household_id: string | null
+          reason: string | null
+          recipient_name: string | null
+          source_client_id: string | null
+          source_org_id: string | null
+          source_type: string
+          state: string | null
+          status: string
+          zip: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          address_key?: string | null
+          address_line1?: string | null
+          campaign_id: string
+          city?: string | null
+          created_at?: string
+          email?: string | null
+          email_key?: string | null
+          household_id?: string | null
+          id?: string
+          import_key: string
+          language?: string
+          matched_household_id?: string | null
+          reason?: string | null
+          recipient_name?: string | null
+          source_client_id?: string | null
+          source_org_id?: string | null
+          source_type: string
+          state?: string | null
+          status: string
+          zip?: string | null
+        }
+        Update: {
+          address_key?: string | null
+          address_line1?: string | null
+          campaign_id?: string
+          city?: string | null
+          created_at?: string
+          email?: string | null
+          email_key?: string | null
+          household_id?: string | null
+          id?: string
+          import_key?: string
+          language?: string
+          matched_household_id?: string | null
+          reason?: string | null
+          recipient_name?: string | null
+          source_client_id?: string | null
+          source_org_id?: string | null
+          source_type?: string
+          state?: string | null
+          status?: string
+          zip?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invitation_recipients_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invitation_recipients_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invitation_recipients_matched_household_id_fkey"
+            columns: ["matched_household_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invitation_sends: {
+        Row: {
+          campaign_id: string
+          created_at: string
+          error: string | null
+          household_id: string
+          id: string
+          kind: string
+          provider_accepted_at: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_id: string
+          created_at?: string
+          error?: string | null
+          household_id: string
+          id?: string
+          kind: string
+          provider_accepted_at?: string | null
+          status?: string
+        }
+        Update: {
+          campaign_id?: string
+          created_at?: string
+          error?: string | null
+          household_id?: string
+          id?: string
+          kind?: string
+          provider_accepted_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invitation_sends_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invitation_sends_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lead_assignments: {
         Row: {
           claimed_at: string
@@ -7942,6 +8277,10 @@ export type Database = {
         Args: { p_org: string }
         Returns: boolean
       }
+      invitation_campaign_summary: {
+        Args: { _campaign_id: string; _firm_id?: string }
+        Returns: Json
+      }
       is_lender_manager: {
         Args: { _org_id: string; _user_id: string }
         Returns: boolean
@@ -8078,6 +8417,15 @@ export type Database = {
       resend_lender_team_invite: {
         Args: { _invite_id: string; _token_hash: string }
         Returns: undefined
+      }
+      reserve_invitation_households: {
+        Args: {
+          _campaign_id: string
+          _rows: Json
+          _source_org_id: string
+          _source_type: string
+        }
+        Returns: Json
       }
       reserve_upload_reverse: {
         Args: {

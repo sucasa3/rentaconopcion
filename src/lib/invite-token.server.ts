@@ -114,12 +114,14 @@ export const INVITE_TOKEN_VERSION = 1;
 export type InvitationContext =
   | "agent_invites_professional"
   | "homeowner_introduction"
-  | "homeowner_claim";
+  | "homeowner_claim"
+  | "campaign_claim";
 
 const SUPPORTED_CONTEXTS = new Set<string>([
   "agent_invites_professional",
   "homeowner_introduction",
   "homeowner_claim",
+  "campaign_claim",
 ]);
 
 export interface TypedInviteClaims {

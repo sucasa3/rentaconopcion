@@ -393,6 +393,20 @@
       "when": 1796163667103,
       "tag": "0055_contact_only_correction",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796400710063,
+      "tag": "0056_invitation_campaigns",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796401041936,
+      "tag": "0057_invitation_campaigns_revoke_user_access",
+      "breakpoints": true
     }
   ]
 }

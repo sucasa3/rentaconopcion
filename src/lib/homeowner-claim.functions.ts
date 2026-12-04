@@ -25,42 +25,13 @@ export const getClaimStatus = createServerFn({ method: "POST" })
     return claimStatus(r ?? null);
   });
 
-async function loadInvite(token: string) {
-  const { verifyTypedInviteToken } = await import("./invite-token.server");
-  const v = verifyTypedInviteToken(token);
-  if (!v.ok) return { error: v.reason === "expired" ? "expired" : "invalid" } as const;
-  if (v.claims.context !== "homeowner_claim") return { error: "invalid" } as const;
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: inv } = await supabaseAdmin.from("homeowner_claim_invites").select("*").eq("id", v.claims.invitationId).maybeSingle();
-  if (!inv || inv.nonce !== v.claims.nonce || inv.email !== v.claims.email) return { error: "invalid" } as const;
-  if (inv.revoked_at) return { error: "replaced" } as const;
-  if (!inv.claimed_at && new Date(inv.expires_at).getTime() < Date.now()) return { error: "expired" } as const;
-  const { data: c } = await supabaseAdmin.from("lender_portfolio_clients")
-    .select("id, client_name, address_line1, city, state, zip, homeowner_id, archived_at").eq("id", inv.client_id).maybeSingle();
-  if (!c || c.archived_at) return { error: "invalid" } as const;
-  const { data: prof } = await supabaseAdmin.from("profiles").select("full_name").eq("id", inv.created_by).maybeSingle();
-  return { inv, client: c, agentName: (prof as any)?.full_name ?? "Your agent", admin: supabaseAdmin } as const;
-}
-
-function maskEmail(e: string) {
-  const [u, d] = e.split("@");
-  return `${(u ?? "").slice(0, 2)}•••@${d ?? ""}`;
-}
-
-/** Public: generic preview only — first name, agent, masked email. No street address before the recipient is verified. */
+/** Public: generic preview only — first name, sender, masked email. No street address before the recipient is verified. */
 export const getClaimPreview = createServerFn({ method: "POST" })
   .inputValidator((i: { token: string }) => z.object({ token: z.string().min(10).max(2000) }).parse(i))
   .handler(async ({ data }) => {
-    const r = await loadInvite(data.token);
-    if ("error" in r) return { ok: false as const, reason: r.error };
-    return {
-      ok: true as const,
-      firstName: (r.client.client_name ?? "").split(" ")[0] ?? "",
-      agentName: r.agentName,
-      email: r.inv.email,
-      maskedEmail: maskEmail(r.inv.email),
-      claimed: Boolean(r.inv.claimed_at),
-    };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { claimPreview } = await import("./homeowner-claim.server");
+    return claimPreview(supabaseAdmin, data.token);
   });
 
 /** Homeowner: address on file, only for the verified intended recipient. */
@@ -68,12 +39,9 @@ export const getClaimAddress = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i: { token: string }) => z.object({ token: z.string().min(10).max(2000) }).parse(i))
   .handler(async ({ data, context }) => {
-    const r = await loadInvite(data.token);
-    if ("error" in r) return { ok: false as const, reason: r.error };
-    const { data: u } = await r.admin.auth.admin.getUserById(context.userId);
-    if (!u?.user?.email_confirmed_at || u.user.email?.toLowerCase() !== r.inv.email) return { ok: false as const, reason: "email_mismatch" };
-    if (r.inv.claimed_by && r.inv.claimed_by !== context.userId) return { ok: false as const, reason: "already_claimed" };
-    return { ok: true as const, address: [r.client.address_line1, r.client.city, r.client.state, r.client.zip].filter(Boolean).join(", ") };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { claimAddress } = await import("./homeowner-claim.server");
+    return claimAddress(supabaseAdmin, data.token, context.userId);
   });
 
 /** Homeowner: claim with a verified session whose email matches the invitation. */
@@ -83,44 +51,10 @@ export const claimHomeowner = createServerFn({ method: "POST" })
     token: z.string().min(10).max(2000),
     homeCorrect: z.boolean(),
     correctedAddress: z.string().trim().max(300).optional(),
-    connect: z.enum(["accept", "decline"]),
+    connect: z.enum(["accept", "decline"]).optional(),
   }).parse(i))
   .handler(async ({ data, context }) => {
-    const r = await loadInvite(data.token);
-    if ("error" in r) return { ok: false as const, reason: r.error };
-    const { inv, client, admin } = r;
-    const { data: u } = await admin.auth.admin.getUserById(context.userId);
-    const email = u?.user?.email?.toLowerCase();
-    if (!u?.user?.email_confirmed_at || email !== inv.email) return { ok: false as const, reason: "email_mismatch" };
-    if (inv.claimed_by && inv.claimed_by !== context.userId) return { ok: false as const, reason: "already_claimed" };
-    if (!data.homeCorrect && !data.correctedAddress) return { ok: false as const, reason: "need_address" };
-
-    let outcome: "accepted" | "declined" | "conflict" = data.connect === "accept" ? "accepted" : "declined";
-    if (outcome === "accepted") {
-      if (client.homeowner_id && client.homeowner_id !== context.userId) outcome = "conflict";
-      else if (!client.homeowner_id) {
-        // Only fill an empty link — never overwrite an existing one.
-        const { data: upd } = await admin.from("lender_portfolio_clients").update({ homeowner_id: context.userId })
-          .eq("id", client.id).is("homeowner_id", null).select("id");
-        if (!upd?.length) outcome = "conflict";
-      }
-    }
-    const now = new Date().toISOString();
-    await admin.from("homeowner_claim_invites").update({
-      claimed_at: inv.claimed_at ?? now, claimed_by: context.userId,
-      home_confirmed_at: data.homeCorrect ? now : null,
-      home_corrected: !data.homeCorrect,
-      corrected_address: data.homeCorrect ? null : data.correctedAddress,
-      connection_outcome: outcome,
-    }).eq("id", inv.id);
-
-    // Prefill the Home Record only when the homeowner has none yet (existing accounts keep theirs).
-    if (data.homeCorrect) {
-      const { data: hp } = await admin.from("home_profiles").select("id").eq("user_id", context.userId).maybeSingle();
-      if (!hp) {
-        const address = [client.address_line1, client.city, client.state, client.zip].filter(Boolean).join(", ");
-        await admin.from("home_profiles").insert({ user_id: context.userId, address } as any);
-      }
-    }
-    return { ok: true as const, outcome, homeConfirmed: data.homeCorrect };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { claimHome } = await import("./homeowner-claim.server");
+    return claimHome(supabaseAdmin, context.userId, data);
   });

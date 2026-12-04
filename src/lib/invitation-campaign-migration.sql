@@ -149,34 +149,81 @@ END $$;
 CREATE TRIGGER guard_invitation_send BEFORE INSERT ON public.invitation_sends
 FOR EACH ROW EXECUTE FUNCTION public.tg_guard_invitation_send();
 
--- Claim lifecycle: reuse homeowner_claim_invites for campaign households.
-ALTER TABLE public.homeowner_claim_invites
-  ALTER COLUMN client_id DROP NOT NULL,
-  ADD COLUMN campaign_id uuid REFERENCES public.invitation_campaigns(id),
-  ADD COLUMN campaign_household_id uuid REFERENCES public.invitation_households(id),
-  ADD CONSTRAINT homeowner_claim_invites_target CHECK (client_id IS NOT NULL OR campaign_household_id IS NOT NULL),
-  ADD CONSTRAINT homeowner_claim_invites_campaign_pair CHECK ((campaign_id IS NULL) = (campaign_household_id IS NULL));
-CREATE INDEX homeowner_claim_invites_household_idx ON public.homeowner_claim_invites(campaign_household_id);
-CREATE INDEX homeowner_claim_invites_campaign_idx ON public.homeowner_claim_invites(campaign_id);
+-- Campaign claim links: same persisted lifecycle as homeowner_claim_invites
+-- (nonce, expiry, revocation, intended email, claim, home confirmation,
+-- activation) for a campaign household. client_id is set only when the
+-- household came from an agent's existing client; firm-direct links have none.
+-- The existing homeowner_claim_invites table is left unchanged.
+CREATE TABLE public.invitation_claim_invites (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  campaign_id uuid NOT NULL REFERENCES public.invitation_campaigns(id) ON DELETE CASCADE,
+  household_id uuid NOT NULL REFERENCES public.invitation_households(id) ON DELETE CASCADE,
+  client_id uuid,
+  org_id uuid NOT NULL,
+  created_by uuid NOT NULL,
+  email text NOT NULL,
+  nonce text NOT NULL,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  revoked_at timestamptz,
+  claimed_at timestamptz,
+  claimed_by uuid,
+  home_confirmed_at timestamptz,
+  home_corrected boolean NOT NULL DEFAULT false,
+  corrected_address text,
+  connection_outcome text CHECK (connection_outcome IN ('accepted','declined','conflict')),
+  activated_at timestamptz
+);
+CREATE INDEX invitation_claim_invites_household_idx ON public.invitation_claim_invites(household_id, created_at DESC);
+CREATE INDEX invitation_claim_invites_campaign_idx ON public.invitation_claim_invites(campaign_id);
+CREATE INDEX invitation_claim_invites_claimed_by_idx ON public.invitation_claim_invites(claimed_by);
+GRANT ALL ON public.invitation_claim_invites TO service_role;
+ALTER TABLE public.invitation_claim_invites ENABLE ROW LEVEL SECURITY;
 
--- A claim through either route (campaign link or the professional's own link
--- for the same client) stops this campaign's reminders for that household.
+-- A claim through either route stops this campaign's reminders for the household:
+-- the campaign link itself, or the professional's own link for the same client.
 CREATE FUNCTION public.tg_invitation_household_claimed() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
-  UPDATE public.invitation_households h
-     SET claimed_at = NEW.claimed_at
-   WHERE h.claimed_at IS NULL
-     AND (h.id = NEW.campaign_household_id
-          OR (NEW.client_id IS NOT NULL AND EXISTS (
-                SELECT 1 FROM public.invitation_recipients r
-                 WHERE r.household_id = h.id AND r.source_client_id = NEW.client_id)));
+  IF TG_TABLE_NAME = 'invitation_claim_invites' THEN
+    UPDATE public.invitation_households h SET claimed_at = NEW.claimed_at
+     WHERE h.id = NEW.household_id AND h.claimed_at IS NULL;
+  ELSE
+    UPDATE public.invitation_households h SET claimed_at = NEW.claimed_at
+     WHERE h.claimed_at IS NULL AND EXISTS (
+       SELECT 1 FROM public.invitation_recipients r
+        WHERE r.household_id = h.id AND r.source_client_id = NEW.client_id);
+  END IF;
   RETURN NEW;
 END $$;
 REVOKE EXECUTE ON FUNCTION public.tg_invitation_household_claimed() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER invitation_household_claimed AFTER UPDATE OF claimed_at ON public.invitation_claim_invites
+FOR EACH ROW WHEN (NEW.claimed_at IS NOT NULL AND OLD.claimed_at IS NULL)
+EXECUTE FUNCTION public.tg_invitation_household_claimed();
 CREATE TRIGGER invitation_household_claimed AFTER UPDATE OF claimed_at ON public.homeowner_claim_invites
 FOR EACH ROW WHEN (NEW.claimed_at IS NOT NULL AND OLD.claimed_at IS NULL)
 EXECUTE FUNCTION public.tg_invitation_household_claimed();
+
+-- Activation, same rule as existing claims: the homeowner's own completed
+-- maintenance entry after a verified claim with a confirmed, uncorrected home.
+CREATE FUNCTION public.tg_invitation_claim_activation() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF COALESCE(NEW.entered_by_role, 'homeowner') <> 'homeowner'
+     OR (NEW.entered_by_user_id IS NOT NULL AND NEW.entered_by_user_id <> NEW.user_id)
+     OR NEW.action NOT IN ('serviced','replaced')
+     OR (NEW.serviced_on IS NOT NULL AND NEW.serviced_on > current_date) THEN
+    RETURN NEW;
+  END IF;
+  UPDATE public.invitation_claim_invites
+     SET activated_at = now()
+   WHERE claimed_by = NEW.user_id AND claimed_at IS NOT NULL
+     AND home_confirmed_at IS NOT NULL AND home_corrected = false AND activated_at IS NULL;
+  RETURN NEW;
+END $$;
+REVOKE EXECUTE ON FUNCTION public.tg_invitation_claim_activation() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER invitation_claim_activation AFTER INSERT ON public.home_component_service_log
+FOR EACH ROW EXECUTE FUNCTION public.tg_invitation_claim_activation();
 
 -- Atomic, idempotent intake. One campaign-row lock serializes every import, so
 -- repeats and concurrent calls cannot duplicate a household or pass capacity.
@@ -298,8 +345,13 @@ BEGIN
     'invitations_accepted', (SELECT count(*) FROM public.invitation_sends WHERE campaign_id = _campaign_id AND kind = 'invitation' AND status = 'accepted'),
     'reminders_accepted', (SELECT count(*) FROM public.invitation_sends WHERE campaign_id = _campaign_id AND kind = 'reminder' AND status = 'accepted'),
     'claims', (SELECT count(*) FROM public.invitation_households WHERE campaign_id = _campaign_id AND claimed_at IS NOT NULL),
-    'activations', (SELECT count(DISTINCT campaign_household_id) FROM public.homeowner_claim_invites WHERE campaign_id = _campaign_id AND activated_at IS NOT NULL)
+    'activations', (SELECT count(DISTINCT household_id) FROM public.invitation_claim_invites WHERE campaign_id = _campaign_id AND activated_at IS NOT NULL)
   );
 END $$;
 REVOKE EXECUTE ON FUNCTION public.invitation_campaign_summary(uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.invitation_campaign_summary(uuid, uuid) TO service_role;
+
+-- Applied as 0057: hosted default privileges granted these to anon/authenticated; RLS (no
+-- policies) already blocked every row. Remove the table privileges too: internal server code only.
+REVOKE ALL ON public.invitation_firms, public.invitation_campaigns, public.invitation_households,
+  public.invitation_recipients, public.invitation_sends, public.invitation_claim_invites FROM anon, authenticated;

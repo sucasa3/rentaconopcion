@@ -34,12 +34,13 @@ beforeAll(() => {
     CREATE TABLE property_enrichment_queue(portfolio_client_id uuid);
     CREATE TABLE homeowner_claim_invites(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), client_id uuid NOT NULL REFERENCES lender_portfolio_clients(id),
       org_id uuid NOT NULL, created_by uuid NOT NULL, email text NOT NULL, nonce text NOT NULL, expires_at timestamptz NOT NULL,
-      created_at timestamptz NOT NULL DEFAULT now(), revoked_at timestamptz, claimed_at timestamptz, claimed_by uuid, activated_at timestamptz);`);
+      created_at timestamptz NOT NULL DEFAULT now(), revoked_at timestamptz, claimed_at timestamptz, claimed_by uuid, activated_at timestamptz);
+    CREATE TABLE home_component_service_log(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL, entered_by_role text, entered_by_user_id uuid, action text NOT NULL, serviced_on date);`);
   sql(readFileSync("src/lib/invitation-campaign-migration.sql", "utf8"));
 });
 
 beforeEach(() => {
-  sql(`TRUNCATE invitation_sends, homeowner_claim_invites, invitation_recipients, invitation_households, invitation_campaigns, invitation_firms, lender_portfolio_clients, lender_portfolios, lender_orgs CASCADE;
+  sql(`TRUNCATE invitation_sends, invitation_claim_invites, home_component_service_log, homeowner_claim_invites, invitation_recipients, invitation_households, invitation_campaigns, invitation_firms, lender_portfolio_clients, lender_portfolios, lender_orgs CASCADE;
     INSERT INTO invitation_firms(id,name) VALUES ('${FIRM}','Fictional Closing Co'),('${FIRM2}','Other Fictional Firm');
     INSERT INTO invitation_campaigns(id,firm_id,name,household_capacity,state) VALUES ('${CAMP}','${FIRM}','Holiday test',10,'approved'),('${CAMP2}','${FIRM2}','Other test',10,'draft');
     INSERT INTO lender_orgs VALUES ('${AGENT_ORG}','agent',3),('${LENDER_ORG}','lender',5);
@@ -124,11 +125,17 @@ describe("invitation campaign storage (local PostgreSQL)", () => {
     reserve(CAMP, "firm", null, [person("A")]);
     const h = sql(`SELECT id FROM invitation_households`);
     sql(`INSERT INTO invitation_sends(campaign_id,household_id,kind,status,provider_accepted_at) VALUES ('${CAMP}','${h}','invitation','accepted',now() - interval '6 days')`);
-    sql(`INSERT INTO homeowner_claim_invites(org_id,created_by,email,nonce,expires_at,campaign_id,campaign_household_id) VALUES ('${FIRM}','${ADMIN}','a@example.invalid','n',now()+interval '14 days','${CAMP}','${h}')`);
-    sql(`UPDATE homeowner_claim_invites SET claimed_at=now(), claimed_by='${U(40)}'`);
+    sql(`INSERT INTO invitation_claim_invites(org_id,created_by,email,nonce,expires_at,campaign_id,household_id) VALUES ('${FIRM}','${ADMIN}','a@example.invalid','n',now()+interval '14 days','${CAMP}','${h}')`);
+    sql(`UPDATE invitation_claim_invites SET claimed_at=now(), claimed_by='${U(40)}', home_confirmed_at=now()`);
     expect(count("invitation_households WHERE claimed_at IS NOT NULL")).toBe(1);
     expect(fails(`INSERT INTO invitation_sends(campaign_id,household_id,kind) VALUES ('${CAMP}','${h}','reminder')`)).toContain("already claimed");
     expect(JSON.parse(sql(`SELECT invitation_campaign_summary('${CAMP}')`))).toMatchObject({ invitations_accepted: 1, reminders_accepted: 0, claims: 1, activations: 0 });
+    // A professional's entry never activates; the homeowner's own completed entry does.
+    sql(`INSERT INTO home_component_service_log(user_id,entered_by_role,action) VALUES ('${U(40)}','agent','serviced')`);
+    expect(JSON.parse(sql(`SELECT invitation_campaign_summary('${CAMP}')`)).activations).toBe(0);
+    sql(`INSERT INTO home_component_service_log(user_id,action) VALUES ('${U(40)}','serviced')`);
+    expect(JSON.parse(sql(`SELECT invitation_campaign_summary('${CAMP}')`))).toMatchObject({ claims: 1, activations: 1 });
+    expect(count("homeowner_claim_invites")).toBe(0);
   });
 
   it("claiming through the agent's own link for the same client also stops reminders", () => {
@@ -181,7 +188,7 @@ describe("invitation campaign storage (local PostgreSQL)", () => {
   it("another firm cannot read this campaign's report, and no signed-in role can reach the tables", () => {
     expect(fails(`SELECT invitation_campaign_summary('${CAMP}','${FIRM2}')`)).toContain("Campaign not found");
     expect(JSON.parse(sql(`SELECT invitation_campaign_summary('${CAMP}','${FIRM}')`)).capacity).toBe(10);
-    expect(sql(`SELECT bool_or(has_table_privilege(r, t, 'SELECT')) FROM unnest(ARRAY['anon','authenticated']) r, unnest(ARRAY['invitation_firms','invitation_campaigns','invitation_households','invitation_recipients','invitation_sends']) t`)).toBe("f");
+    expect(sql(`SELECT bool_or(has_table_privilege(r, t, 'SELECT')) FROM unnest(ARRAY['anon','authenticated']) r, unnest(ARRAY['invitation_firms','invitation_campaigns','invitation_households','invitation_recipients','invitation_sends','invitation_claim_invites']) t`)).toBe("f");
     expect(sql(`SELECT has_function_privilege('authenticated','reserve_invitation_households(uuid,text,uuid,jsonb)','EXECUTE') OR has_function_privilege('authenticated','invitation_campaign_summary(uuid,uuid)','EXECUTE')`)).toBe("f");
   });
 });

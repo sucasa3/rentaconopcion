@@ -42,7 +42,7 @@ export type TickResult = {
   }>;
 };
 
-const MONTHLY_CAP = 2;
+export const MONTHLY_CAP = 2;
 
 /**
  * Imported books contain placeholder rows where the address was unknown at

@@ -65,7 +65,7 @@ function ClaimPage() {
   });
 
   const claim = useMutation({
-    mutationFn: () => claimFn({ data: { token: token!, homeCorrect: homeCorrect!, correctedAddress: corrected || undefined, connect: connect! } }),
+    mutationFn: () => claimFn({ data: { token: token!, homeCorrect: homeCorrect!, ...(corrected ? { correctedAddress: corrected } : {}), ...(connect ? { connect } : {}) } }),
     onSuccess: (r) => { if (r.ok) navigate({ to: "/home-care", search: { onboarding: r.homeConfirmed ? "claim" : "review" } }); },
   });
 
@@ -94,7 +94,7 @@ function ClaimPage() {
   } else if (!addr) body = <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />;
   else if (!addr.ok) body = <p>{REASONS[addr.reason ?? "invalid"] ?? REASONS.invalid}</p>;
   else {
-    const ready = homeCorrect !== null && connect !== null && (homeCorrect || corrected.trim().length > 4);
+    const ready = homeCorrect !== null && (connect !== null || !data.connectable) && (homeCorrect || corrected.trim().length > 4);
     body = (
       <div className="space-y-6">
         <h1 className="text-2xl font-semibold">Confirm your home</h1>
@@ -107,14 +107,14 @@ function ClaimPage() {
           </div>
           {homeCorrect === false && <Input placeholder="Correct address" value={corrected} onChange={(e) => setCorrected(e.target.value)} />}
         </div>
-        <div className="space-y-2">
+        {data.connectable && <div className="space-y-2">
           <p className="font-medium">Connect with {data.agentName}?</p>
           <p className="text-sm text-muted-foreground">Connecting lets {data.agentName} see your Home Record. Existing connections with other professionals stay as they are.</p>
           <div className="grid grid-cols-2 gap-2">
             <Button variant={connect === "accept" ? "default" : "outline"} onClick={() => setConnect("accept")}>Connect</Button>
             <Button variant={connect === "decline" ? "default" : "outline"} onClick={() => setConnect("decline")}>Not now</Button>
           </div>
-        </div>
+        </div>}
         {claim.data && !claim.data.ok && <p className="text-sm text-destructive">{REASONS[claim.data.reason ?? "invalid"] ?? REASONS.invalid}</p>}
         <Button className="w-full" disabled={!ready || claim.isPending} onClick={() => claim.mutate()}>
           {claim.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Claim my Home Record"}

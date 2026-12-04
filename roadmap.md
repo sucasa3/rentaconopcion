@@ -1,5 +1,17 @@
 # Roadmap — Agent experience repair (Oct 22, 2026)
 
+
+## Invitation campaigns — Phase 1 (Dec 4)
+Source: uploaded spec "Proceed with Phase 1: campaign ownership, recipient intake and secure claims" (Neil Terc). No sends, charges, lookups or publishing.
+- [x] Add-only storage (0056/0057): firm, campaign, household reservations, source rows, send ledger, campaign claim links; internal access only.
+- [x] Atomic, idempotent intake; firm + agent sources share one household slot; address-only/email-only matches held for review.
+- [x] Firm-direct claim without an agent; wrong recipient, expired/replaced and cross-firm links rejected; claim stops reminders.
+- [x] Draft/approved/paused with renewed approval on changed sending details; fixed EN/ES copy; monthly limit kept.
+- [x] Admin page section with separate counts; 37 focused tests (13 local PostgreSQL, 24 mocked).
+- [ ] Admin section not opened as an admin account yet — needs a check signed in as an admin.
+- [ ] Review decisions for held rows, agent-side selection of clients, firm-facing report screen — not built; await approval.
+- [ ] Delivery (GoHighLevel or managed email), reminders job, publishing — out of Phase 1; await approval.
+
 ## One roster results area — Dec 1
 - [x] Agent and lender rosters show matching homes and retained contacts together under search, with separate counts; no migration needed.
 - [x] Verified in preview at 1280px and 390px for neil+agent and neil+loanofficer (search, filters, paging, in-place edit restored); not published.
