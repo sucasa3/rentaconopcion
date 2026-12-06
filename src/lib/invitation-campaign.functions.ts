@@ -108,3 +108,19 @@ export const importFirmList = createServerFn({ method: "POST" })
     const out = await importFirmRecipients(admin, data.id, rows);
     return { rows: rows.length, ...out };
   });
+
+/** Uploaded homeowner list, one batch at a time. Same campaign-only intake: no client book, no lookups, no messages. */
+const uploadCell = z.string().max(300).nullish();
+export const importFirmUploadRows = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({
+    id: z.string().uuid(),
+    rows: z.array(z.object({
+      name: uploadCell, email: uploadCell, address: uploadCell, city: uploadCell, state: uploadCell, zip: uploadCell, language: uploadCell,
+    })).min(1).max(100),
+  }).parse(i))
+  .handler(async ({ data, context }) => {
+    const admin = await adminClient(context.supabase, context.userId);
+    const { importFirmUploadBatch } = await import("./invitation-campaign.server");
+    return importFirmUploadBatch(admin, data.id, data.rows);
+  });

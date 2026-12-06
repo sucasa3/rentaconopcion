@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createInvitationCampaign, importFirmList, listInvitationCampaigns, saveInvitationDetails, setInvitationState,
 } from "@/lib/invitation-campaign.functions";
+import { InvitationListUpload } from "@/components/invitation-list-upload";
 
 const STATUS: Record<string, string> = {
   eligible: "Reserved", linked: "Also on another list", duplicate: "Duplicate", review: "Needs review",
@@ -134,13 +135,18 @@ function CampaignCard({ c, onChange }: { c: Campaign; onChange: () => void }) {
         <button className={btn} disabled={saveMut.isPending || !changed} onClick={() => saveMut.mutate()}>Save details</button>
       </div>
 
-      <div className="mt-4">
-        <label className="text-xs font-medium" htmlFor={`rows-${c.id}`}>Add the firm's list</label>
+      <InvitationListUpload campaignId={c.id} campaignName={c.name} language={c.language} statusLabel={STATUS} reasonLabel={REASON} onImported={onChange} />
+
+      <details className="mt-3">
+        <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Or type rows in by hand</summary>
+      <div className="mt-2">
+        <label className="text-xs font-medium" htmlFor={`rows-${c.id}`}>Rows to add</label>
         <textarea id={`rows-${c.id}`} className={`${input} mt-1 h-24 font-mono`} placeholder="name, email, address, city, state, zip, language" value={text} onChange={(e) => setText(e.target.value)} />
         <button className={`${btn} mt-2`} disabled={importMut.isPending || text.trim().length < 3} onClick={() => importMut.mutate()}>
           {importMut.isPending ? "Checking…" : "Add rows (no messages sent)"}
         </button>
       </div>
+      </details>
       {note && <p className="mt-2 text-xs text-muted-foreground" role="status">{note}</p>}
 
       {c.recipients.length > 0 && (

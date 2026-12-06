@@ -7,6 +7,7 @@
  * privileged client as an argument; callers verify the admin first.
  */
 import { copyLanguage, nextInvitationStep, recipientKeys, type IntakeRow, type SendStep } from "./invitation-campaign";
+import { rowLanguage } from "./invitation-upload";
 
 const CLAIM_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 export const MAX_IMPORT_ROWS = 2000;
@@ -40,6 +41,40 @@ export async function importFirmRecipients(admin: Admin, campaignId: string, row
   const payload = [];
   for (const row of rows) payload.push(await toPayload(admin, row));
   return reserve(admin, campaignId, "firm", null, payload);
+}
+
+/**
+ * Uploaded list, one bounded batch. Same intake as importFirmRecipients, plus
+ * the saved outcome of every row. A row already on this campaign's list
+ * (earlier import, earlier batch, or a retried batch that had in fact been
+ * saved) is reported as `already` and is never reserved twice.
+ */
+export async function importFirmUploadBatch(admin: Admin, campaignId: string, rows: IntakeRow[]) {
+  const { data: campaign } = await admin.from("invitation_campaigns").select("language").eq("id", campaignId).maybeSingle();
+  if (!campaign) throw new Error("Campaign not found.");
+  const resolved = rows.map((r) => ({ ...r, language: rowLanguage(r.language, campaign.language) }));
+  const keys = resolved.map((r) => recipientKeys(r).importKey);
+  const before = new Set((await firmRowsByKey(admin, campaignId, keys)).map((r) => r.import_key));
+  const totals = await importFirmRecipients(admin, campaignId, resolved);
+  const saved = new Map((await firmRowsByKey(admin, campaignId, keys)).map((r) => [r.import_key, r]));
+  const seen = new Set<string>();
+  const results = keys.map((key) => {
+    const row = saved.get(key);
+    const already = before.has(key) || seen.has(key);
+    seen.add(key);
+    return { status: row?.status ?? "unknown", reason: row?.reason ?? null, already };
+  });
+  return { results, reserved: totals.reserved, capacity: totals.capacity, remaining: totals.remaining };
+}
+
+async function firmRowsByKey(admin: Admin, campaignId: string, keys: string[]) {
+  const unique = [...new Set(keys)];
+  if (!unique.length) return [] as { import_key: string; status: string; reason: string | null }[];
+  const quoted = unique.map((k) => `"${k.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",");
+  const { data, error } = await admin.from("invitation_recipients").select("import_key, status, reason")
+    .eq("campaign_id", campaignId).eq("source_type", "firm").filter("import_key", "in", `(${quoted})`);
+  if (error) throw new Error("Couldn't read the saved rows. Retrying is safe.");
+  return (data ?? []) as { import_key: string; status: string; reason: string | null }[];
 }
 
 /**
