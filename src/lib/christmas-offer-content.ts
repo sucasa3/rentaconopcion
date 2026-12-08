@@ -15,6 +15,7 @@ export type OfferContent = {
   setup: { title: string; steps: Point[]; imageAlt: string };
   /** Package terms. Left out when no approved terms exist for the audience. */
   included?: { title: string; items: Point[] };
+  office?: { title: string; points: Point[] };
   closing: { title: string; body: string };
   heroAlt: string;
 };
@@ -130,6 +131,15 @@ const closingEn: OfferContent = {
   headline: [["This "], ["Christmas", true], [", give your past buyers a "], ["helping hand", true], [" with their home."]],
   intro: "Give the buyers you closed a bilingual SuCasa Home Profile in your firm’s name — one place where they organize their home records and keep track of maintenance. Agents can take part if they wish, and SuCasa manages the setup.",
   primaryCta: "Request a campaign walkthrough",
+  office: {
+    title: "What your office gets",
+    points: [
+      { title: "A gift for your past buyers", body: "Offer a bilingual SuCasa Home Profile so families can organize home records and keep track of maintenance. Each homeowner chooses whether to activate." },
+      { title: "Setup handled by SuCasa", body: "Share a spreadsheet with names, email addresses, and property addresses. SuCasa prepares the bilingual invitation in your office’s name for your approval." },
+      { title: "Invite as many agent partners as you like", body: "Share the SuCasa signup link. Each agent organization joins directly under its standard free allowance of up to 100 Home Profiles." },
+      { title: "Campaign totals for your office", body: "See how many households were invited and how many activated. Individual homeowner information stays private." },
+    ],
+  },
   receive: { ...lenderEn.receive, title: "What your buyers receive" },
   agents: {
     title: [["Optional: ", true], ["agents can take part too"]],
@@ -159,6 +169,15 @@ const closingEs: OfferContent = {
   headline: [["Esta "], ["Navidad", true], [", deles a sus compradores anteriores una "], ["mano amiga", true], [" con su casa."]],
   intro: "Regale a los compradores de sus cierres un Perfil del Hogar de SuCasa, bilingüe y a nombre de su firma: un solo lugar donde organizan los documentos de su casa y llevan el control del mantenimiento. Los agentes pueden participar si lo desean, y SuCasa se encarga de la puesta en marcha.",
   primaryCta: "Solicitar una demostración de la campaña",
+  office: {
+    title: "Qué recibe su oficina",
+    points: [
+      { title: "Un regalo para sus compradores anteriores", body: "Ofrezca un Perfil del Hogar de SuCasa bilingüe para que las familias organicen los documentos de su casa y lleven el control del mantenimiento. Cada propietario decide si lo activa." },
+      { title: "SuCasa se encarga de la puesta en marcha", body: "Comparta una hoja de cálculo con nombres, correos electrónicos y direcciones de las propiedades. SuCasa prepara la invitación bilingüe a nombre de su oficina para que usted la apruebe." },
+      { title: "Invite a tantos agentes aliados como desee", body: "Comparta el enlace de registro de SuCasa. Cada organización de agentes se registra directamente con su cupo gratuito estándar de hasta 100 Perfiles del Hogar." },
+      { title: "Totales de la campaña para su oficina", body: "Vea cuántos hogares fueron invitados y cuántos activaron su Perfil del Hogar. La información individual de los propietarios se mantiene privada." },
+    ],
+  },
   receive: { ...lenderEs.receive, title: "Lo que reciben sus compradores" },
   agents: {
     title: [["Opcional: ", true], ["los agentes también pueden participar"]],

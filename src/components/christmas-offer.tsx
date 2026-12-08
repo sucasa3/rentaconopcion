@@ -107,6 +107,15 @@ export function ChristmasOfferPage({ audience }: { audience: OfferAudience }) {
           </div>
         </section>
 
+        {c.office ? (
+          <section className="border-b border-offer-line bg-offer-ivory">
+            <div className={`${WRAP} py-14 md:py-20`}>
+              <h2 className={H2}>{c.office.title}</h2>
+              <Points points={c.office.points} />
+            </div>
+          </section>
+        ) : null}
+
         {c.included ? (
           <section className="bg-offer-ivory">
             <div className={`${WRAP} py-14 md:py-20`}>
