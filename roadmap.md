@@ -1,5 +1,10 @@
 # Roadmap — Agent experience repair (Oct 22, 2026)
 
+## Focused Christmas offer copy — Dec 8
+- [x] Short EN/ES introductions and four standalone office benefits; lender eligibility stated once in package details; family description remains alt-only.
+- [x] Shared Eastern-time offer deadline, independent of purchased package term; no sending, billing, uploader or publication changes.
+- [x] Two deadline tests and preview checks passed; both pages at 390px in EN/ES fit without overflow, mail/sample links work, and the expired line switches correctly. No publishing.
+
 ## Christmas package foundation — Dec 8
 Source: uploaded brief "Implement the SuCasa Christmas package foundation" (Neil Terc). No publishing, sending, charges or paid lookups.
 - [x] One package definition (Starter / Client Gift / Plus), office type, lender link, launch and end dates, intake limit kept separate (migration 0058, add-only).

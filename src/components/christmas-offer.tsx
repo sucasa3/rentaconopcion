@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { ArrowRight, Mail } from "lucide-react";
 import heroAsset from "@/assets/offer-family-door.jpg.asset.json";
 import agentAsset from "@/assets/offer-agent-partners.jpg.asset.json";
@@ -8,7 +9,7 @@ import logoAsset from "@/assets/sucasa-logo.png.asset.json";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/lib/i18n";
-import { OFFER_CONTACT_LINE, offerContent, offerMailto, type OfferAudience, type RichText } from "@/lib/christmas-offer-content";
+import { OFFER_CONTACT_LINE, christmasOfferEnded, offerDeadlineLine, offerContent, offerMailto, type OfferAudience, type RichText } from "@/lib/christmas-offer-content";
 
 const WRAP = "mx-auto w-full max-w-6xl px-5 sm:px-8";
 const H2 = "font-offer-serif text-[2rem] font-semibold leading-[1.1] text-offer-ink sm:text-[2.75rem]";
@@ -25,7 +26,7 @@ function Points({ points }: { points: { title: string; body: string }[] }) {
       {points.map((p) => (
         <li key={p.title} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 text-base leading-relaxed text-offer-body sm:text-lg">
           <span aria-hidden className="mt-[0.7em] h-1.5 w-1.5 rounded-full bg-sucasa-orange" />
-          <span><strong className="font-semibold text-offer-ink">{p.title}</strong> — {p.body}</span>
+          <span><strong className="font-semibold text-offer-ink">{p.title}</strong>{p.body ? <> — {p.body}</> : null}</span>
         </li>
       ))}
     </ul>
@@ -51,6 +52,17 @@ function Ctas({ audience }: { audience: OfferAudience }) {
 export function ChristmasOfferPage({ audience }: { audience: OfferAudience }) {
   const { language } = useLanguage();
   const c = offerContent(audience, language);
+  const [ended, setEnded] = useState<boolean | null>(null);
+  useEffect(() => {
+    const update = () => setEnded(christmasOfferEnded(new Date()));
+    update();
+    const timer = window.setInterval(update, 1000);
+    window.addEventListener("focus", update);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", update);
+    };
+  }, []);
   const office = c.office ? (
     <section className="border-b border-offer-line bg-offer-ivory">
       <div className={`${WRAP} py-14 md:py-20`}>
@@ -130,6 +142,11 @@ export function ChristmasOfferPage({ audience }: { audience: OfferAudience }) {
                   </li>
                 ))}
               </ul>
+              {c.included.details ? (
+                <div className="mt-6 space-y-3 text-base leading-relaxed text-offer-body">
+                  {c.included.details.map((detail) => <p key={detail}>{detail}</p>)}
+                </div>
+              ) : null}
             </div>
           </section>
         ) : null}
@@ -138,7 +155,8 @@ export function ChristmasOfferPage({ audience }: { audience: OfferAudience }) {
           <div className={`${WRAP} flex flex-col items-center py-16 text-center md:py-24`}>
             <h2 className="max-w-3xl font-offer-serif text-[2.1rem] font-semibold leading-[1.1] text-offer-red sm:text-5xl">{c.closing.title}</h2>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-offer-body">{c.closing.body}</p>
-            <div className="mt-8 w-full sm:w-auto"><Ctas audience={audience} /></div>
+            <p className="mt-8 min-h-6 text-sm leading-relaxed text-offer-body" aria-live="polite">{ended === null ? null : offerDeadlineLine(language, ended)}</p>
+            <div className="mt-3 w-full sm:w-auto"><Ctas audience={audience} /></div>
             <p className="mt-6 text-sm text-offer-body">{OFFER_CONTACT_LINE}</p>
             <img src={logoAsset.url} alt="SuCasa" loading="lazy" className="mt-10 h-9 w-auto" />
           </div>
