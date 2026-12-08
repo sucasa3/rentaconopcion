@@ -6,7 +6,8 @@ Source: uploaded brief "Implement the SuCasa Christmas package foundation" (Neil
 - [x] Activation allowance enforced when activation completes; once per household; maintenance entry always kept; earlier campaigns marked "Needs assignment".
 - [x] Waves (two for Plus, shared allowance), lender two-seat floor, borrower-review entitlement stored separately, office totals limited to own counts.
 - [x] Admin controls on the Invitation campaigns section; tagline on both offer pages (checked at 390px, EN/ES).
-- [ ] Admin screen not yet opened signed in as neilterc@hotmail.com — needs that sign-in.
+- [x] Admin controls checked signed in as neilterc@hotmail.com on a fictional campaign (removed afterwards); earlier campaign shows "Needs assignment" with its 2 / 5 intact.
+- [ ] Authorizing a person and linking a lender organization were not clicked through in Admin — no fictional office user or branch to use.
 - [ ] Homeowner-facing wording when an activation is not counted — no homeowner screen shows campaign status today; awaits approval of where to show it.
 - [ ] A lender organization on a plan without team features gets the second seat but still cannot send a team invitation — awaits a decision.
 - [ ] Deferred by the brief: checkout, office reporting screen, borrower-review importer, delivery.
