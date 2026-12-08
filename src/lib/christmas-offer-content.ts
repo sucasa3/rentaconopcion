@@ -84,9 +84,9 @@ const lenderEn: OfferContent = {
   included: {
     title: "What’s included for your branch",
     items: [
-      { title: "1", body: "office" },
+      { title: "1", body: "branch" },
       { title: "Up to 2", body: "staff users" },
-      { title: "Up to 1,000", body: "household activations" },
+      { title: "500–2,500", body: "homeowner activations, depending on your package" },
     ],
   },
   closing: { title: "Ready to give this to your past borrowers this Christmas?", body: "We’ll walk through your list together and handle the setup for you." },
@@ -98,7 +98,7 @@ const lenderEs: OfferContent = {
   headline: [["Esta "], ["Navidad", true], [", deles a sus agentes aliados y a sus clientes anteriores un regalo que sí van a "], ["usar", true], ["."]],
   intro: "Regale a sus clientes anteriores un Perfil del Hogar a nombre de su sucursal, e invite a sus agentes aliados a ofrecer el mismo regalo útil a sus propios clientes. Ayude a las familias a cuidar su casa y dele a su equipo un motivo para retomar el contacto.",
   office: {
-    title: "Lo que esto hace por su sucursal",
+    title: "Beneficios para su sucursal",
     points: [
       { title: "Retome el contacto con sus clientes anteriores", body: "Dele a su equipo un motivo útil para iniciar una conversación y seguir presente después del cierre." },
       { title: "Sepa a quién dar seguimiento y por qué", body: "Algunos paquetes incluyen una revisión única de hasta 100 expedientes de clientes actuales con dirección de propiedad conocida. Su equipo recibe una lista de seguimiento priorizada, con motivos basados en la información disponible sobre la propiedad y la hipoteca." },
@@ -129,9 +129,9 @@ const lenderEs: OfferContent = {
   included: {
     title: "Lo que incluye para su sucursal",
     items: [
-      { title: "1", body: "oficina" },
+      { title: "1", body: "sucursal" },
       { title: "Hasta 2", body: "usuarios del personal" },
-      { title: "Hasta 1,000", body: "activaciones de hogares" },
+      { title: "Entre 500 y 2,500", body: "activaciones de Perfiles del Hogar, según el paquete" },
     ],
   },
   closing: { title: "¿Listo para regalar esto a sus clientes anteriores esta Navidad?", body: "Revisaremos su lista juntos y nos encargaremos de la puesta en marcha." },
