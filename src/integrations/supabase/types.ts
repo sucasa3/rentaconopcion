@@ -4497,12 +4497,18 @@ export type Database = {
           copy_version: string | null
           created_at: string
           created_by: string | null
+          current_wave: number
+          expires_on: string | null
           firm_id: string
           household_capacity: number
           id: string
           language: string
+          launch_date: string | null
           name: string
+          package_key: string | null
           reply_to_email: string | null
+          review_records_allowed: number
+          review_records_used: number
           sender_name: string | null
           state: string
           updated_at: string
@@ -4514,12 +4520,18 @@ export type Database = {
           copy_version?: string | null
           created_at?: string
           created_by?: string | null
+          current_wave?: number
+          expires_on?: string | null
           firm_id: string
           household_capacity: number
           id?: string
           language?: string
+          launch_date?: string | null
           name: string
+          package_key?: string | null
           reply_to_email?: string | null
+          review_records_allowed?: number
+          review_records_used?: number
           sender_name?: string | null
           state?: string
           updated_at?: string
@@ -4530,12 +4542,18 @@ export type Database = {
           copy_version?: string | null
           created_at?: string
           created_by?: string | null
+          current_wave?: number
+          expires_on?: string | null
           firm_id?: string
           household_capacity?: number
           id?: string
           language?: string
+          launch_date?: string | null
           name?: string
+          package_key?: string | null
           reply_to_email?: string | null
+          review_records_allowed?: number
+          review_records_used?: number
           sender_name?: string | null
           state?: string
           updated_at?: string
@@ -4547,6 +4565,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "invitation_firms"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invitation_campaigns_package_key_fkey"
+            columns: ["package_key"]
+            isOneToOne: false
+            referencedRelation: "invitation_packages"
+            referencedColumns: ["key"]
           },
         ]
       }
@@ -4629,50 +4654,106 @@ export type Database = {
           },
         ]
       }
+      invitation_firm_members: {
+        Row: {
+          added_by: string | null
+          created_at: string
+          firm_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          added_by?: string | null
+          created_at?: string
+          firm_id: string
+          user_id: string
+        }
+        Update: {
+          added_by?: string | null
+          created_at?: string
+          firm_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invitation_firm_members_firm_id_fkey"
+            columns: ["firm_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_firms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invitation_firms: {
         Row: {
           created_at: string
           id: string
+          lender_org_id: string | null
           name: string
+          office_type: string | null
         }
         ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
+          lender_org_id?: string | null
           name: string
+          office_type?: string | null
         }
         Update: {
           created_at?: string
           id?: string
+          lender_org_id?: string | null
           name?: string
+          office_type?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "invitation_firms_lender_org_id_fkey"
+            columns: ["lender_org_id"]
+            isOneToOne: false
+            referencedRelation: "lender_orgs"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       invitation_households: {
         Row: {
+          activated_at: string | null
+          activation_blocked: string | null
+          activation_blocked_at: string | null
           address_key: string
           campaign_id: string
           claimed_at: string | null
           created_at: string
           email_key: string
           id: string
+          wave: number
         }
         ComputedFields: never
         Insert: {
+          activated_at?: string | null
+          activation_blocked?: string | null
+          activation_blocked_at?: string | null
           address_key: string
           campaign_id: string
           claimed_at?: string | null
           created_at?: string
           email_key: string
           id?: string
+          wave?: number
         }
         Update: {
+          activated_at?: string | null
+          activation_blocked?: string | null
+          activation_blocked_at?: string | null
           address_key?: string
           campaign_id?: string
           claimed_at?: string | null
           created_at?: string
           email_key?: string
           id?: string
+          wave?: number
         }
         Relationships: [
           {
@@ -4683,6 +4764,43 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      invitation_packages: {
+        Row: {
+          activation_allowance: number
+          key: string
+          lender_review_records: number
+          lender_staff_users: number
+          name: string
+          price_cents: number
+          sort_order: number
+          term_months: number
+          waves: number
+        }
+        ComputedFields: never
+        Insert: {
+          activation_allowance: number
+          key: string
+          lender_review_records?: number
+          lender_staff_users?: number
+          name: string
+          price_cents: number
+          sort_order?: number
+          term_months?: number
+          waves: number
+        }
+        Update: {
+          activation_allowance?: number
+          key?: string
+          lender_review_records?: number
+          lender_staff_users?: number
+          name?: string
+          price_cents?: number
+          sort_order?: number
+          term_months?: number
+          waves?: number
+        }
+        Relationships: []
       }
       invitation_recipients: {
         Row: {
@@ -8281,6 +8399,7 @@ export type Database = {
         Args: { _campaign_id: string; _firm_id?: string }
         Returns: Json
       }
+      invitation_office_totals: { Args: { _user_id: string }; Returns: Json }
       is_lender_manager: {
         Args: { _org_id: string; _user_id: string }
         Returns: boolean

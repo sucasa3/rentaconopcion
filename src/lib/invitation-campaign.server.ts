@@ -207,3 +207,64 @@ export async function invitationStepFor(admin: Admin, householdId: string, now =
     reminder: rem ? { status: rem.status } : null, now,
   });
 }
+
+const SETUP_ERRORS: [RegExp, string][] = [
+  [/Set the office type/, "Choose the office type before choosing a package."],
+  [/invitation wave/, "This package doesn't include another invitation wave."],
+  [/earlier wave/, "A campaign can't go back to an earlier wave."],
+  [/before starting another wave/, "Choose a package before starting another wave."],
+  [/office type cannot be cleared/, "This office already has a package, so its office type can't be cleared."],
+  [/invitation_firms_lender_org_key/, "That lender organization is already linked to another office."],
+  [/Lender organization not found/, "That lender organization wasn't found."],
+  [/invitation_campaigns_package_key_fkey/, "That package doesn't exist."],
+];
+const setupError = (message: string | undefined) =>
+  new Error(SETUP_ERRORS.find(([re]) => re.test(message ?? ""))?.[1] ?? "Couldn't save the office and package.");
+
+/**
+ * Admin-chosen office and package settings. Nothing is derived here: the
+ * database owns the package terms (end date, waves, review entitlement, seats).
+ * Only a lender office keeps a linked lender organization.
+ */
+export async function saveCampaignSetup(admin: Admin, input: {
+  id: string; officeType: "lender" | "title" | "attorney" | null; lenderOrgId: string | null;
+  packageKey: string | null; launchDate: string | null; intakeLimit: number; wave: number;
+}) {
+  const { data: campaign } = await admin.from("invitation_campaigns").select("id, firm_id").eq("id", input.id).maybeSingle();
+  if (!campaign) throw new Error("Campaign not found.");
+  if (input.packageKey && !input.officeType) throw setupError("Set the office type");
+  const firm = await admin.from("invitation_firms")
+    .update({ office_type: input.officeType, lender_org_id: input.officeType === "lender" ? input.lenderOrgId : null }).eq("id", campaign.firm_id);
+  if (firm.error) throw setupError(firm.error.message);
+  const saved = await admin.from("invitation_campaigns").update({
+    package_key: input.packageKey, launch_date: input.launchDate, household_capacity: input.intakeLimit, current_wave: input.wave,
+  }).eq("id", input.id);
+  if (saved.error) throw setupError(saved.error.message);
+  return { ok: true as const };
+}
+
+/** Add (by the email of an existing account) or remove a person who may see this office's totals. */
+export async function setOfficeMember(admin: Admin, input: { campaignId: string; actorId: string; email?: string | undefined; removeUserId?: string | undefined }) {
+  const { data: campaign } = await admin.from("invitation_campaigns").select("firm_id").eq("id", input.campaignId).maybeSingle();
+  if (!campaign) throw new Error("Campaign not found.");
+  if (input.removeUserId) {
+    const { error } = await admin.from("invitation_firm_members").delete().eq("firm_id", campaign.firm_id).eq("user_id", input.removeUserId);
+    if (error) throw new Error("Couldn't remove that person.");
+    return { ok: true as const };
+  }
+  const email = (input.email ?? "").trim().toLowerCase();
+  if (!email) throw new Error("Enter an email address.");
+  const { data: person } = await admin.from("profiles").select("id").ilike("email", email.replace(/[\\%_]/g, "\\$&")).limit(1).maybeSingle();
+  if (!person) throw new Error("No SuCasa account uses that email yet. Ask them to sign up first.");
+  const { error } = await admin.from("invitation_firm_members")
+    .upsert({ firm_id: campaign.firm_id, user_id: person.id, added_by: input.actorId }, { onConflict: "firm_id,user_id", ignoreDuplicates: true });
+  if (error) throw new Error("Couldn't add that person.");
+  return { ok: true as const };
+}
+
+/** Totals for the offices this person is authorized for. Counts only; the list is empty for anyone else. */
+export async function officeTotalsFor(admin: Admin, userId: string) {
+  const { data, error } = await admin.rpc("invitation_office_totals", { _user_id: userId });
+  if (error) throw new Error("Couldn't load your campaign totals.");
+  return (data ?? []) as import("./invitation-campaign.functions").OfficeCampaignTotals[];
+}

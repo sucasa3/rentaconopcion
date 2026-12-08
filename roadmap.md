@@ -1,5 +1,16 @@
 # Roadmap — Agent experience repair (Oct 22, 2026)
 
+## Christmas package foundation — Dec 8
+Source: uploaded brief "Implement the SuCasa Christmas package foundation" (Neil Terc). No publishing, sending, charges or paid lookups.
+- [x] One package definition (Starter / Client Gift / Plus), office type, lender link, launch and end dates, intake limit kept separate (migration 0058, add-only).
+- [x] Activation allowance enforced when activation completes; once per household; maintenance entry always kept; earlier campaigns marked "Needs assignment".
+- [x] Waves (two for Plus, shared allowance), lender two-seat floor, borrower-review entitlement stored separately, office totals limited to own counts.
+- [x] Admin controls on the Invitation campaigns section; tagline on both offer pages (checked at 390px, EN/ES).
+- [ ] Admin screen not yet opened signed in as neilterc@hotmail.com — needs that sign-in.
+- [ ] Homeowner-facing wording when an activation is not counted — no homeowner screen shows campaign status today; awaits approval of where to show it.
+- [ ] A lender organization on a plan without team features gets the second seat but still cannot send a team invitation — awaits a decision.
+- [ ] Deferred by the brief: checkout, office reporting screen, borrower-review importer, delivery.
+
 ## Christmas offer pages — Dec 7
 Source: uploaded brief "Build two Christmas offer pages in preview" + offer deck (Neil Terc). Preview only; no publishing or sending.
 - [x] /lenders/offer and /christmas-gift on one shared layout (EN/ES), deck photos, email CTAs to neil@sucasa.com, sample link to /report; checked at 1280px and 390px.

@@ -407,6 +407,13 @@
       "when": 1796401041936,
       "tag": "0057_invitation_campaigns_revoke_user_access",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796754451391,
+      "tag": "0058_invitation_packages",
+      "breakpoints": true
     }
   ]
 }

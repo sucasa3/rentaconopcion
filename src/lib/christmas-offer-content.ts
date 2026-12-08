@@ -49,7 +49,7 @@ const receiveEs: Point[] = [
 ];
 
 const lenderEn: OfferContent = {
-  eyebrow: "For mortgage branches",
+  eyebrow: "The gift that keeps on giving",
   headline: [["This "], ["Christmas", true], [", give your agent partners and past borrowers a gift they can "], ["use", true], ["."]],
   intro: "Give past borrowers a Home Profile in your branch’s name, and invite your agent partners to offer the same useful gift to their clients. Help families care for their homes while giving your team a reason to reconnect.",
   office: {
@@ -94,7 +94,7 @@ const lenderEn: OfferContent = {
 };
 
 const lenderEs: OfferContent = {
-  eyebrow: "Para sucursales hipotecarias",
+  eyebrow: "El regalo que sigue dando",
   headline: [["Esta "], ["Navidad", true], [", deles a sus agentes aliados y a sus clientes anteriores un regalo que sí van a "], ["usar", true], ["."]],
   intro: "Regale a sus clientes anteriores un Perfil del Hogar a nombre de su sucursal, e invite a sus agentes aliados a ofrecer el mismo regalo útil a sus propios clientes. Ayude a las familias a cuidar su casa y dele a su equipo un motivo para retomar el contacto.",
   office: {
@@ -140,7 +140,7 @@ const lenderEs: OfferContent = {
 
 const closingEn: OfferContent = {
   ...lenderEn,
-  eyebrow: "For title companies and closing attorneys",
+  eyebrow: "The gift that keeps on giving",
   headline: [["This "], ["Christmas", true], [", give your agent partners and past buyers a gift they can "], ["use", true], ["."]],
   intro: "Offer past buyers a Home Profile in your firm’s name, and invite your agent partners to offer the same useful gift to their clients. SuCasa helps your office prepare the campaign.",
   primaryCta: "Request a campaign walkthrough",
@@ -178,7 +178,7 @@ delete closingEn.included;
 
 const closingEs: OfferContent = {
   ...lenderEs,
-  eyebrow: "Para compañías de títulos y abogados de cierre",
+  eyebrow: "El regalo que sigue dando",
   headline: [["Esta "], ["Navidad", true], [", deles a sus agentes aliados y a sus compradores anteriores un regalo que sí van a "], ["usar", true], ["."]],
   intro: "Ofrezca a sus compradores anteriores un Perfil del Hogar a nombre de su firma, e invite a sus agentes aliados a ofrecer el mismo regalo útil a sus propios clientes. SuCasa ayuda a su oficina a preparar la campaña.",
   primaryCta: "Solicitar una demostración de la campaña",
