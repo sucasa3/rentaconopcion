@@ -488,3 +488,14 @@
   @page { size: 1920px 1080px landscape; margin: 0; }
   .print-slide { page-break-after: always; break-after: page; }
 }
+
+/* Christmas offer pages (/lenders/offer, /christmas-gift): fixed warm palette from the offer deck. */
+@theme {
+  --color-offer-ivory: oklch(0.972 0.012 85);
+  --color-offer-blush: oklch(0.962 0.016 20);
+  --color-offer-ink: oklch(0.23 0.02 50);
+  --color-offer-body: oklch(0.4 0.02 50);
+  --color-offer-red: oklch(0.56 0.17 25);
+  --color-offer-line: oklch(0.9 0.02 80);
+  --font-offer-serif: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
+}

@@ -1,5 +1,11 @@
 # Roadmap — Agent experience repair (Oct 22, 2026)
 
+## Christmas offer pages — Dec 7
+Source: uploaded brief "Build two Christmas offer pages in preview" + offer deck (Neil Terc). Preview only; no publishing or sending.
+- [x] /lenders/offer and /christmas-gift on one shared layout (EN/ES), deck photos, email CTAs to neil@sucasa.com, sample link to /report; checked at 1280px and 390px.
+- [ ] Closing-firm package terms — none approved in the project, so the section is left out; awaits Neil.
+- [ ] Spanish wording written by the builder — awaits Neil's review.
+
 
 ## Invitation campaigns — Phase 1 (Dec 4)
 Source: uploaded spec "Proceed with Phase 1: campaign ownership, recipient intake and secure claims" (Neil Terc). No sends, charges, lookups or publishing.

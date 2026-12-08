@@ -15,6 +15,7 @@ import { Route as AgentInviteRouteImport } from './routes/agent-invite'
 import { Route as AgentStartRouteImport } from './routes/agent-start'
 import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as ChristmasGiftRouteImport } from './routes/christmas-gift'
 import { Route as ClaimRouteImport } from './routes/claim'
 import { Route as IntroductionRouteImport } from './routes/introduction'
 import { Route as LenderStartRouteImport } from './routes/lender-start'
@@ -50,6 +51,7 @@ import { Route as AgentsPricingRouteImport } from './routes/agents.pricing'
 import { Route as AuthContinueRouteImport } from './routes/auth_.continue'
 import { Route as LendersIndexRouteImport } from './routes/lenders.index'
 import { Route as LendersDeckRouteImport } from './routes/lenders.deck'
+import { Route as LendersOfferRouteImport } from './routes/lenders.offer'
 import { Route as LendersPricingRouteImport } from './routes/lenders.pricing'
 import { Route as AuthenticatedAgentIndexRouteImport } from './routes/_authenticated/agent/index'
 import { Route as AuthenticatedAgentCampaignsRouteImport } from './routes/_authenticated/agent/campaigns'
@@ -125,6 +127,11 @@ const AgentsRoute = AgentsRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChristmasGiftRoute = ChristmasGiftRouteImport.update({
+  id: '/christmas-gift',
+  path: '/christmas-gift',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ClaimRoute = ClaimRouteImport.update({
@@ -304,6 +311,11 @@ const LendersIndexRoute = LendersIndexRouteImport.update({
 const LendersDeckRoute = LendersDeckRouteImport.update({
   id: '/deck',
   path: '/deck',
+  getParentRoute: () => LendersRoute,
+} as any)
+const LendersOfferRoute = LendersOfferRouteImport.update({
+  id: '/offer',
+  path: '/offer',
   getParentRoute: () => LendersRoute,
 } as any)
 const LendersPricingRoute = LendersPricingRouteImport.update({
@@ -575,6 +587,7 @@ export interface FileRoutesByFullPath {
   '/agent-start': typeof AgentStartRoute
   '/agents': typeof AgentsRouteWithChildren
   '/auth': typeof AuthRoute
+  '/christmas-gift': typeof ChristmasGiftRoute
   '/claim': typeof ClaimRoute
   '/introduction': typeof IntroductionRoute
   '/lender-start': typeof LenderStartRoute
@@ -608,6 +621,7 @@ export interface FileRoutesByFullPath {
   '/agents/pricing': typeof AgentsPricingRoute
   '/auth/continue': typeof AuthContinueRoute
   '/lenders/deck': typeof LendersDeckRoute
+  '/lenders/offer': typeof LendersOfferRoute
   '/lenders/pricing': typeof LendersPricingRoute
   '/agents/': typeof AgentsIndexRoute
   '/lenders/': typeof LendersIndexRoute
@@ -663,6 +677,7 @@ export interface FileRoutesByTo {
   '/agent-invite': typeof AgentInviteRoute
   '/agent-start': typeof AgentStartRoute
   '/auth': typeof AuthRoute
+  '/christmas-gift': typeof ChristmasGiftRoute
   '/claim': typeof ClaimRoute
   '/introduction': typeof IntroductionRoute
   '/lender-start': typeof LenderStartRoute
@@ -693,6 +708,7 @@ export interface FileRoutesByTo {
   '/agents/pricing': typeof AgentsPricingRoute
   '/auth/continue': typeof AuthContinueRoute
   '/lenders/deck': typeof LendersDeckRoute
+  '/lenders/offer': typeof LendersOfferRoute
   '/lenders/pricing': typeof LendersPricingRoute
   '/agents': typeof AgentsIndexRoute
   '/lenders': typeof LendersIndexRoute
@@ -750,6 +766,7 @@ export interface FileRoutesById {
   '/agent-start': typeof AgentStartRoute
   '/agents': typeof AgentsRouteWithChildren
   '/auth': typeof AuthRoute
+  '/christmas-gift': typeof ChristmasGiftRoute
   '/claim': typeof ClaimRoute
   '/introduction': typeof IntroductionRoute
   '/lender-start': typeof LenderStartRoute
@@ -783,6 +800,7 @@ export interface FileRoutesById {
   '/agents/pricing': typeof AgentsPricingRoute
   '/auth_/continue': typeof AuthContinueRoute
   '/lenders/deck': typeof LendersDeckRoute
+  '/lenders/offer': typeof LendersOfferRoute
   '/lenders/pricing': typeof LendersPricingRoute
   '/agents/': typeof AgentsIndexRoute
   '/lenders/': typeof LendersIndexRoute
@@ -841,6 +859,7 @@ export interface FileRouteTypes {
     | '/agent-start'
     | '/agents'
     | '/auth'
+    | '/christmas-gift'
     | '/claim'
     | '/introduction'
     | '/lender-start'
@@ -874,6 +893,7 @@ export interface FileRouteTypes {
     | '/agents/pricing'
     | '/auth/continue'
     | '/lenders/deck'
+    | '/lenders/offer'
     | '/lenders/pricing'
     | '/agents/'
     | '/lenders/'
@@ -929,6 +949,7 @@ export interface FileRouteTypes {
     | '/agent-invite'
     | '/agent-start'
     | '/auth'
+    | '/christmas-gift'
     | '/claim'
     | '/introduction'
     | '/lender-start'
@@ -959,6 +980,7 @@ export interface FileRouteTypes {
     | '/agents/pricing'
     | '/auth/continue'
     | '/lenders/deck'
+    | '/lenders/offer'
     | '/lenders/pricing'
     | '/agents'
     | '/lenders'
@@ -1015,6 +1037,7 @@ export interface FileRouteTypes {
     | '/agent-start'
     | '/agents'
     | '/auth'
+    | '/christmas-gift'
     | '/claim'
     | '/introduction'
     | '/lender-start'
@@ -1048,6 +1071,7 @@ export interface FileRouteTypes {
     | '/agents/pricing'
     | '/auth_/continue'
     | '/lenders/deck'
+    | '/lenders/offer'
     | '/lenders/pricing'
     | '/agents/'
     | '/lenders/'
@@ -1106,6 +1130,7 @@ export interface RootRouteChildren {
   AgentStartRoute: typeof AgentStartRoute
   AgentsRoute: typeof AgentsRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ChristmasGiftRoute: typeof ChristmasGiftRoute
   ClaimRoute: typeof ClaimRoute
   IntroductionRoute: typeof IntroductionRoute
   LenderStartRoute: typeof LenderStartRoute
@@ -1183,6 +1208,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/christmas-gift': {
+      id: '/christmas-gift'
+      path: '/christmas-gift'
+      fullPath: '/christmas-gift'
+      preLoaderRoute: typeof ChristmasGiftRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/claim': {
@@ -1428,6 +1460,13 @@ declare module '@tanstack/react-router' {
       path: '/deck'
       fullPath: '/lenders/deck'
       preLoaderRoute: typeof LendersDeckRouteImport
+      parentRoute: typeof LendersRoute
+    }
+    '/lenders/offer': {
+      id: '/lenders/offer'
+      path: '/offer'
+      fullPath: '/lenders/offer'
+      preLoaderRoute: typeof LendersOfferRouteImport
       parentRoute: typeof LendersRoute
     }
     '/lenders/pricing': {
@@ -1916,12 +1955,14 @@ const AgentsRouteWithChildren =
 
 interface LendersRouteChildren {
   LendersDeckRoute: typeof LendersDeckRoute
+  LendersOfferRoute: typeof LendersOfferRoute
   LendersPricingRoute: typeof LendersPricingRoute
   LendersIndexRoute: typeof LendersIndexRoute
 }
 
 const LendersRouteChildren: LendersRouteChildren = {
   LendersDeckRoute: LendersDeckRoute,
+  LendersOfferRoute: LendersOfferRoute,
   LendersPricingRoute: LendersPricingRoute,
   LendersIndexRoute: LendersIndexRoute,
 }
@@ -1936,6 +1977,7 @@ const rootRouteChildren: RootRouteChildren = {
   AgentStartRoute: AgentStartRoute,
   AgentsRoute: AgentsRouteWithChildren,
   AuthRoute: AuthRoute,
+  ChristmasGiftRoute: ChristmasGiftRoute,
   ClaimRoute: ClaimRoute,
   IntroductionRoute: IntroductionRoute,
   LenderStartRoute: LenderStartRoute,
