@@ -15,6 +15,7 @@ export type OfferContent = {
   setup: { title: string; steps: Point[]; imageAlt: string };
   /** Package terms. Left out when no approved terms exist for the audience. */
   included?: { title: string; items: Point[] };
+  /** Benefits for the office. Shown right after the hero for lenders, after setup for closing firms. */
   office?: { title: string; points: Point[] };
   closing: { title: string; body: string };
   heroAlt: string;
@@ -49,17 +50,24 @@ const receiveEs: Point[] = [
 
 const lenderEn: OfferContent = {
   eyebrow: "For mortgage branches",
-  headline: [["This "], ["Christmas", true], [", give your past borrowers a gift they can "], ["use", true], ["."]],
-  intro: "Offer your past borrowers a bilingual SuCasa Home Profile in your branch’s name — one place where they organize their home records and keep track of maintenance.",
+  headline: [["This "], ["Christmas", true], [", give your agent partners and past borrowers a gift they can "], ["use", true], ["."]],
+  intro: "Give past borrowers a Home Profile in your branch’s name, and invite your agent partners to offer the same useful gift to their clients. Help families care for their homes while giving your team a reason to reconnect.",
+  office: {
+    title: "What this does for your branch",
+    points: [
+      { title: "Reconnect with past borrowers", body: "Give your team a useful reason to start a conversation and stay involved after closing." },
+      { title: "Know whom to follow up with and why", body: "Selected packages include a one-time review of up to 100 existing borrower records with known property addresses. Your team receives a prioritized follow-up list with reasons drawn from available property and mortgage information." },
+      { title: "Bring your agent partners into the experience", body: "Invite as many agent partners as you like through SuCasa’s standard signup. Each agent organization uses its existing free allowance of up to 100 Home Profiles." },
+      { title: "Get help launching it", body: "Send your homeowner spreadsheet, review the bilingual invitation SuCasa prepares, and approve the campaign before launch." },
+    ],
+  },
   primaryCta: "Request a branch walkthrough",
   sampleCta: "View a sample home report",
   receive: { title: "What your homeowners receive", points: receiveEn, demoNote: "Fictional demo", phoneAlt: "SuCasa Home Profile on a phone, shown with fictional demo information" },
   agents: {
     title: [["Plus: ", true], ["a thank-you your agent partners can pass on"]],
     points: [
-      { title: "Invite your agent partners", body: "let the agents you work with know your branch is giving homeowners a SuCasa Home Profile, and invite them to take part." },
       { title: "Agents can give it to their clients too", body: "an agent partner can offer the same Home Profile to their own past clients as their thank-you." },
-      { title: "Agents join through SuCasa’s standard free account", body: "each agent signs up directly with SuCasa, on the same terms as everyone else. Your office buys no agent seats." },
       { title: "Permission comes first", body: "collaboration happens only where the homeowner gives permission." },
     ],
     imageAlt: "A real estate agent laughing with a couple while showing them a phone",
@@ -79,7 +87,6 @@ const lenderEn: OfferContent = {
       { title: "1", body: "office" },
       { title: "Up to 2", body: "staff users" },
       { title: "Up to 1,000", body: "household activations" },
-      { title: "Up to 100", body: "existing client records reviewed once, returned as a prioritized follow-up list" },
     ],
   },
   closing: { title: "Ready to give this to your past borrowers this Christmas?", body: "We’ll walk through your list together and handle the setup for you." },
@@ -88,17 +95,24 @@ const lenderEn: OfferContent = {
 
 const lenderEs: OfferContent = {
   eyebrow: "Para sucursales hipotecarias",
-  headline: [["Esta "], ["Navidad", true], [", dele a sus clientes anteriores un regalo que sí van a "], ["usar", true], ["."]],
-  intro: "Ofrezca a sus clientes anteriores un Perfil del Hogar de SuCasa, bilingüe y a nombre de su sucursal: un solo lugar donde organizan los documentos de su casa y llevan el control del mantenimiento.",
+  headline: [["Esta "], ["Navidad", true], [", deles a sus agentes aliados y a sus clientes anteriores un regalo que sí van a "], ["usar", true], ["."]],
+  intro: "Regale a sus clientes anteriores un Perfil del Hogar a nombre de su sucursal, e invite a sus agentes aliados a ofrecer el mismo regalo útil a sus propios clientes. Ayude a las familias a cuidar su casa y dele a su equipo un motivo para retomar el contacto.",
+  office: {
+    title: "Lo que esto hace por su sucursal",
+    points: [
+      { title: "Retome el contacto con sus clientes anteriores", body: "Dele a su equipo un motivo útil para iniciar una conversación y seguir presente después del cierre." },
+      { title: "Sepa a quién dar seguimiento y por qué", body: "Algunos paquetes incluyen una revisión única de hasta 100 expedientes de clientes actuales con dirección de propiedad conocida. Su equipo recibe una lista de seguimiento priorizada, con motivos basados en la información disponible sobre la propiedad y la hipoteca." },
+      { title: "Sume a sus agentes aliados a la experiencia", body: "Invite a tantos agentes aliados como desee mediante el registro estándar de SuCasa. Cada organización de agentes usa su cupo gratuito existente de hasta 100 Perfiles del Hogar." },
+      { title: "Reciba ayuda para lanzarlo", body: "Envíe su hoja de cálculo de propietarios, revise la invitación bilingüe que prepara SuCasa y apruebe la campaña antes del lanzamiento." },
+    ],
+  },
   primaryCta: "Solicitar una demostración para la sucursal",
   sampleCta: "Ver un informe de hogar de muestra",
   receive: { title: "Lo que reciben sus propietarios", points: receiveEs, demoNote: "Demostración ficticia", phoneAlt: "Perfil del Hogar de SuCasa en un teléfono, con información ficticia de demostración" },
   agents: {
     title: [["Además: ", true], ["un agradecimiento que sus agentes aliados pueden compartir"]],
     points: [
-      { title: "Invite a sus agentes aliados", body: "cuénteles a los agentes con quienes trabaja que su sucursal regala a los propietarios un Perfil del Hogar de SuCasa, e invítelos a participar." },
       { title: "Los agentes también pueden regalarlo", body: "un agente aliado puede ofrecer el mismo Perfil del Hogar a sus propios clientes anteriores como agradecimiento." },
-      { title: "Los agentes entran con la cuenta gratuita estándar de SuCasa", body: "cada agente se registra directamente con SuCasa, en las mismas condiciones que todos. Su oficina no compra cuentas de agente." },
       { title: "Primero, el permiso", body: "la colaboración ocurre solo cuando el propietario da su permiso." },
     ],
     imageAlt: "Una agente inmobiliaria ríe con una pareja mientras les muestra un teléfono",
@@ -118,7 +132,6 @@ const lenderEs: OfferContent = {
       { title: "1", body: "oficina" },
       { title: "Hasta 2", body: "usuarios del personal" },
       { title: "Hasta 1,000", body: "activaciones de hogares" },
-      { title: "Hasta 100", body: "expedientes de clientes actuales revisados una sola vez, devueltos como una lista de seguimiento priorizada" },
     ],
   },
   closing: { title: "¿Listo para regalar esto a sus clientes anteriores esta Navidad?", body: "Revisaremos su lista juntos y nos encargaremos de la puesta en marcha." },
@@ -128,8 +141,8 @@ const lenderEs: OfferContent = {
 const closingEn: OfferContent = {
   ...lenderEn,
   eyebrow: "For title companies and closing attorneys",
-  headline: [["This "], ["Christmas", true], [", give your past buyers a "], ["helping hand", true], [" with their home."]],
-  intro: "Give the buyers you closed a bilingual SuCasa Home Profile in your firm’s name — one place where they organize their home records and keep track of maintenance. Agents can take part if they wish, and SuCasa manages the setup.",
+  headline: [["This "], ["Christmas", true], [", give your agent partners and past buyers a gift they can "], ["use", true], ["."]],
+  intro: "Offer past buyers a Home Profile in your firm’s name, and invite your agent partners to offer the same useful gift to their clients. SuCasa helps your office prepare the campaign.",
   primaryCta: "Request a campaign walkthrough",
   office: {
     title: "What your office gets",
@@ -166,8 +179,8 @@ delete closingEn.included;
 const closingEs: OfferContent = {
   ...lenderEs,
   eyebrow: "Para compañías de títulos y abogados de cierre",
-  headline: [["Esta "], ["Navidad", true], [", deles a sus compradores anteriores una "], ["mano amiga", true], [" con su casa."]],
-  intro: "Regale a los compradores de sus cierres un Perfil del Hogar de SuCasa, bilingüe y a nombre de su firma: un solo lugar donde organizan los documentos de su casa y llevan el control del mantenimiento. Los agentes pueden participar si lo desean, y SuCasa se encarga de la puesta en marcha.",
+  headline: [["Esta "], ["Navidad", true], [", deles a sus agentes aliados y a sus compradores anteriores un regalo que sí van a "], ["usar", true], ["."]],
+  intro: "Ofrezca a sus compradores anteriores un Perfil del Hogar a nombre de su firma, e invite a sus agentes aliados a ofrecer el mismo regalo útil a sus propios clientes. SuCasa ayuda a su oficina a preparar la campaña.",
   primaryCta: "Solicitar una demostración de la campaña",
   office: {
     title: "Qué recibe su oficina",

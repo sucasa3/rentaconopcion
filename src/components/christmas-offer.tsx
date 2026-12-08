@@ -51,6 +51,14 @@ function Ctas({ audience }: { audience: OfferAudience }) {
 export function ChristmasOfferPage({ audience }: { audience: OfferAudience }) {
   const { language } = useLanguage();
   const c = offerContent(audience, language);
+  const office = c.office ? (
+    <section className="border-b border-offer-line bg-offer-ivory">
+      <div className={`${WRAP} py-14 md:py-20`}>
+        <h2 className={H2}>{c.office.title}</h2>
+        <Points points={c.office.points} />
+      </div>
+    </section>
+  ) : null;
   return (
     <div className="min-h-screen bg-offer-ivory text-offer-ink">
       <header className="border-b border-offer-line bg-offer-ivory">
@@ -67,13 +75,14 @@ export function ChristmasOfferPage({ audience }: { audience: OfferAudience }) {
               <p className="text-sm font-semibold uppercase tracking-[0.14em] text-sucasa-orange">{c.eyebrow}</p>
               <h1 className="mt-4 font-offer-serif text-[2.6rem] font-semibold leading-[1.04] text-offer-ink sm:text-6xl lg:text-[4.25rem]"><Rich parts={c.headline} /></h1>
               <p className="mt-6 max-w-xl text-lg leading-relaxed text-offer-body">{c.intro}</p>
-              <div className="mt-8"><Ctas audience={audience} /></div>
             </div>
             <img src={heroAsset.url} alt={c.heroAlt} width={1410} height={935} fetchPriority="high" className="aspect-[4/3] w-full rounded-3xl object-cover object-[35%_center] md:aspect-[5/6] lg:aspect-[4/3]" />
           </div>
         </section>
 
-        <section className="border-y border-offer-line bg-background">
+        {audience === "lender" && office ? <div className="border-t border-offer-line">{office}</div> : null}
+
+        <section className={`${audience === "lender" ? "border-b" : "border-y"} border-offer-line bg-background`}>
           <div className={`${WRAP} grid gap-10 py-14 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] md:items-center md:py-20`}>
             <div className="min-w-0"><h2 className={H2}>{c.receive.title}</h2><Points points={c.receive.points} /></div>
             <figure className="rounded-3xl bg-offer-blush px-6 py-8">
@@ -107,20 +116,13 @@ export function ChristmasOfferPage({ audience }: { audience: OfferAudience }) {
           </div>
         </section>
 
-        {c.office ? (
-          <section className="border-b border-offer-line bg-offer-ivory">
-            <div className={`${WRAP} py-14 md:py-20`}>
-              <h2 className={H2}>{c.office.title}</h2>
-              <Points points={c.office.points} />
-            </div>
-          </section>
-        ) : null}
+        {audience === "closing" ? office : null}
 
         {c.included ? (
           <section className="bg-offer-ivory">
             <div className={`${WRAP} py-14 md:py-20`}>
               <h2 className={H2}>{c.included.title}</h2>
-              <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <ul className="mt-8 grid gap-4 sm:grid-cols-3">
                 {c.included.items.map((it) => (
                   <li key={it.body} className="rounded-2xl border border-offer-line bg-background p-6">
                     <p className="font-offer-serif text-4xl font-semibold leading-none text-offer-ink">{it.title}</p>

@@ -3,6 +3,8 @@
 ## Christmas offer pages — Dec 7
 Source: uploaded brief "Build two Christmas offer pages in preview" + offer deck (Neil Terc). Preview only; no publishing or sending.
 - [x] /lenders/offer and /christmas-gift on one shared layout (EN/ES), deck photos, email CTAs to neil@sucasa.com, sample link to /report; checked at 1280px and 390px.
+- [x] Dec 8: hero buttons removed, new headlines/intros, lender "What this does for your branch" section (EN/ES); checked at 390px and 1280px.
+- [ ] Lender "What’s included" tiles still show one office / up to 2 staff / up to 1,000 activations — awaits Neil confirming they hold for every package.
 - [ ] Closing-firm package terms — none approved in the project, so the section is left out; awaits Neil.
 - [ ] Spanish wording written by the builder — awaits Neil's review.
 
