@@ -4511,6 +4511,7 @@ export type Database = {
           review_records_used: number
           sender_name: string | null
           state: string
+          term_starts_on: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -4534,6 +4535,7 @@ export type Database = {
           review_records_used?: number
           sender_name?: string | null
           state?: string
+          term_starts_on?: string | null
           updated_at?: string
         }
         Update: {
@@ -4556,6 +4558,7 @@ export type Database = {
           review_records_used?: number
           sender_name?: string | null
           state?: string
+          term_starts_on?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -4765,6 +4768,113 @@ export type Database = {
           },
         ]
       }
+      invitation_package_orders: {
+        Row: {
+          amount_paid_cents: number | null
+          buyer_email: string
+          buyer_name: string
+          campaign_id: string | null
+          created_at: string
+          currency: string | null
+          firm_id: string | null
+          id: string
+          language: string
+          livemode: boolean
+          office_name: string
+          office_type: string
+          onboarding_email_attempted_at: string | null
+          onboarding_email_error: string | null
+          onboarding_email_sent_at: string | null
+          onboarding_email_status: string
+          package_key: string
+          paid_at: string | null
+          price_cents: number
+          status: string
+          stripe_payment_intent_id: string | null
+          stripe_session_id: string | null
+          term_ends_on: string | null
+          term_starts_on: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_paid_cents?: number | null
+          buyer_email: string
+          buyer_name: string
+          campaign_id?: string | null
+          created_at?: string
+          currency?: string | null
+          firm_id?: string | null
+          id?: string
+          language?: string
+          livemode: boolean
+          office_name: string
+          office_type: string
+          onboarding_email_attempted_at?: string | null
+          onboarding_email_error?: string | null
+          onboarding_email_sent_at?: string | null
+          onboarding_email_status?: string
+          package_key: string
+          paid_at?: string | null
+          price_cents: number
+          status?: string
+          stripe_payment_intent_id?: string | null
+          stripe_session_id?: string | null
+          term_ends_on?: string | null
+          term_starts_on?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount_paid_cents?: number | null
+          buyer_email?: string
+          buyer_name?: string
+          campaign_id?: string | null
+          created_at?: string
+          currency?: string | null
+          firm_id?: string | null
+          id?: string
+          language?: string
+          livemode?: boolean
+          office_name?: string
+          office_type?: string
+          onboarding_email_attempted_at?: string | null
+          onboarding_email_error?: string | null
+          onboarding_email_sent_at?: string | null
+          onboarding_email_status?: string
+          package_key?: string
+          paid_at?: string | null
+          price_cents?: number
+          status?: string
+          stripe_payment_intent_id?: string | null
+          stripe_session_id?: string | null
+          term_ends_on?: string | null
+          term_starts_on?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invitation_package_orders_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invitation_package_orders_firm_id_fkey"
+            columns: ["firm_id"]
+            isOneToOne: false
+            referencedRelation: "invitation_firms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invitation_package_orders_package_key_fkey"
+            columns: ["package_key"]
+            isOneToOne: false
+            referencedRelation: "invitation_packages"
+            referencedColumns: ["key"]
+          },
+        ]
+      }
       invitation_packages: {
         Row: {
           activation_allowance: number
@@ -4774,6 +4884,8 @@ export type Database = {
           name: string
           price_cents: number
           sort_order: number
+          stripe_price_id: string | null
+          stripe_test_price_id: string | null
           term_months: number
           waves: number
         }
@@ -4786,6 +4898,8 @@ export type Database = {
           name: string
           price_cents: number
           sort_order?: number
+          stripe_price_id?: string | null
+          stripe_test_price_id?: string | null
           term_months?: number
           waves: number
         }
@@ -4797,6 +4911,8 @@ export type Database = {
           name?: string
           price_cents?: number
           sort_order?: number
+          stripe_price_id?: string | null
+          stripe_test_price_id?: string | null
           term_months?: number
           waves?: number
         }
@@ -8264,6 +8380,10 @@ export type Database = {
         }
         Returns: Json
       }
+      assign_invitation_package_order_office: {
+        Args: { _firm_id: string; _order_id: string }
+        Returns: undefined
+      }
       award_agent_credit: {
         Args: {
           _client_id: string
@@ -8369,6 +8489,16 @@ export type Database = {
         Returns: undefined
       }
       enrichment_job_grant: { Args: { p_job: string }; Returns: string }
+      finalize_invitation_package_order: {
+        Args: {
+          _amount_cents: number
+          _currency: string
+          _paid_at: string
+          _payment_intent: string
+          _session_id: string
+        }
+        Returns: string
+      }
       get_home_systems_for_agent: {
         Args: { p_client_id: string; p_org_id: string }
         Returns: Json

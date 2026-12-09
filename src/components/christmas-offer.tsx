@@ -1,20 +1,18 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowRight, Mail } from "lucide-react";
 import heroAsset from "@/assets/offer-family-door.jpg.asset.json";
 import agentAsset from "@/assets/offer-agent-partners.jpg.asset.json";
 import teamAsset from "@/assets/offer-team-setup.jpg.asset.json";
 import phoneAsset from "@/assets/offer-home-profile-phone.png.asset.json";
 import logoAsset from "@/assets/sucasa-logo.png.asset.json";
 import { LanguageSwitcher } from "@/components/language-switcher";
-import { Button } from "@/components/ui/button";
+import { ChristmasPackages } from "@/components/christmas-packages";
+import { packageCopy } from "@/lib/christmas-package";
 import { useLanguage } from "@/lib/i18n";
-import { OFFER_CONTACT_LINE, christmasOfferEnded, offerDeadlineLine, offerContent, offerMailto, type OfferAudience, type RichText } from "@/lib/christmas-offer-content";
+import { OFFER_CONTACT_LINE, christmasOfferEnded, offerDeadlineLine, offerContent, type OfferAudience, type RichText } from "@/lib/christmas-offer-content";
 
 const WRAP = "mx-auto w-full max-w-6xl px-5 sm:px-8";
 const H2 = "font-offer-serif text-[2rem] font-semibold leading-[1.1] text-offer-ink sm:text-[2.75rem]";
-const PRIMARY = "h-auto min-h-12 w-full py-3 whitespace-normal bg-sucasa-navy px-6 text-base text-primary-foreground hover:bg-sucasa-navy/90 sm:w-auto";
-const SECONDARY = "h-auto min-h-12 w-full py-3 whitespace-normal border-offer-ink/25 bg-transparent px-6 text-base text-offer-ink hover:bg-offer-ink/5 hover:text-offer-ink sm:w-auto";
 
 function Rich({ parts }: { parts: RichText }) {
   return <>{parts.map(([text, accent], i) => accent ? <span key={i} className="text-offer-red">{text}</span> : <span key={i}>{text}</span>)}</>;
@@ -30,21 +28,6 @@ function Points({ points }: { points: { title: string; body: string }[] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-function Ctas({ audience }: { audience: OfferAudience }) {
-  const { language } = useLanguage();
-  const c = offerContent(audience, language);
-  return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-      <Button asChild size="lg" className={PRIMARY}>
-        <a href={offerMailto(audience)}><Mail aria-hidden /> {c.primaryCta}</a>
-      </Button>
-      <Button asChild size="lg" variant="outline" className={SECONDARY}>
-        <Link to="/report">{c.sampleCta} <ArrowRight aria-hidden /></Link>
-      </Button>
-    </div>
   );
 }
 
@@ -151,13 +134,12 @@ export function ChristmasOfferPage({ audience }: { audience: OfferAudience }) {
           </section>
         ) : null}
 
-        <section className={c.included ? "border-t border-offer-line bg-background" : "bg-offer-ivory"}>
+        <section id="packages" className={`scroll-mt-6 bg-background ${c.included ? "border-t border-offer-line" : ""}`}>
           <div className={`${WRAP} flex flex-col items-center py-16 text-center md:py-24`}>
-            <h2 className="max-w-3xl font-offer-serif text-[2.1rem] font-semibold leading-[1.1] text-offer-red sm:text-5xl">{c.closing.title}</h2>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed text-offer-body">{c.closing.body}</p>
-            <p className="mt-8 min-h-6 text-sm leading-relaxed text-offer-body" aria-live="polite">{ended === null ? null : offerDeadlineLine(language, ended)}</p>
-            <div className="mt-3 w-full sm:w-auto"><Ctas audience={audience} /></div>
-            <p className="mt-6 text-sm text-offer-body">{OFFER_CONTACT_LINE}</p>
+            <h2 className="max-w-3xl font-offer-serif text-[2.1rem] font-semibold leading-[1.1] text-offer-red sm:text-5xl">{packageCopy(language).title}</h2>
+            <p className="mt-4 min-h-6 text-sm leading-relaxed text-offer-body" aria-live="polite">{ended === null ? null : offerDeadlineLine(language, ended)}</p>
+            <div className="mt-8 w-full"><ChristmasPackages audience={audience} ended={ended} /></div>
+            <p className="mt-8 text-sm text-offer-body">{OFFER_CONTACT_LINE}</p>
             <img src={logoAsset.url} alt="SuCasa" loading="lazy" className="mt-10 h-9 w-auto" />
           </div>
         </section>

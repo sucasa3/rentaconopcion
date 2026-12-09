@@ -49,6 +49,7 @@ import { Route as AgentsIndexRouteImport } from './routes/agents.index'
 import { Route as AgentsDeckRouteImport } from './routes/agents.deck'
 import { Route as AgentsPricingRouteImport } from './routes/agents.pricing'
 import { Route as AuthContinueRouteImport } from './routes/auth_.continue'
+import { Route as ChristmasGiftThankYouRouteImport } from './routes/christmas-gift_.thank-you'
 import { Route as LendersIndexRouteImport } from './routes/lenders.index'
 import { Route as LendersDeckRouteImport } from './routes/lenders.deck'
 import { Route as LendersOfferRouteImport } from './routes/lenders.offer'
@@ -301,6 +302,11 @@ const AgentsPricingRoute = AgentsPricingRouteImport.update({
 const AuthContinueRoute = AuthContinueRouteImport.update({
   id: '/auth_/continue',
   path: '/auth/continue',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChristmasGiftThankYouRoute = ChristmasGiftThankYouRouteImport.update({
+  id: '/christmas-gift_/thank-you',
+  path: '/christmas-gift/thank-you',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LendersIndexRoute = LendersIndexRouteImport.update({
@@ -620,6 +626,7 @@ export interface FileRoutesByFullPath {
   '/agents/deck': typeof AgentsDeckRoute
   '/agents/pricing': typeof AgentsPricingRoute
   '/auth/continue': typeof AuthContinueRoute
+  '/christmas-gift/thank-you': typeof ChristmasGiftThankYouRoute
   '/lenders/deck': typeof LendersDeckRoute
   '/lenders/offer': typeof LendersOfferRoute
   '/lenders/pricing': typeof LendersPricingRoute
@@ -707,6 +714,7 @@ export interface FileRoutesByTo {
   '/agents/deck': typeof AgentsDeckRoute
   '/agents/pricing': typeof AgentsPricingRoute
   '/auth/continue': typeof AuthContinueRoute
+  '/christmas-gift/thank-you': typeof ChristmasGiftThankYouRoute
   '/lenders/deck': typeof LendersDeckRoute
   '/lenders/offer': typeof LendersOfferRoute
   '/lenders/pricing': typeof LendersPricingRoute
@@ -799,6 +807,7 @@ export interface FileRoutesById {
   '/agents/deck': typeof AgentsDeckRoute
   '/agents/pricing': typeof AgentsPricingRoute
   '/auth_/continue': typeof AuthContinueRoute
+  '/christmas-gift_/thank-you': typeof ChristmasGiftThankYouRoute
   '/lenders/deck': typeof LendersDeckRoute
   '/lenders/offer': typeof LendersOfferRoute
   '/lenders/pricing': typeof LendersPricingRoute
@@ -892,6 +901,7 @@ export interface FileRouteTypes {
     | '/agents/deck'
     | '/agents/pricing'
     | '/auth/continue'
+    | '/christmas-gift/thank-you'
     | '/lenders/deck'
     | '/lenders/offer'
     | '/lenders/pricing'
@@ -979,6 +989,7 @@ export interface FileRouteTypes {
     | '/agents/deck'
     | '/agents/pricing'
     | '/auth/continue'
+    | '/christmas-gift/thank-you'
     | '/lenders/deck'
     | '/lenders/offer'
     | '/lenders/pricing'
@@ -1070,6 +1081,7 @@ export interface FileRouteTypes {
     | '/agents/deck'
     | '/agents/pricing'
     | '/auth_/continue'
+    | '/christmas-gift_/thank-you'
     | '/lenders/deck'
     | '/lenders/offer'
     | '/lenders/pricing'
@@ -1147,6 +1159,7 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TeamInviteRoute: typeof TeamInviteRoute
   AuthContinueRoute: typeof AuthContinueRoute
+  ChristmasGiftThankYouRoute: typeof ChristmasGiftThankYouRoute
   ApiPostCallTranscribeRoute: typeof ApiPostCallTranscribeRoute
   ApiPublicUnsubscribeRoute: typeof ApiPublicUnsubscribeRoute
   ApiPublicCampaignsTickRoute: typeof ApiPublicCampaignsTickRoute
@@ -1446,6 +1459,13 @@ declare module '@tanstack/react-router' {
       path: '/auth/continue'
       fullPath: '/auth/continue'
       preLoaderRoute: typeof AuthContinueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/christmas-gift_/thank-you': {
+      id: '/christmas-gift_/thank-you'
+      path: '/christmas-gift/thank-you'
+      fullPath: '/christmas-gift/thank-you'
+      preLoaderRoute: typeof ChristmasGiftThankYouRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/lenders/': {
@@ -1994,6 +2014,7 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TeamInviteRoute: TeamInviteRoute,
   AuthContinueRoute: AuthContinueRoute,
+  ChristmasGiftThankYouRoute: ChristmasGiftThankYouRoute,
   ApiPostCallTranscribeRoute: ApiPostCallTranscribeRoute,
   ApiPublicUnsubscribeRoute: ApiPublicUnsubscribeRoute,
   ApiPublicCampaignsTickRoute: ApiPublicCampaignsTickRoute,

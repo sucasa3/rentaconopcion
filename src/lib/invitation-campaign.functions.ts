@@ -32,7 +32,7 @@ export const listInvitationCampaigns = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const admin = await adminClient(context.supabase, context.userId);
     const { data: rows } = await admin.from("invitation_campaigns")
-      .select("id, name, state, household_capacity, sender_name, reply_to_email, language, copy_version, approved_at, firm_id, package_key, launch_date, expires_on, current_wave, review_records_allowed, review_records_used, invitation_firms(name, office_type, lender_org_id)")
+      .select("id, name, state, household_capacity, sender_name, reply_to_email, language, copy_version, approved_at, firm_id, package_key, launch_date, term_starts_on, expires_on, current_wave, review_records_allowed, review_records_used, invitation_firms(name, office_type, lender_org_id)")
       .order("created_at", { ascending: false });
     return Promise.all(((rows ?? []) as any[]).map(async (c) => {
       const [{ data: summary }, { data: recipients }, { data: members }] = await Promise.all([
@@ -52,7 +52,7 @@ export const listInvitationCampaigns = createServerFn({ method: "POST" })
         officeType: (c.invitation_firms?.office_type ?? null) as OfficeType | null,
         lenderOrgId: (c.invitation_firms?.lender_org_id ?? null) as string | null,
         packageKey: (c.package_key ?? null) as string | null,
-        launchDate: (c.launch_date ?? null) as string | null, expiresOn: (c.expires_on ?? null) as string | null,
+        launchDate: (c.launch_date ?? null) as string | null, termStartsOn: (c.term_starts_on ?? null) as string | null, expiresOn: (c.expires_on ?? null) as string | null,
         currentWave: c.current_wave as number,
         reviewAllowed: c.review_records_allowed as number, reviewUsed: c.review_records_used as number,
         authorized: memberIds.map((id) => ({ userId: id, email: ((people ?? []) as any[]).find((x) => x.id === id)?.email as string ?? "—" })),

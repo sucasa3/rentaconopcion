@@ -6,6 +6,7 @@ import {
   saveInvitationSetup, setInvitationState, setOfficeAuthorizedUser, type OfficeType,
 } from "@/lib/invitation-campaign.functions";
 import { InvitationListUpload } from "@/components/invitation-list-upload";
+import { AdminPackagePurchases } from "@/components/admin-package-purchases";
 
 const STATUS: Record<string, string> = {
   eligible: "Reserved", linked: "Also on another list", duplicate: "Duplicate", review: "Needs review",
@@ -55,6 +56,8 @@ export function AdminInvitationPanel() {
         <button className={btn} disabled={createMut.isPending || !form.firmName.trim() || !form.name.trim() || !Number(form.capacity)}>Create draft</button>
       </form>
       {msg && <p className="mt-2 text-xs text-destructive">{msg}</p>}
+
+      <AdminPackagePurchases onChange={refresh} />
 
       {isPending ? <p className="mt-4 text-sm text-muted-foreground">Loading…</p>
         : !campaigns?.length ? <p className="mt-4 text-sm text-muted-foreground">No invitation campaigns yet.</p>
@@ -140,7 +143,7 @@ function OfficeSetup({ c, options, onChange }: { c: Campaign; options: Options |
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <button className={btn} disabled={saveMut.isPending || !changed || f.intakeLimit === ""} onClick={() => saveMut.mutate()}>Save office and package</button>
         <p className="min-w-0 text-xs text-muted-foreground">
-          Term ends {day(c.expiresOn)} (12 months after launch).
+          Term ends {day(c.expiresOn)} ({c.termStartsOn ? `12 months from purchase on ${day(c.termStartsOn)}; the launch date is scheduling only` : "12 months after launch"}).
           {c.officeType === "lender" && <> Borrower review: {c.reviewUsed} of {c.reviewAllowed} records used.</>}
           {c.officeType === "lender" && c.packageKey && !c.lenderOrgId && <> Link a lender organization to give the branch its two staff users.</>}
         </p>

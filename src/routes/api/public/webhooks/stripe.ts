@@ -95,6 +95,22 @@ export const Route = createFileRoute("/api/public/webhooks/stripe")({
           }
         }
 
+        // Christmas package purchases: granted only here, after the signature
+        // check. A failure releases the event id so the provider's retry is
+        // processed instead of being acknowledged as a duplicate.
+        if (event.type.startsWith("checkout.session.")) {
+          try {
+            const { handlePackageCheckoutEvent } = await import("@/lib/christmas-package.server");
+            if (await handlePackageCheckoutEvent(supabaseAdmin, event.type, event.data.object, mode, event.created)) {
+              return new Response("ok");
+            }
+          } catch (e) {
+            console.error("[stripe webhook] package purchase failed", e);
+            if (event.id) await (supabaseAdmin as any).from("stripe_webhook_events").delete().eq("event_id", event.id);
+            return new Response("Could not record purchase", { status: 500 });
+          }
+        }
+
         switch (event.type) {
           case "checkout.session.completed": {
             const subId = event.data.object?.subscription;

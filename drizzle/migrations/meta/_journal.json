@@ -414,6 +414,13 @@
       "when": 1796754451391,
       "tag": "0058_invitation_packages",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796785269600,
+      "tag": "0059_invitation_package_orders",
+      "breakpoints": true
     }
   ]
 }

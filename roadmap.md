@@ -1,5 +1,17 @@
 # Roadmap — Agent experience repair (Oct 22, 2026)
 
+## Christmas package purchase and onboarding — Dec 9
+Source: uploaded brief "Build the Christmas package purchase and onboarding flow" (Neil Terc). Preview only; Stripe test mode.
+- [x] Package cards with prices on both offer pages (EN/ES), replacing the bottom walkthrough/sample buttons; checkout form with name, email, office and (closing page) office type.
+- [x] One-time card checkout; purchase granted only by the verified payment confirmation; repeat confirmations create one purchase, one office, one campaign and one email.
+- [x] 12-month term from the payment date for new purchases; launch date kept separate; no existing campaign needed a decision (the only earlier campaign has no package).
+- [x] Thank-you page (processing, confirmed, failed, expired, unknown) and onboarding email in EN/ES; Admin purchase list with email retry and move-to-existing-office.
+- [x] Tested in Stripe test mode: three prices, both pages' office types, cancel, failed, expired, pending, duplicate confirmations, mobile EN/ES.
+- [ ] Admin purchase list not opened on screen — the available sign-in (neil@sucasa.com) has no Admin access; its data was checked directly.
+- [ ] Bank transfer / pay-later methods are off (card only) until Neil wants them — they need two more confirmation events switched on in Stripe.
+- [ ] Buyers have no self-serve upload; lists stay Admin-assisted — awaits a decision on an office upload screen.
+- [ ] Two test purchases ("[TEST] Christmas gift — …") remain in Admin for review; remove when no longer needed.
+
 ## Focused Christmas offer copy — Dec 8
 - [x] Short EN/ES introductions and standalone office benefits; lender eligibility stated once in package details; family description remains alt-only.
 - [x] Shared Eastern-time offer deadline, independent of purchased package term; no sending, billing, uploader or publication changes.
