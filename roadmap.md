@@ -10,7 +10,10 @@ Source: uploaded brief "Build the Christmas package purchase and onboarding flow
 - [ ] Admin purchase list not opened on screen — the available sign-in (neil@sucasa.com) has no Admin access; its data was checked directly.
 - [ ] Bank transfer / pay-later methods are off (card only) until Neil wants them — they need two more confirmation events switched on in Stripe.
 - [ ] Buyers have no self-serve upload; lists stay Admin-assisted — awaits a decision on an office upload screen.
-- [ ] Two test purchases ("[TEST] Christmas gift — …") remain in Admin for review; remove when no longer needed.
+- [x] Dec 9: automatic confirmation verified in test mode — Stripe delivered the checkout event itself to the preview endpoint (Client Gift, title office): one paid purchase, 1,000 allowance, one draft campaign, one onboarding email. Live endpoint is enabled and subscribed to checkout.session.completed; live key may create products/prices.
+- [ ] Before real purchases: publish (published site is still the Dec 2 version); no live package payment has been made yet.
+- [ ] Stripe's payment page also offers Link options (bank, Klarna) beside cards; only card was tested — live endpoint is not subscribed to delayed-payment or expired events.
+- [ ] Three test purchases ("[TEST] Christmas gift — …") remain in Admin for review; remove when no longer needed.
 
 ## Focused Christmas offer copy — Dec 8
 - [x] Short EN/ES introductions and standalone office benefits; lender eligibility stated once in package details; family description remains alt-only.
