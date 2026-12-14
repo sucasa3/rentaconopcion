@@ -163,22 +163,22 @@ function Dashboard() {
     ...docList.map((row: any) => row.updated_at ?? row.created_at),
   ]);
   return (
-    <HomeownerShell
-      premium
-      moreContent={
-        <HomeownerFirstRun
-          userId={userId}
-          firstName={firstName}
-          record={record}
-          recordLoading={recordLoading}
-          serviceLog={serviceLog ?? []}
-        />
-      }
-    >
+    <HomeownerShell premium>
       <main className="px-2.5 pb-24 pt-2 sm:px-6 sm:py-7">
         <div className="mx-auto max-w-5xl space-y-3 sm:space-y-5">
           <HomeHero data={heroData} />
           {needsAddress ? <CompleteAddressCard compact /> : null}
+
+          {/* On the page itself (not inside the mobile More sheet) so every homeowner can replay it. */}
+          <div className="flex justify-end">
+            <HomeownerFirstRun
+              userId={userId}
+              firstName={firstName}
+              record={record}
+              recordLoading={recordLoading}
+              serviceLog={serviceLog ?? []}
+            />
+          </div>
 
           <HomeHealth score={homeScore} updatedAt={scoreFreshness} systems={visibleSystems} />
 
