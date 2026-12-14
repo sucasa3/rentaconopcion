@@ -146,7 +146,7 @@ export function pickNextStep(input: NextStepInput): NextStep {
       id: "due_soon_system",
       eyebrow: "Plan ahead",
       title: `Your ${dueSoon.label.toLowerCase()} is nearing end of life`,
-      body: `About ${Math.max(0, Math.round(dueSoon.yearsLeft))} year${Math.round(dueSoon.yearsLeft) === 1 ? "" : "s"} left. Price it out now so you're not deciding under pressure.`,
+      body: `Its typical replacement window is an estimate, not a confirmed remaining-life prediction. Price it out now so you're not deciding under pressure.`,
       ctaLabel: "Get a quote",
       to: "/request",
       search: { category: categorySlugFor(dueSoon.category) },

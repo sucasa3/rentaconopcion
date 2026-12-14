@@ -1,5 +1,12 @@
 # Roadmap — Agent experience repair (Oct 22, 2026)
 
+## Conversational homeowner first run — Dec 14
+Source: uploaded brief "Implement a focused conversational version". Preview only; minimize build and AI calls.
+- [ ] Keep welcome/goals; replace discovery + confirmation screens with one Ask SuCasa conversation, typed/quick replies, skip and deterministic fallback.
+- [ ] Three selectable supported actions shaped by sell vs keep-as-rental answers; persist through the existing Home Plan and show after reload.
+- [ ] Keep estimates explicit, remove "~0 yr left", no maintenance-history writes or campaign-activation changes.
+- [ ] Focused sell/rental/fallback tests and signed-in preview verification; do not publish.
+
 ## Christmas package purchase and onboarding — Dec 9
 Source: uploaded brief "Build the Christmas package purchase and onboarding flow" (Neil Terc). Preview only; Stripe test mode.
 - [x] Package cards with prices on both offer pages (EN/ES), replacing the bottom walkthrough/sample buttons; checkout form with name, email, office and (closing page) office type.

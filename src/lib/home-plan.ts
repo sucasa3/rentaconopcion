@@ -37,6 +37,9 @@ export interface PlanItem {
   source: PlanItemSource;
   /** For long-horizon replacements, the year we expect the work. */
   targetYear?: number | null;
+  /** Optional existing SuCasa tool for a goal-based action. */
+  actionPath?: "/money" | "/documents" | "/assistant";
+  actionTopic?: string;
 }
 
 export interface HomePlan {

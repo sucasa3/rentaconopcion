@@ -25,6 +25,7 @@ import { useLanguage, useT } from "@/lib/i18n";
 import { supabase } from "@/integrations/supabase/client";
 import { hasGuide } from "@/lib/diy-guides";
 import { cn } from "@/lib/utils";
+import { isGoalActionKey } from "@/lib/first-run-actions";
 
 const HORIZONS: {
   key: PlanHorizon;
@@ -82,24 +83,42 @@ export function HomePlanSection() {
     [record, serviceLog],
   );
 
+  // Saved goal actions survive record refreshes and homes without an address.
+  const fullPlan = useMemo(() => {
+    const custom = (cloud?.items ?? []).filter((item) => isGoalActionKey(item.key));
+    if (!plan && custom.length === 0) return null;
+    const merge = (items: PlanItem[], horizon: PlanHorizon) => [
+      ...custom.filter((item) => item.horizon === horizon),
+      ...items.filter((item) => !custom.some((saved) => saved.key === item.key)),
+    ];
+    return {
+      next90Days: merge(plan?.next90Days ?? [], "next90Days"),
+      next12Months: merge(plan?.next12Months ?? [], "next12Months"),
+      next3to5Years: merge(plan?.next3to5Years ?? [], "next3to5Years"),
+      generatedAt: plan?.generatedAt ?? cloud?.generatedAt ?? "",
+      sourceHash: plan?.sourceHash ?? cloud?.sourceHash ?? "",
+    };
+  }, [plan, cloud]);
+
   const save = useServerFn(saveHomePlan);
   useEffect(() => {
-    if (!plan || !record) return;
-    if (cloud && cloud.sourceHash === plan.sourceHash && cloud.aiWhy) return;
-    const all = [...plan.next90Days, ...plan.next12Months, ...plan.next3to5Years];
+    if (!fullPlan || !record || !cloud) return;
+    if (cloud.sourceHash === fullPlan.sourceHash && cloud.aiWhy) return;
+    const all = [...fullPlan.next90Days, ...fullPlan.next12Months, ...fullPlan.next3to5Years];
     if (all.length === 0) return;
     save({
       data: {
-        sourceHash: plan.sourceHash,
+        sourceHash: fullPlan.sourceHash,
         language,
         homeCity: record.property.address ?? null,
         yearBuilt: record.property.yearBuilt ?? null,
         items: all,
+        selectedKeys: cloud.selectedKeys,
       },
     })
       .then(() => queryClient.invalidateQueries({ queryKey: ["home-plan-cloud"] }))
       .catch(() => {});
-  }, [plan, record, cloud, language, save, queryClient]);
+  }, [fullPlan, record, cloud, language, save, queryClient]);
 
   const setState = useServerFn(setHomePlanItemState);
   const [localState, setLocalState] = useState<Record<string, "done" | "dismissed">>({});
@@ -130,11 +149,11 @@ export function HomePlanSection() {
 
   const aiWhy = cloud?.aiWhy ?? {};
 
-  const visible = plan
+  const visible = fullPlan
     ? {
-        next90Days: plan.next90Days.filter((i) => !state[i.key]),
-        next12Months: plan.next12Months.filter((i) => !state[i.key]),
-        next3to5Years: plan.next3to5Years.filter((i) => !state[i.key]),
+        next90Days: fullPlan.next90Days.filter((i) => !state[i.key]),
+        next12Months: fullPlan.next12Months.filter((i) => !state[i.key]),
+        next3to5Years: fullPlan.next3to5Years.filter((i) => !state[i.key]),
       }
     : null;
 
@@ -187,6 +206,9 @@ export function HomePlanSection() {
               <StatusPill tone={urgencyTone(item.urgency)}>
                 {item.urgency === "high" ? "Soon" : item.urgency === "medium" ? "This year" : "Later"}
               </StatusPill>
+              {cloud?.selectedKeys.includes(item.key) && (
+                <StatusPill tone="info">{t("fr.plan.selected_badge")}</StatusPill>
+              )}
             </div>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{why}</p>
             {cost && (
@@ -198,7 +220,24 @@ export function HomePlanSection() {
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          {slug ? (
+          {item.actionPath === "/assistant" ? (
+            <Link
+              to="/assistant"
+              search={{ topic: item.actionTopic ?? item.title }}
+              className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-soft transition active:scale-[0.99]"
+            >
+              {t("fr.plan.open_action")}
+              <ChevronRight className="h-4 w-4" />
+            </Link>
+          ) : item.actionPath ? (
+            <Link
+              to={item.actionPath}
+              className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-soft transition active:scale-[0.99]"
+            >
+              {t("fr.plan.open_action")}
+              <ChevronRight className="h-4 w-4" />
+            </Link>
+          ) : slug ? (
             <Link
               to="/request"
               search={{ category: slug, description: item.title } as never}

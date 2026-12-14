@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { assembleHomeRecord } from "@/lib/home-record";
 import { buildHomePlan } from "@/lib/home-plan";
 import { pickDiscoveries, pickPlanItems, pickQuestions } from "@/lib/first-run";
+import { detectFirstRunIntent, proposeFirstRunActions } from "@/lib/first-run-actions";
 
 const now = new Date("2026-12-14T12:00:00Z");
 const record = assembleHomeRecord({
@@ -47,5 +48,29 @@ describe("first-run rules", () => {
     expect(picked.length).toBeLessThanOrEqual(5);
     expect(picked.length).toBe(Math.min(5, all.length));
     for (const p of picked) expect(all).toContain(p);
+  });
+
+  it("offers exactly three supported actions for a sale, not only generic maintenance", () => {
+    const actions = proposeFirstRunActions(plan, ["build_wealth", "prepare_to_move"], "sell");
+    expect(actions).toHaveLength(3);
+    expect(actions.map((action) => action.key)).toEqual([
+      "goal:sell_financing",
+      "goal:sell_records",
+      "goal:sell_checklist",
+    ]);
+    expect(actions.every((action) => action.kind === "goal")).toBe(true);
+  });
+
+  it("changes all three proposed actions when the home will be kept as a rental", () => {
+    const sell = proposeFirstRunActions(plan, ["build_wealth", "prepare_to_move"], "sell");
+    const rent = proposeFirstRunActions(plan, ["build_wealth", "prepare_to_move"], "rent");
+    expect(rent).toHaveLength(3);
+    expect(rent.map((action) => action.key)).not.toEqual(sell.map((action) => action.key));
+    expect(rent.every((action) => action.key.includes("rental"))).toBe(true);
+  });
+
+  it("recognizes typed sell and rental answers in English and Spanish", () => {
+    expect(detectFirstRunIntent("I may sell next year")).toBe("sell");
+    expect(detectFirstRunIntent("Quiero conservarla para alquilarla")).toBe("rent");
   });
 });

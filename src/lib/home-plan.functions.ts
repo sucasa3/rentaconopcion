@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { generatePlanWhy } from "@/lib/home-plan.server";
+import type { PlanItem } from "@/lib/home-plan";
 
 /** Stored cloud copy of the homeowner's current plan + per-item state. */
 export const getHomePlanCloud = createServerFn({ method: "GET" })
@@ -23,11 +24,19 @@ export const getHomePlanCloud = createServerFn({ method: "GET" })
     for (const row of stateRes.data ?? []) {
       if (row.state === "done" || row.state === "dismissed") state[row.item_key] = row.state;
     }
+    const stored = planRes.data?.plan as
+      | { items?: PlanItem[]; selectedKeys?: unknown }
+      | null
+      | undefined;
 
     return {
       sourceHash: planRes.data?.source_hash ?? null,
       aiWhy: (planRes.data?.ai_why as Record<string, string> | null) ?? null,
       generatedAt: planRes.data?.generated_at ?? null,
+      items: Array.isArray(stored?.items) ? stored.items : [],
+      selectedKeys: Array.isArray(stored?.selectedKeys)
+        ? stored.selectedKeys.filter((key): key is string => typeof key === "string")
+        : [],
       state,
     };
   });
@@ -42,6 +51,8 @@ const itemSchema = z.object({
   category: z.string().max(60).nullable(),
   source: z.enum(["component", "finding", "seasonal", "review"]),
   targetYear: z.number().int().nullable().optional(),
+  actionPath: z.enum(["/money", "/documents", "/assistant"]).optional(),
+  actionTopic: z.string().max(200).optional(),
 });
 
 /**
@@ -58,6 +69,7 @@ export const saveHomePlan = createServerFn({ method: "POST" })
         homeCity: z.string().max(120).nullable().default(null),
         yearBuilt: z.number().int().nullable().default(null),
         items: z.array(itemSchema).max(30),
+        selectedKeys: z.array(z.string().min(1).max(140)).max(30).optional(),
       })
       .parse(input),
   )
@@ -66,7 +78,7 @@ export const saveHomePlan = createServerFn({ method: "POST" })
 
     const { data: existing } = await supabase
       .from("home_plans")
-      .select("source_hash, ai_why")
+      .select("source_hash, ai_why, plan")
       .eq("user_id", userId)
       .maybeSingle();
 
@@ -91,7 +103,12 @@ export const saveHomePlan = createServerFn({ method: "POST" })
       {
         user_id: userId,
         source_hash: data.sourceHash,
-        plan: { items: data.items },
+        plan: {
+          items: data.items,
+          selectedKeys:
+            data.selectedKeys ??
+            (((existing?.plan as { selectedKeys?: unknown } | null)?.selectedKeys ?? []) as string[]),
+        },
         ai_why: aiWhy,
         generated_at: new Date().toISOString(),
       },
