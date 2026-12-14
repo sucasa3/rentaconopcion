@@ -17,6 +17,7 @@
 - Branch/team features require `plan_tiers.team_enabled` AND a manager role (`lender_is_team_manager`); never infer from seat_limit — keeps entitlement explicit.
 - Suspended lender members move to `lender_suspended_members` (books/assignments untouched) and return only via manual, capacity-checked reactivation — downgrades never delete data.
 - Agent collaborations are owned per officer (`agent_lender_connections.owner_user_id`, trigger-guarded); only branch managers reassign.
+- Homeowner first run (src/components/homeowner-first-run.tsx, rules in src/lib/first-run.ts) only reads the shared Home Record and `buildHomePlan`; goals stay in the browser, the plan saves via `saveHomePlan` (skipped when the hash is unchanged) and a confirmed past replacement goes through `logComponentService` — no model call, no new table, and activation still needs a real maintenance record.
 - Vitest timeout is 30s for cold imports.
 - Team invitation links use the request origin on preview hosts (`isPreviewHost` in src/lib/stripe-mode.ts) and SITE_URL otherwise — preview testing never hands out live-site links.
 - Lender plan intent is carried as `?plan=` (plus sessionStorage `sucasa.lender_plan`) from /lenders/pricing → /lender-start → /lender/billing, and checkout success lands on /lender/welcome; startCheckout refuses a second checkout while the org has an active/trialing/past_due subscription — prevents duplicate subscriptions on retry.
