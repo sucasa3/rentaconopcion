@@ -1,5 +1,9 @@
 # Roadmap — Agent experience repair (Oct 22, 2026)
 
+## Home/Care review navigation — Dec 15
+- [x] Always show Home’s secondary systems action; add Care’s top review entry; open the existing review above priorities and scroll it into view (EN/ES).
+- [x] Three entry paths checked at 390px in both languages with isolated home/priority responses and writes blocked; no lookup, AI call, account creation or publication. Existing confirmation, score and activation logic untouched.
+
 ## Conversational homeowner first run — Dec 14
 Source: uploaded brief "Implement a focused conversational version". Preview only; minimize build and AI calls.
 - [x] Keep welcome/goals; replace discovery + confirmation screens with one Ask SuCasa conversation, typed/quick replies, skip and deterministic fallback.

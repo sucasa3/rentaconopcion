@@ -154,11 +154,15 @@ function HomeCarePage() {
             </button>
           ) : null}
 
-          <HomePlanSection mode="priorities" />
+          <Button asChild variant="outline">
+            <Link to="/home-care" search={{ review: "all" }}>{t("care.review_systems")}</Link>
+          </Button>
 
           {review && (
             <SystemReviewCard key={review} start={review} onClose={() => navigate({ to: "/home-care", search: {} })} />
           )}
+
+          <HomePlanSection mode="priorities" />
 
           {urgentCount > 0 && (
             <div role="status" className="flex items-start gap-3 rounded-2xl border border-destructive/40 bg-card p-4 text-sm">

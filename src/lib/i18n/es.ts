@@ -198,6 +198,7 @@ export const es: Dictionary = {
   "care.urgent.one": "1 hallazgo de la inspección requiere atención pronto.",
   "care.urgent.many": "{count} hallazgos de la inspección requieren atención pronto.",
   "care.section.maintenance": "Mantenimiento de rutina",
+  "care.review_systems": "Revisar mis sistemas",
   "care.section.systems": "Detalles de los sistemas",
   "care.section.history": "Historial de cambios",
   "care.empty": "Agrega los datos de tu casa y te diremos qué hace falta hacer, y cuándo.",

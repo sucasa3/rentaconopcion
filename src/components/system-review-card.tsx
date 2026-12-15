@@ -52,9 +52,9 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
 
   const ref = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    // "nearest" keeps the priorities above on screen where they fit.
-    if (!isLoading) ref.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [isLoading]);
+    // Every entry path brings the existing review above lengthy saved priorities.
+    if (!isLoading && !logLoading) ref.current?.scrollIntoView({ behavior: "instant", block: "start" });
+  }, [isLoading, logLoading]);
 
   const yearBuilt = intel?.detail?.yearBuilt ?? null;
   const permitEvents = intel?.permits?.events ?? [];
@@ -147,7 +147,7 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
       ref={ref}
       id="system-review"
       aria-label={t("sr.title")}
-      className="rounded-3xl border border-primary/30 bg-card p-4 shadow-soft sm:p-6"
+      className="scroll-mt-24 rounded-3xl border border-primary/30 bg-card p-4 shadow-soft sm:p-6"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">

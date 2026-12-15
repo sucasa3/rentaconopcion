@@ -379,11 +379,7 @@ function Companion({ firstName, pendingSystems, score, priority }: { firstName: 
           </Button>
         )}
         <Button asChild variant="outline" className="min-h-12 w-full rounded-full border-primary-foreground/30 bg-transparent text-base font-semibold text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground">
-          {confirming && priority?.selected ? (
-            <Link to="/home-care" search={{ open: "systems", review: "all" }}>{t("dash.ai.review")}</Link>
-          ) : (
-            <Link to="/assistant" search={{ topic: undefined }}>{t("dash.ai.ask")}</Link>
-          )}
+          <Link to="/home-care" search={{ open: "systems", review: "all" }}>{t("dash.ai.review")}</Link>
         </Button>
       </div>
       {confirming && score != null && (

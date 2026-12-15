@@ -204,6 +204,7 @@ export const en = {
   "care.urgent.one": "1 inspection finding needs attention soon.",
   "care.urgent.many": "{count} inspection findings need attention soon.",
   "care.section.maintenance": "Routine maintenance",
+  "care.review_systems": "Review my systems",
   "care.section.systems": "System details",
   "care.section.history": "Change history",
   "care.empty": "Add your home details and we'll tell you what needs doing — and when.",
