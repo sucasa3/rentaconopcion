@@ -28,7 +28,7 @@ function tl(t: (k: any, v?: any) => string, key: string, fallback: string) {
   return v === key ? fallback : v;
 }
 
-export function HomeSystemAccessCard() {
+export function HomeSystemAccessCard({ part }: { part?: "details" | "history" } = {}) {
   const t = useT();
   const qc = useQueryClient();
   const listFn = useServerFn(listHomeSystemAccess);
@@ -64,6 +64,7 @@ export function HomeSystemAccessCard() {
 
   return (
     <div className="space-y-4">
+      {part !== "history" && (<>
       <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
         <h2 className="flex items-center gap-2 text-base font-semibold">
           <ShieldCheck className="h-4 w-4 text-primary" /> {t("hmh.title")}
@@ -117,13 +118,16 @@ export function HomeSystemAccessCard() {
       </section>
 
       <AgentReports />
+      </>)}
 
+      {part !== "details" && (
       <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
         <h2 className="text-base font-semibold">{t("hs.history.title")}</h2>
         <div className="mt-2">
           <HomeSystemHistory items={state?.history ?? []} />
         </div>
       </section>
+      )}
     </div>
   );
 }

@@ -247,10 +247,14 @@ export function HomeCarePanel({
   const lateCount = rows.filter((r) => r.status === "overdue").length;
   const soonCount = rows.filter((r) => r.status === "due_soon").length;
 
+  // A system that is only late by its estimated age (from the year built) is not an urgent warning.
+  const confirmedLate = overdue.some((i) => i.source !== "year_built");
   const tone: HeroTone = !hasSystems
     ? "setup"
-    : lateCount > 0
+    : confirmedLate
       ? "urgent"
+      : lateCount > 0
+        ? "opportunity"
       : soonCount > 0
         ? "opportunity"
         : "calm";

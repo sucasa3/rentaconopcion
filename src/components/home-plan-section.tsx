@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Check, ChevronRight, Clock, Wrench, X } from "lucide-react";
+import { Check, ChevronRight, Clock, Target, Wrench, X } from "lucide-react";
 
 import { StatusPill } from "@/components/ui-kit";
 import { DiyGuideButton } from "@/components/diy-guide-dialog";
@@ -41,7 +41,11 @@ function urgencyTone(urgency: PlanItem["urgency"]) {
   return urgency === "high" ? "attention" : urgency === "medium" ? "info" : "muted";
 }
 
-export function HomePlanSection() {
+/**
+ * "priorities" shows only the actions the homeowner selected, in their saved order;
+ * "rest" shows everything else, so no action appears twice on the Care screen.
+ */
+export function HomePlanSection({ mode = "rest" }: { mode?: "priorities" | "rest" }) {
   const t = useT();
   const { language } = useLanguage();
   const queryClient = useQueryClient();
@@ -102,7 +106,7 @@ export function HomePlanSection() {
 
   const save = useServerFn(saveHomePlan);
   useEffect(() => {
-    if (!fullPlan || !record || !cloud) return;
+    if (mode !== "rest" || !fullPlan || !record || !cloud) return;
     if (cloud.sourceHash === fullPlan.sourceHash && cloud.aiWhy) return;
     const all = [...fullPlan.next90Days, ...fullPlan.next12Months, ...fullPlan.next3to5Years];
     if (all.length === 0) return;
@@ -118,7 +122,7 @@ export function HomePlanSection() {
     })
       .then(() => queryClient.invalidateQueries({ queryKey: ["home-plan-cloud"] }))
       .catch(() => {});
-  }, [fullPlan, record, cloud, language, save, queryClient]);
+  }, [mode, fullPlan, record, cloud, language, save, queryClient]);
 
   const setState = useServerFn(setHomePlanItemState);
   const [localState, setLocalState] = useState<Record<string, "done" | "dismissed">>({});
@@ -149,19 +153,39 @@ export function HomePlanSection() {
 
   const aiWhy = cloud?.aiWhy ?? {};
 
+  const selectedKeys = cloud?.selectedKeys ?? [];
+  const open = (i: PlanItem) => !state[i.key] && !selectedKeys.includes(i.key);
   const visible = fullPlan
     ? {
-        next90Days: fullPlan.next90Days.filter((i) => !state[i.key]),
-        next12Months: fullPlan.next12Months.filter((i) => !state[i.key]),
-        next3to5Years: fullPlan.next3to5Years.filter((i) => !state[i.key]),
+        next90Days: fullPlan.next90Days.filter(open),
+        next12Months: fullPlan.next12Months.filter(open),
+        next3to5Years: fullPlan.next3to5Years.filter(open),
       }
     : null;
+
+  // Selected actions keep the order the homeowner saved them in.
+  const allItems = fullPlan
+    ? [...fullPlan.next90Days, ...fullPlan.next12Months, ...fullPlan.next3to5Years]
+    : [];
+  const priorities = selectedKeys
+    .map((key) => allItems.find((item) => item.key === key))
+    .filter((item): item is PlanItem => !!item && !state[item.key]);
+
+  const prioritiesRef = useRef<HTMLElement | null>(null);
+  const hasPriorities = priorities.length > 0;
+  useEffect(() => {
+    if (mode !== "priorities" || !hasPriorities) return;
+    if (window.location.hash !== "#priorities") return;
+    prioritiesRef.current?.scrollIntoView({ block: "start" });
+  }, [mode, hasPriorities]);
 
   const [expanded, setExpanded] = useState<Record<PlanHorizon, boolean>>({
     next90Days: true,
     next12Months: true,
     next3to5Years: false,
   });
+
+  if (mode === "priorities" && !hasPriorities) return null;
 
   if (!visible) {
     return (
@@ -174,7 +198,8 @@ export function HomePlanSection() {
   const totalCount =
     visible.next90Days.length + visible.next12Months.length + visible.next3to5Years.length;
 
-  if (totalCount === 0) {
+  if (mode === "rest" && totalCount === 0) {
+    if (hasPriorities) return null;
     return (
       <div className="rounded-3xl border border-border bg-card p-4 shadow-soft sm:p-6">
         <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
@@ -207,7 +232,7 @@ export function HomePlanSection() {
               <StatusPill tone={urgencyTone(item.urgency)}>
                 {item.urgency === "high" ? "Soon" : item.urgency === "medium" ? "This year" : "Later"}
               </StatusPill>
-              {cloud?.selectedKeys.includes(item.key) && (
+              {mode === "rest" && cloud?.selectedKeys.includes(item.key) && (
                 <StatusPill tone="info">{t("fr.plan.selected_badge")}</StatusPill>
               )}
             </div>
@@ -227,7 +252,7 @@ export function HomePlanSection() {
               search={{ topic: item.actionTopic ?? item.title }}
               className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-soft transition active:scale-[0.99]"
             >
-              {t("fr.plan.open_action")}
+              {t("care.priorities.continue")}
               <ChevronRight className="h-4 w-4" />
             </Link>
           ) : item.actionPath ? (
@@ -278,6 +303,23 @@ export function HomePlanSection() {
       </div>
     );
   };
+
+  if (mode === "priorities") {
+    return (
+      <section
+        id="priorities"
+        ref={prioritiesRef}
+        className="scroll-mt-24 rounded-3xl border border-primary/30 bg-card p-4 shadow-soft sm:p-6"
+      >
+        <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+          <Target className="h-5 w-5 text-primary" />
+          {t("care.priorities.title")}
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">{t("care.priorities.sub")}</p>
+        <div className="mt-4 space-y-3">{priorities.map(renderItem)}</div>
+      </section>
+    );
+  }
 
   return (
     <section className="rounded-3xl border border-border bg-card p-4 shadow-soft sm:p-6">

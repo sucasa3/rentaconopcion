@@ -427,7 +427,7 @@ export function HomeownerFirstRun({
       await queryClient.invalidateQueries({ queryKey: ["home-plan-cloud"] });
       toast.success(t("fr.plan.activated"));
       close(true);
-      navigate({ to: "/home-care" });
+      navigate({ to: "/home-care", hash: "priorities" });
     } catch {
       toast.error(t("fr.plan.failed"));
     } finally {

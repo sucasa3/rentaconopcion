@@ -1,6 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AlertTriangle, ArrowLeft, ChevronRight } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { getHomePlanCloud } from "@/lib/home-plan.functions";
+import { listInspectionFindings } from "@/lib/inspection.functions";
 import { useLanguage, useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 
@@ -39,6 +43,40 @@ export const Route = createFileRoute("/_authenticated/home-care")({
   component: HomeCarePage,
 });
 
+/** Collapsible group; its content stays mounted so dialogs and saved state keep working. */
+function CareSection({
+  title,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className="rounded-3xl border border-border bg-card shadow-soft">
+      <h2>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          className="flex min-h-[56px] w-full items-center justify-between gap-3 px-4 text-left text-base font-semibold sm:px-6"
+        >
+          {title}
+          <ChevronRight
+            className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-90" : ""}`}
+          />
+        </button>
+      </h2>
+      <div hidden={!open} className="space-y-6 border-t border-border p-3 sm:p-5">
+        {children}
+      </div>
+    </section>
+  );
+}
+
 const DISMISS_KEY = "sucasa.claim_onboarding_dismissed";
 
 function HomeCarePage() {
@@ -55,6 +93,31 @@ function HomeCarePage() {
     setDismissed(d);
     setShowPrompt(onboarding === "claim" && !d);
   }, [onboarding]);
+
+  const fetchCloud = useServerFn(getHomePlanCloud);
+  const { data: cloud } = useQuery({
+    queryKey: ["home-plan-cloud"],
+    queryFn: () => fetchCloud(undefined),
+    staleTime: 60_000,
+  });
+  const fetchFindings = useServerFn(listInspectionFindings);
+  const { data: findings } = useQuery({
+    queryKey: ["inspection-findings"],
+    queryFn: () => fetchFindings({ data: {} }),
+    staleTime: 5 * 60_000,
+  });
+  const urgentCount = (findings ?? []).filter(
+    (f: { urgency?: string | null }) => f.urgency === "immediate" || f.urgency === "12_months",
+  ).length;
+  const hasPriorities = (cloud?.selectedKeys ?? []).some((key) => !cloud?.state[key]);
+
+  // Maintenance opens by itself only when there are no priorities to lead with, or a link asks for it.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const isOpen = (key: string, fallback: boolean) => toggled[key] ?? fallback;
+  const flip = (key: string, fallback: boolean) =>
+    setToggled((prev) => ({ ...prev, [key]: !(prev[key] ?? fallback) }));
+  const maintenanceDefault = !!system || onboarding === "claim" || (!!cloud && !hasPriorities);
+
   const dismiss = () => { localStorage.setItem(DISMISS_KEY, "1"); setDismissed(true); setShowPrompt(false); };
   return (
     <HomeownerShell>
@@ -88,14 +151,49 @@ function HomeCarePage() {
             </button>
           ) : null}
 
-          <HomeCarePanel
-            openLogRequest={openLog}
-            focusSystem={system}
-            onGoToDocuments={() => navigate({ to: "/documents" })}
-          />
-          <HomeSystemAccessCard />
-          <HomePlanSection />
-          <PredictedActionsCard />
+          <HomePlanSection mode="priorities" />
+
+          {urgentCount > 0 && (
+            <div role="status" className="flex items-start gap-3 rounded-2xl border border-destructive/40 bg-card p-4 text-sm">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+              <div className="min-w-0">
+                <p className="font-semibold">
+                  {t(urgentCount === 1 ? "care.urgent.one" : "care.urgent.many", { count: urgentCount })}
+                </p>
+                <Link to="/documents" className="mt-1 inline-block font-medium text-primary underline-offset-4 hover:underline">
+                  {t("care.connect.label")}
+                </Link>
+              </div>
+            </div>
+          )}
+
+          <CareSection
+            title={t("care.section.maintenance")}
+            open={isOpen("maintenance", maintenanceDefault)}
+            onToggle={() => flip("maintenance", maintenanceDefault)}
+          >
+            <HomeCarePanel
+              openLogRequest={openLog}
+              focusSystem={system}
+              onGoToDocuments={() => navigate({ to: "/documents" })}
+            />
+            <HomePlanSection />
+            <PredictedActionsCard />
+          </CareSection>
+          <CareSection
+            title={t("care.section.systems")}
+            open={isOpen("systems", false)}
+            onToggle={() => flip("systems", false)}
+          >
+            <HomeSystemAccessCard part="details" />
+          </CareSection>
+          <CareSection
+            title={t("care.section.history")}
+            open={isOpen("history", false)}
+            onToggle={() => flip("history", false)}
+          >
+            <HomeSystemAccessCard part="history" />
+          </CareSection>
           <RecommendedProsCard />
           <RecentRequestsCard />
         </div>
