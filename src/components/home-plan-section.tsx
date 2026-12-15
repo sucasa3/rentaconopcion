@@ -189,7 +189,8 @@ export function HomePlanSection() {
   const renderItem = (item: PlanItem) => {
     const cost = formatCostBand(item.costBand);
     const slug = toCategorySlug(item.category ?? undefined);
-    const why = aiWhy[item.key] ?? item.why;
+    // Actions the homeowner asked for keep their own wording (what is on file, what is missing).
+    const why = isGoalActionKey(item.key) ? item.why : (aiWhy[item.key] ?? item.why);
     const showDiy = hasGuide(item.key);
     return (
       <div
