@@ -14,12 +14,12 @@ import {
 } from "@/lib/home-maintenance.functions";
 import { useLanguage, type TranslationKey } from "@/lib/i18n";
 import { buildMaintenanceTimeline } from "@/lib/maintenance-rules";
-import { reviewCase, reviewOrder, reviewOutcome, type ReviewAnswer } from "@/lib/system-review";
+import { reviewCase, reviewOutcome, reviewQueue, type ReviewAnswer } from "@/lib/system-review";
 
 /**
  * One system at a time, from the same cached Home Record the Care list uses.
- * Only an explicit year is saved (through the existing versioned save); every
- * other answer just moves on.
+ * Confirmations are saved as "confirmed" and an actual replacement as "replaced",
+ * both through the existing versioned save; "Not sure" and Skip just move on.
  */
 export function SystemReviewCard({ start, onClose }: { start: string; onClose: () => void }) {
   const { t, language } = useLanguage();
@@ -39,9 +39,13 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
     staleTime: 0,
   });
 
-  const [order] = useState(() => reviewOrder(start));
   const [step, setStep] = useState(0);
-  const [askYear, setAskYear] = useState(false);
+  // Which answer the year field saves; null hides it (except for an unknown system).
+  const [mode, setMode] = useState<"confirm_year" | "replaced" | null>(null);
+  // Set after "Still current" on a permit: the permit year still has to be confirmed.
+  const [permitYear, setPermitYear] = useState<number | null>(null);
+  // Fixed once loaded, so a system confirmed in this pass does not shift the steps.
+  const frozen = useRef<string[] | null>(null);
   const [year, setYear] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,32 +62,40 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
     yearBuilt || permitEvents.length > 0
       ? buildMaintenanceTimeline(yearBuilt, permitEvents, new Date(), serviceLog ?? [])
       : [];
-  const queue = order.filter((key) => items.some((i) => i.key === key));
+  if (!frozen.current && !isLoading && !logLoading && items.length > 0) frozen.current = reviewQueue(start, items);
+  const queue = frozen.current ?? [];
   const item = items.find((i) => i.key === queue[step]) ?? null;
   const nowYear = new Date().getFullYear();
 
   const next = () => {
-    setAskYear(false);
+    setMode(null);
+    setPermitYear(null);
     setYear("");
     setError(null);
     setStep((s) => s + 1);
   };
 
-  const answer = async (choice: ReviewAnswer) => {
+  const answer = async (choice: ReviewAnswer, givenYear?: number) => {
     if (!item) return;
     const label = t(`care.system.${item.key}` as TranslationKey);
-    const outcome = reviewOutcome(item, choice, year.trim() ? Number(year) : null, nowYear);
+    const prior = item.logId ? (serviceLog ?? []).find((e) => e.id === item.logId) ?? null : null;
+    const outcome = reviewOutcome(item, choice, givenYear ?? (year.trim() ? Number(year) : null), nowYear, prior);
     if (outcome.kind === "invalid") {
       setError(t(outcome.reason === "after" ? "sr.year.after" : "sr.year.invalid", { year: outcome.year }));
       return;
     }
+    if (outcome.kind === "ask_year") {
+      if (outcome.suggested != null) setPermitYear(outcome.suggested);
+      else setMode("confirm_year");
+      return;
+    }
     if (outcome.kind === "same") {
-      toast(t("sr.same", { label, year: outcome.year }));
+      toast(t("sr.already", { label }));
       next();
       return;
     }
     if (outcome.kind === "none") {
-      if (choice !== "skip") toast(t(choice === "not_sure" ? "sr.unsure_kept" : "sr.current_kept", { label }));
+      if (choice === "not_sure") toast(t("sr.unsure_kept", { label }));
       next();
       return;
     }
@@ -103,7 +115,14 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
         qc.invalidateQueries({ queryKey: ["home-system-state"] }),
         qc.invalidateQueries({ queryKey: ["home-plan-cloud"] }),
       ]);
-      toast.success(t("sr.saved", { label, year: outcome.data.installedYear }));
+      toast.success(
+        choice === "still_current"
+          ? t("sr.confirmed_current", { label })
+          : t(outcome.data.action === "confirmed" ? "sr.confirmed" : "sr.saved", {
+              label,
+              year: outcome.data.installedYear ?? item.installedYear,
+            }),
+      );
       next();
     } catch {
       toast.error(t("hs.save_failed"));
@@ -113,7 +132,8 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
   };
 
   const kind = item ? reviewCase(item) : null;
-  const showYear = kind === "unknown" || askYear;
+  const showYear = kind === "unknown" || mode !== null;
+  const yearAnswer: ReviewAnswer = mode ?? "confirm_year";
   const permitDate = item?.permit?.date
     ? new Date(`${item.permit.date.slice(0, 10)}T12:00:00`).toLocaleDateString(language === "es" ? "es-US" : "en-US", {
         year: "numeric",
@@ -146,11 +166,11 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
 
       {isLoading || logLoading ? (
         <p className="mt-3 text-sm text-muted-foreground">{t("care.loading")}</p>
-      ) : queue.length === 0 ? (
+      ) : items.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">{t("sr.none")}</p>
       ) : !item || !kind ? (
         <div className="mt-3 space-y-3">
-          <p className="font-semibold">{t("sr.done.title")}</p>
+          <p className="font-semibold">{t(queue.length === 0 ? "sr.done.none_left" : "sr.done.title")}</p>
           <p className="text-sm text-muted-foreground">{t("sr.done.body")}</p>
           <Button onClick={onClose}>{t("sr.close")}</Button>
         </div>
@@ -180,8 +200,29 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
           </div>
 
           <p className="text-sm font-semibold">
-            {t(kind === "unknown" ? "sr.unknown.ask" : kind === "permit" ? "sr.permit.ask" : "sr.logged.ask")}
+            {permitYear != null
+              ? t("sr.permit.year_ask", { year: permitYear })
+              : t(kind === "unknown" ? "sr.unknown.ask" : kind === "permit" ? "sr.permit.ask" : "sr.logged.ask")}
           </p>
+
+          {permitYear != null && (
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+              <Button onClick={() => answer("confirm_year", permitYear)} disabled={busy || !sysState}>
+                {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {t("sr.permit.year_yes", { year: permitYear })}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setPermitYear(null);
+                  setMode("confirm_year");
+                }}
+                disabled={busy}
+              >
+                {t("sr.permit.year_other")}
+              </Button>
+            </div>
+          )}
 
           {showYear && (
             <div className="space-y-1.5">
@@ -200,7 +241,7 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
                   aria-invalid={!!error}
                   aria-describedby="sr-year-hint"
                 />
-                <Button onClick={() => answer("replaced")} disabled={busy || !sysState || year.length !== 4}>
+                <Button onClick={() => answer(yearAnswer)} disabled={busy || !sysState || year.length !== 4}>
                   {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {t("sr.year.save")}
                 </Button>
@@ -212,13 +253,13 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
           )}
 
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-            {kind !== "unknown" && (
-              <Button variant="outline" onClick={() => answer("still_current")} disabled={busy}>
+            {kind !== "unknown" && permitYear == null && mode === null && (
+              <Button variant="outline" onClick={() => answer("still_current")} disabled={busy || !sysState}>
                 {t("sr.a.current")}
               </Button>
             )}
-            {kind !== "unknown" && !askYear && (
-              <Button variant="outline" onClick={() => setAskYear(true)} disabled={busy}>
+            {kind !== "unknown" && permitYear == null && mode === null && (
+              <Button variant="outline" onClick={() => setMode("replaced")} disabled={busy}>
                 {t("sr.a.replaced")}
               </Button>
             )}

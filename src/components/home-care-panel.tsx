@@ -363,7 +363,9 @@ export function HomeCarePanel({
                   <p className="mt-1 text-sm text-muted-foreground">
                     {t("care.focus.last_known", {
                       source: t(
-                        focusItem.source === "logged"
+                        focusItem.confirmed
+                          ? "care.focus.source_confirmed"
+                          : focusItem.source === "logged"
                           ? "care.focus.source_logged"
                           : focusItem.source === "permit"
                             ? "care.focus.source_permit"

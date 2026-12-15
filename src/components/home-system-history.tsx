@@ -31,7 +31,11 @@ export function HomeSystemHistory({ items }: { items: HistoryItem[] }) {
           <p className="font-medium">
             {h.actorRole === "agent"
               ? `${t("hs.history.by_agent")} ${t(`hs.history.${h.changeKind}` as TranslationKey)}`
-              : t(`hs.history.you.${h.changeKind}` as TranslationKey)}{" "}
+              : t(
+                  (h.newValue?.action === "confirmed" && h.changeKind !== "removed"
+                    ? "hs.history.you.confirmed"
+                    : `hs.history.you.${h.changeKind}`) as TranslationKey,
+                )}{" "}
             {t(`care.system.${h.componentKey}` as TranslationKey)}
           </p>
           <p className="text-muted-foreground">

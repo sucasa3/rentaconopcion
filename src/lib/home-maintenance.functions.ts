@@ -5,7 +5,8 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 export type ComponentServiceEntry = {
   id: string;
   componentKey: string;
-  action: "replaced" | "serviced";
+  /** "confirmed" is an information confirmation, never completed maintenance. */
+  action: "replaced" | "serviced" | "confirmed";
   installedYear: number | null;
   servicedOn: string | null;
   brand: string | null;
@@ -34,7 +35,7 @@ export type HomeSystemChange = {
 
 export const SystemFields = z.object({
   componentKey: z.string().min(2).max(40),
-  action: z.enum(["replaced", "serviced"]).default("replaced"),
+  action: z.enum(["replaced", "serviced", "confirmed"]).default("replaced"),
   installedYear: z.number().int().min(1900).max(2100).nullable().optional(),
   servicedOn: z.string().min(4).max(10).nullable().optional(),
   brand: z.string().max(80).nullable().optional(),
@@ -98,7 +99,10 @@ export const getMyComponentServiceLog = createServerFn({ method: "POST" })
     return (data ?? []).map((r) => ({
       id: r.id,
       componentKey: r.component_key,
-      action: (r.action === "serviced" ? "serviced" : "replaced") as "replaced" | "serviced",
+      action: (r.action === "serviced" || r.action === "confirmed" ? r.action : "replaced") as
+        | "replaced"
+        | "serviced"
+        | "confirmed",
       installedYear: r.installed_year,
       servicedOn: r.serviced_on,
       brand: r.brand,

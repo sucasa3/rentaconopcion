@@ -156,7 +156,7 @@ export function buildHomePlan(
           ? confirmWhy
           : comp.source === "permit"
             ? `Installed around ${comp.installedYear} (permit on file) — a ${comp.category.toLowerCase()} check now avoids a bigger bill later.`
-            : `Estimated from the year your home was built (${comp.installedYear}) — worth a ${comp.category.toLowerCase()} inspection.`,
+            : `On record as installed around ${comp.installedYear} — worth a ${comp.category.toLowerCase()} inspection.`,
         horizon: "next90Days",
         costBand: COST_BANDS.roof_inspection && comp.key === "roof"
           ? COST_BANDS.roof_inspection

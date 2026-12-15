@@ -70,6 +70,8 @@ export type TimelineItem = {
   permit?: { date: string | null; scope: string | null } | null;
   /** True when the recorded year was given by the homeowner as approximate. */
   approximate?: boolean;
+  /** True when the homeowner confirmed this record (an information confirmation, not maintenance). */
+  confirmed?: boolean;
 };
 
 /** Stored in the entry's note: the only place existing storage can keep "approximate". */
@@ -79,12 +81,13 @@ export const APPROX_YEAR_NOTE = "Approximate year (homeowner estimate)";
 export type ServiceLogLike = {
   id?: string;
   componentKey: string;
-  action?: "replaced" | "serviced" | string;
+  action?: "replaced" | "serviced" | "confirmed" | string;
   installedYear?: number | null;
   servicedOn?: string | null;
   brand?: string | null;
   model?: string | null;
   warrantyYears?: number | null;
+  provider?: string | null;
   notes?: string | null;
 };
 
@@ -164,6 +167,8 @@ export function buildMaintenanceTimeline(
       status: classifyLifespan(yearsLeft),
       permit: match ? { date: match.date ?? null, scope: match.description ?? match.type ?? null } : null,
       approximate: !!logged && (logged.notes ?? "").startsWith(APPROX_YEAR_NOTE),
+      // Entries arrive newest first and the sort is stable, so a confirmation of the same year wins.
+      confirmed: logged?.action === "confirmed",
       logId: logged?.id ?? null,
       loggedDetail: logged
         ? [logged.brand, logged.model].filter(Boolean).join(" ") || null
@@ -196,7 +201,7 @@ export function needsFromTimeline(items: TimelineItem[], clientId: string): Home
       condition: i.status === "overdue" ? "Past expected life" : "Nearing end of life",
       recommended_action:
         i.status === "overdue"
-          ? `${i.label} ${i.source === "permit" ? `installed ${i.installedYear} (permit)` : `estimated from year built ${i.installedYear}`}, past its ${
+          ? `${i.label} ${i.source === "permit" ? `installed ${i.installedYear} (permit)` : i.source === "logged" ? `on record as installed around ${i.installedYear}` : `estimated from year built ${i.installedYear}`}, past its ${
               i.expectedYear - i.installedYear
             }-year life — worth a ${i.category.toLowerCase()} check.`
           : `${i.label} reaches end of expected life around ${i.expectedYear} — good time to plan ${i.category.toLowerCase()} work.`,

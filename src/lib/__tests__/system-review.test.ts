@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { APPROX_YEAR_NOTE, buildMaintenanceTimeline } from "@/lib/maintenance-rules";
-import { reviewCase, reviewOrder, reviewOutcome } from "@/lib/system-review";
+import { reviewCase, reviewOrder, reviewOutcome, reviewQueue } from "@/lib/system-review";
 
 const now = new Date("2026-12-15");
 const permits = [{ date: "2015-06-10", description: "Re-roof, architectural shingles" }];
 const find = (items: ReturnType<typeof buildMaintenanceTimeline>, key: string) => items.find((i) => i.key === key)!;
+const blank = { servicedOn: null, brand: null, model: null, warrantyYears: null, provider: null };
 
 describe("system review", () => {
   const base = buildMaintenanceTimeline(1988, permits, now);
@@ -17,32 +18,63 @@ describe("system review", () => {
     expect(roof.permit).toEqual({ date: "2015-06-10", scope: "Re-roof, architectural shingles" });
   });
 
-  it("saves nothing for Still current, Not sure or Skip", () => {
-    for (const answer of ["still_current", "not_sure", "skip"] as const) {
+  it("saves nothing for Not sure or Skip", () => {
+    for (const answer of ["not_sure", "skip"] as const) {
       expect(reviewOutcome(roof, answer, 2020, 2026).kind).toBe("none");
       expect(reviewOutcome(heater, answer, 2020, 2026).kind).toBe("none");
     }
   });
 
-  it("saves an explicit year as approximate, without a made-up date", () => {
-    const outcome = reviewOutcome(heater, "replaced", 2019, 2026);
-    expect(outcome).toEqual({
+  it("saves a confirmed year as a confirmation, approximate, never as a replacement", () => {
+    expect(reviewOutcome(heater, "confirm_year", 2019, 2026)).toEqual({
       kind: "save",
-      data: { componentKey: "water_heater", action: "replaced", installedYear: 2019, notes: APPROX_YEAR_NOTE },
+      data: { componentKey: "water_heater", action: "confirmed", installedYear: 2019, ...blank, notes: APPROX_YEAR_NOTE },
     });
   });
 
-  it("does not save the same confirmation twice", () => {
-    const log = [{ id: "1", componentKey: "water_heater", action: "replaced", installedYear: 2019, notes: APPROX_YEAR_NOTE }];
-    const saved = find(buildMaintenanceTimeline(1988, permits, now, log), "water_heater");
-    expect(reviewCase(saved)).toBe("logged");
-    expect(saved.approximate).toBe(true);
-    expect(reviewOutcome(saved, "replaced", 2019, 2026)).toEqual({ kind: "same", year: 2019 });
+  it("does not take a permit's year as the installation year until the homeowner says so", () => {
+    expect(reviewOutcome(roof, "still_current", null, 2026)).toEqual({ kind: "ask_year", suggested: 2015 });
+    const yes = reviewOutcome(roof, "confirm_year", 2015, 2026);
+    expect(yes.kind).toBe("save");
+    if (yes.kind !== "save") return;
+    expect(yes.data.action).toBe("confirmed");
+    expect(yes.data.installedYear).toBe(2015);
+    expect(yes.data.notes?.startsWith(APPROX_YEAR_NOTE)).toBe(true);
+    expect(yes.data.notes).toContain("2015-06-10");
+    const other = reviewOutcome(roof, "confirm_year", 2016, 2026);
+    expect(other.kind === "save" && other.data.installedYear).toBe(2016);
+  });
+
+  it("Still current keeps the year, details and approximate marker, and is not asked twice", () => {
+    const prior = { id: "1", componentKey: "water_heater", action: "replaced", installedYear: 2012, brand: "Rheem", notes: APPROX_YEAR_NOTE };
+    const saved = find(buildMaintenanceTimeline(1988, permits, now, [prior]), "water_heater");
+    const outcome = reviewOutcome(saved, "still_current", null, 2026, prior);
+    expect(outcome).toEqual({
+      kind: "save",
+      data: { componentKey: "water_heater", action: "confirmed", installedYear: 2012, ...blank, brand: "Rheem", notes: APPROX_YEAR_NOTE },
+    });
+    if (outcome.kind !== "save") return;
+    // Newest first, as the log is read.
+    const after = buildMaintenanceTimeline(1988, permits, now, [{ id: "2", ...outcome.data }, prior]);
+    const confirmed = find(after, "water_heater");
+    expect(confirmed.confirmed).toBe(true);
+    expect(confirmed.installedYear).toBe(2012);
+    expect(confirmed.approximate).toBe(true);
+    // A confirmed 14-year-old water heater still gets age-based guidance.
+    expect(confirmed.status).toBe("overdue");
+    expect(reviewOutcome(confirmed, "still_current", null, 2026)).toEqual({ kind: "same" });
+    expect(reviewQueue("all", after)).not.toContain("water_heater");
+    expect(reviewQueue("water_heater", after)[0]).toBe("water_heater");
+  });
+
+  it("only an explicit replacement is saved as replaced", () => {
+    const outcome = reviewOutcome(roof, "replaced", 2022, 2026);
+    expect(outcome.kind === "save" && outcome.data.action).toBe("replaced");
   });
 
   it("rejects a missing, future or earlier year", () => {
-    expect(reviewOutcome(heater, "replaced", null, 2026).kind).toBe("invalid");
-    expect(reviewOutcome(heater, "replaced", 2031, 2026).kind).toBe("invalid");
+    expect(reviewOutcome(heater, "confirm_year", null, 2026).kind).toBe("invalid");
+    expect(reviewOutcome(heater, "confirm_year", 2031, 2026).kind).toBe("invalid");
     expect(reviewOutcome(roof, "replaced", 2010, 2026)).toEqual({ kind: "invalid", reason: "after", year: 2015 });
   });
 
