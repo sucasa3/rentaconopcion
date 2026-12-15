@@ -13,6 +13,7 @@ import {
   CheckSquare,
   RotateCw,
   HeartPulse,
+  CircleHelp,
 } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -157,7 +158,9 @@ export function HomeCarePanel({
 
   const overdue = items.filter((i) => i.status === "overdue");
   const dueSoon = items.filter((i) => i.status === "due_soon");
-  const nextStep = overdue[0] ?? dueSoon[0] ?? null;
+  // Only a recorded date can make something "late"; an age guessed from the build year cannot.
+  const known = (i: TimelineItem) => i.source !== "year_built";
+  const nextStep = overdue.find(known) ?? dueSoon.find(known) ?? null;
 
   const findingCount = (findings ?? []).length;
   const urgentFindings = (findings ?? []).filter(
@@ -170,7 +173,7 @@ export function HomeCarePanel({
     label: string;
     detail: string;
     timing: string;
-    status: "overdue" | "due_soon" | "ok";
+    status: "overdue" | "due_soon" | "confirm" | "ok";
     item?: TimelineItem;
     taskKey?: string;
     category?: string;
@@ -178,6 +181,17 @@ export function HomeCarePanel({
 
   const systemRows: CareRow[] = items.map((item) => {
     const labelKey = systemLabelKey(item.key);
+    if (item.source === "year_built") {
+      return {
+        key: `sys-${item.key}`,
+        kind: "system",
+        label: labelKey ? t(labelKey) : item.label,
+        detail: t("care.detail.confirm"),
+        timing: t("dash.health.confirm_age"),
+        status: "confirm",
+        item,
+      };
+    }
     return {
       key: `sys-${item.key}`,
       kind: "system",
@@ -225,7 +239,7 @@ export function HomeCarePanel({
   const focusItem = focusKey ? (items.find((i) => i.key === focusKey) ?? null) : null;
   const focusLabel = focusKey ? t(systemLabelKey(focusKey)!) : null;
 
-  const RANK: Record<string, number> = { overdue: 0, due_soon: 1, ok: 2 };
+  const RANK: Record<string, number> = { overdue: 0, due_soon: 1, confirm: 1, ok: 2 };
   const rows: CareRow[] = [...systemRows, ...routineRows].sort((a, b) => {
     const r = RANK[a.status] - RANK[b.status];
     if (r !== 0) return r;
@@ -327,7 +341,7 @@ export function HomeCarePanel({
           className={`scroll-mt-24 rounded-3xl border-2 bg-card p-4 shadow-soft outline-none transition-all sm:p-6 ${
             focusFlash
               ? "border-primary ring-4 ring-primary/25"
-              : focusItem?.status === "overdue"
+              : focusItem?.status === "overdue" && focusItem.source !== "year_built"
                 ? "border-destructive/40"
                 : focusItem?.status === "due_soon"
                   ? "border-accent-foreground/40"
@@ -338,7 +352,12 @@ export function HomeCarePanel({
 
           {focusItem ? (
             <>
-              {(focusItem.status === "overdue" || focusItem.status === "due_soon") && (
+              {focusItem.source === "year_built" && (
+                <p className="mt-3 rounded-2xl bg-secondary p-3 text-sm text-muted-foreground">
+                  <span className="font-semibold text-foreground">{t("dash.health.confirm_age")}.</span> {t("care.detail.confirm")}
+                </p>
+              )}
+              {focusItem.source !== "year_built" && (focusItem.status === "overdue" || focusItem.status === "due_soon") && (
                 <div className="mt-3 rounded-2xl bg-secondary p-3">
                   <p className="text-sm font-semibold">{t("care.focus.why")}</p>
                   <p className="mt-1 text-sm text-muted-foreground">
@@ -447,7 +466,9 @@ export function HomeCarePanel({
                           ? "bg-destructive/10 text-destructive"
                           : row.status === "due_soon"
                             ? "bg-background text-foreground"
-                            : "bg-growth/10 text-growth"
+                            : row.status === "confirm"
+                              ? "bg-secondary text-muted-foreground"
+                              : "bg-growth/10 text-growth"
                       }`}
                     >
                       {row.status === "overdue" ? (
@@ -458,6 +479,8 @@ export function HomeCarePanel({
                         ) : (
                           <RotateCw className="h-6 w-6" />
                         )
+                      ) : row.status === "confirm" ? (
+                        <CircleHelp className="h-6 w-6" />
                       ) : (
                         <CheckCircle2 className="h-6 w-6" />
                       )}
@@ -470,7 +493,9 @@ export function HomeCarePanel({
                               ? "bg-destructive"
                               : row.status === "due_soon"
                                 ? "bg-accent-foreground/70"
-                                : "bg-growth"
+                                : row.status === "confirm"
+                                  ? "bg-muted-foreground/50"
+                                  : "bg-growth"
                           }`}
                           aria-hidden
                         />

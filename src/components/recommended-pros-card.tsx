@@ -39,7 +39,8 @@ export function RecommendedProsCard() {
 
   const needs: Need[] = [];
   for (const i of timeline) {
-    if (i.status === "overdue")
+    // Only a recorded date supports an "overdue" claim; a build-year guess does not.
+    if (i.status === "overdue" && i.source !== "year_built")
       needs.push({
         category: i.category,
         reason: `${i.label} — ${Math.abs(i.yearsLeft)} yr past expected life`,

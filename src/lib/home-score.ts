@@ -20,6 +20,19 @@ export type HomeScoreResult = {
   topActions: string[];
   zones: { roof: ZoneStatus; hvac: ZoneStatus; waterHeater: ZoneStatus; electrical: ZoneStatus };
   itemsNeedingAttention: number;
+  /** Counts behind the breakdown, so screens can word it in the viewer's language. */
+  explain: {
+    tracked: number;
+    overdue: number;
+    dueSoon: number;
+    toConfirm: number;
+    findings: number;
+    high: number;
+    medium: number;
+    hasAddress: boolean;
+    hasDocuments: boolean;
+    hasLogs: boolean;
+  };
 };
 
 export type FindingLike = {
@@ -80,6 +93,12 @@ export function computeHomeScore(input: HomeScoreInput): HomeScoreResult {
   const componentsEarned = tracked > 0 ? Math.round((creditSum / tracked) * COMPONENTS_MAX) : COMPONENTS_MAX;
   const overdue = timeline.filter((i) => i.status === "overdue");
   const dueSoon = timeline.filter((i) => i.status === "due_soon");
+  // Wording only: an age taken from the build year is "to confirm", never an overdue claim.
+  // The numeric credit above is unchanged.
+  const known = (i: TimelineItem) => i.source !== "year_built";
+  const overdueKnown = overdue.filter(known);
+  const dueSoonKnown = dueSoon.filter(known);
+  const toConfirm = timeline.length - timeline.filter(known).length;
 
   // 2. Inspection findings
   const high = findings.filter((f) => (f.urgency ?? "").toLowerCase() === "high").length;
@@ -98,14 +117,14 @@ export function computeHomeScore(input: HomeScoreInput): HomeScoreResult {
   const band = bandFor(score);
 
   const topActions: string[] = [];
-  if (overdue.length > 0) {
-    topActions.push(`Address ${overdue[0]!.label.toLowerCase()} — past its expected life`);
+  if (overdueKnown.length > 0) {
+    topActions.push(`Address ${overdueKnown[0]!.label.toLowerCase()} — past its expected life`);
   }
   if (high > 0) {
     topActions.push(`Resolve ${high} high-urgency inspection ${high === 1 ? "finding" : "findings"}`);
   }
-  if (dueSoon.length > 0 && topActions.length < 2) {
-    topActions.push(`Plan ahead for ${dueSoon[0]!.label.toLowerCase()} in the next couple of years`);
+  if (dueSoonKnown.length > 0 && topActions.length < 2) {
+    topActions.push(`Plan ahead for ${dueSoonKnown[0]!.label.toLowerCase()} in the next couple of years`);
   }
   if (!hasDocuments && topActions.length < 2) {
     topActions.push("Upload your inspection report so we can score real condition, not estimates");
@@ -132,9 +151,10 @@ export function computeHomeScore(input: HomeScoreInput): HomeScoreResult {
         earned: componentsEarned,
         max: COMPONENTS_MAX,
         detail:
-          overdue.length > 0 || dueSoon.length > 0
-            ? `${overdue.length} overdue, ${dueSoon.length} due soon of ${tracked} tracked systems`
-            : `All ${tracked} tracked systems within expected life`,
+          (overdueKnown.length > 0 || dueSoonKnown.length > 0
+            ? `${overdueKnown.length} overdue, ${dueSoonKnown.length} due soon from confirmed records`
+            : "No confirmed system is past its expected life") +
+          (toConfirm > 0 ? ` · ${toConfirm} of ${tracked} with age to confirm` : ""),
       },
       {
         key: "findings",
@@ -166,5 +186,17 @@ export function computeHomeScore(input: HomeScoreInput): HomeScoreResult {
       electrical: statusZone(timeline.find((i) => i.key === "electrical")),
     },
     itemsNeedingAttention,
+    explain: {
+      tracked,
+      overdue: overdueKnown.length,
+      dueSoon: dueSoonKnown.length,
+      toConfirm,
+      findings: findings.length,
+      high,
+      medium,
+      hasAddress: !!hasAddress,
+      hasDocuments: !!hasDocuments,
+      hasLogs: !!hasLogs,
+    },
   };
 }

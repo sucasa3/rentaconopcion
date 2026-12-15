@@ -65,7 +65,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 });
 
 type SystemView = { key: string; status: TimelineItem["status"]; source: TimelineItem["source"] };
-type Priority = { title: string; why: string; selected: boolean };
+type Priority = { title: string; why: string; selected: boolean; to?: "/money" | "/documents" | "/assistant"; topic?: string };
 
 function Dashboard() {
   useLogOnMount("value_viewed");
@@ -168,7 +168,13 @@ function Dashboard() {
     .map((key) => cloud?.items.find((item) => item.key === key))
     .find((item) => !!item);
   const priority: Priority | null = savedPriority
-    ? { title: savedPriority.title, why: savedPriority.why, selected: true }
+    ? {
+        title: savedPriority.title,
+        why: savedPriority.why,
+        selected: true,
+        ...(savedPriority.actionPath ? { to: savedPriority.actionPath } : {}),
+        ...(savedPriority.actionTopic ? { topic: savedPriority.actionTopic } : {}),
+      }
     : topPlanItem
       ? { title: topPlanItem.title, why: topPlanItem.why, selected: false }
       : null;
@@ -249,7 +255,7 @@ function ScoreBadge({ score, preliminary }: { score: HomeScoreResult | null; pre
             {score.breakdown.map((item) => (
               <li key={item.key} className="flex gap-3 text-sm">
                 <span className="font-semibold tabular-nums">{item.earned}/{item.max}</span>
-                <span><strong>{item.label}</strong><span className="block text-muted-foreground">{item.detail}</span></span>
+                <span><strong>{t(`dash.score.b.${item.key}` as TranslationKey)}</strong><span className="block text-muted-foreground">{scoreDetail(item.key, score.explain, t)}</span></span>
               </li>
             ))}
           </ul>
@@ -257,6 +263,28 @@ function ScoreBadge({ score, preliminary }: { score: HomeScoreResult | null; pre
       </DialogContent>
     </Dialog>
   );
+}
+
+/** Score explanation wording, built from the same counts the score used. */
+function scoreDetail(
+  key: "components" | "findings" | "records",
+  e: HomeScoreResult["explain"],
+  t: (key: TranslationKey, vars?: Record<string, string | number>) => string,
+): string {
+  if (key === "components") {
+    const main = e.overdue + e.dueSoon > 0
+      ? t("dash.score.d.due", { overdue: e.overdue, soon: e.dueSoon })
+      : t("dash.score.d.none_due");
+    return e.toConfirm > 0 ? `${main} · ${t("dash.score.d.to_confirm", { count: e.toConfirm, total: e.tracked })}` : main;
+  }
+  if (key === "findings") {
+    return e.findings > 0 ? t("dash.score.d.findings", { high: e.high, medium: e.medium }) : t("dash.score.d.no_report");
+  }
+  return [
+    t(e.hasAddress ? "dash.score.d.addr_yes" : "dash.score.d.addr_no"),
+    t(e.hasDocuments ? "dash.score.d.docs_yes" : "dash.score.d.docs_no"),
+    t(e.hasLogs ? "dash.score.d.logs_yes" : "dash.score.d.logs_no"),
+  ].join(", ");
 }
 
 /** Same figures the hero always showed, now large. Unknown stays a dash, never zero. */
@@ -302,7 +330,7 @@ function Companion({ firstName, pendingSystems, score, priority }: { firstName: 
       <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary-foreground/10">
         <Sparkles className="h-5 w-5 text-sucasa-orange" />
       </span>
-      {confirming || !priority ? (
+      {!priority || (confirming && !priority.selected) ? (
         <>
           <h2 className="mt-4 text-2xl font-bold leading-tight sm:text-3xl">{welcome}</h2>
           <p className="mt-2 text-[15px] leading-relaxed text-primary-foreground/85 sm:text-base">
@@ -317,13 +345,19 @@ function Companion({ firstName, pendingSystems, score, priority }: { firstName: 
         </>
       )}
       <div className="mt-5 grid gap-2.5 sm:max-w-md">
-        {confirming ? (
+        {priority?.selected ? (
           <Button asChild className={primary}>
-            <Link to="/home-care" search={{ onboarding: "review" }}>{t("dash.ai.review")}</Link>
+            {priority.to === "/assistant" ? (
+              <Link to="/assistant" search={{ topic: priority.topic ?? priority.title }}>{t("care.priorities.continue")}</Link>
+            ) : priority.to ? (
+              <Link to={priority.to}>{t("fr.plan.open_action")}</Link>
+            ) : (
+              <Link to="/home-care" hash="priorities">{t("dash.ai.open_priority")}</Link>
+            )}
           </Button>
-        ) : priority?.selected ? (
+        ) : confirming ? (
           <Button asChild className={primary}>
-            <Link to="/home-care" hash="priorities">{t("dash.ai.open_priority")}</Link>
+            <Link to="/home-care" search={{ open: "systems" }}>{t("dash.ai.review")}</Link>
           </Button>
         ) : (
           <Button asChild className={primary}>
@@ -331,7 +365,11 @@ function Companion({ firstName, pendingSystems, score, priority }: { firstName: 
           </Button>
         )}
         <Button asChild variant="outline" className="min-h-12 w-full rounded-full border-primary-foreground/30 bg-transparent text-base font-semibold text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground">
-          <Link to="/assistant" search={{ topic: undefined }}>{t("dash.ai.ask")}</Link>
+          {confirming && priority?.selected ? (
+            <Link to="/home-care" search={{ open: "systems" }}>{t("dash.ai.review")}</Link>
+          ) : (
+            <Link to="/assistant" search={{ topic: undefined }}>{t("dash.ai.ask")}</Link>
+          )}
         </Button>
       </div>
       {confirming && score != null && (
@@ -365,7 +403,7 @@ function HomeHealth({ systems }: { systems: SystemView[] }) {
               const label = t(`care.system.${system.key}` as TranslationKey);
               // An age estimated from the build year is a question, not a warning.
               const estimated = system.source === "year_built";
-              const tone = estimated && system.status !== "healthy"
+              const tone = estimated
                 ? { text: "text-status-nurture", dot: "bg-status-nurture", label: t("dash.health.confirm_age") }
                 : system.status === "overdue"
                   ? { text: "text-status-risk", dot: "bg-status-risk", label: t("dash.health.may_due") }

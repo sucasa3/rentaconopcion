@@ -19,7 +19,8 @@ import { HomeSystemAccessCard } from "@/components/home-system-access-card";
 export const Route = createFileRoute("/_authenticated/home-care")({
   ssr: false,
   // `onboarding` only changes what is shown; it never grants access or counts as activation.
-  validateSearch: (search: Record<string, unknown>): { system?: string; onboarding?: "claim" | "review" } => ({
+  validateSearch: (search: Record<string, unknown>): { system?: string; onboarding?: "claim" | "review"; open?: "systems" } => ({
+    ...(search.open === "systems" ? { open: "systems" as const } : {}),
     ...(typeof search.system === "string" ? { system: search.system } : {}),
     ...(search.onboarding === "claim" || search.onboarding === "review" ? { onboarding: search.onboarding } : {}),
   }),
@@ -82,7 +83,7 @@ const DISMISS_KEY = "sucasa.claim_onboarding_dismissed";
 function HomeCarePage() {
   const t = useT();
   const navigate = useNavigate();
-  const { system, onboarding } = Route.useSearch();
+  const { system, onboarding, open } = Route.useSearch();
   const { language } = useLanguage();
   const es = language === "es";
   const [showPrompt, setShowPrompt] = useState(false);
@@ -116,7 +117,7 @@ function HomeCarePage() {
   const isOpen = (key: string, fallback: boolean) => toggled[key] ?? fallback;
   const flip = (key: string, fallback: boolean) =>
     setToggled((prev) => ({ ...prev, [key]: !(prev[key] ?? fallback) }));
-  const maintenanceDefault = !!system || onboarding === "claim" || onboarding === "review" || (!!cloud && !hasPriorities);
+  const maintenanceDefault = !!system || open === "systems" || onboarding === "claim" || onboarding === "review" || (!!cloud && !hasPriorities);
 
   const dismiss = () => { localStorage.setItem(DISMISS_KEY, "1"); setDismissed(true); setShowPrompt(false); };
   return (
