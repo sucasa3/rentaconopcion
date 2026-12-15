@@ -32,6 +32,9 @@ import {
 import {
   FIRST_RUN_QUICK_REPLIES,
   detectFirstRunIntent,
+  detectFirstRunPriority,
+  rentalCashflowInputs,
+  type FirstRunPriority,
   detectFirstRunUncertainty,
   nextFirstRunQuestion,
   proposeFirstRunActions,
@@ -71,6 +74,8 @@ export function HomeownerFirstRun({
   const [conversation, setConversation] = useState<ChatMessage[]>([]);
   const [intent, setIntent] = useState<FirstRunIntent>(null);
   const [exploring, setExploring] = useState(false);
+  const [priority, setPriority] = useState<FirstRunPriority>(null);
+  const [done, setDone] = useState(false);
   const [questionId, setQuestionId] = useState<FirstRunQuestionId>("initial");
   const [draft, setDraft] = useState("");
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
@@ -107,8 +112,8 @@ export function HomeownerFirstRun({
   );
   const allItems = plan ? [...plan.next90Days, ...plan.next12Months, ...plan.next3to5Years] : [];
   const suggestions = useMemo(
-    () => proposeFirstRunActions(plan, goals, intent, exploring),
-    [plan, goals, intent, exploring],
+    () => proposeFirstRunActions(plan, goals, intent, exploring, priority),
+    [plan, goals, intent, exploring, priority],
   );
 
   const step = STEPS[Math.min(stepIndex, STEPS.length - 1)] ?? "welcome";
@@ -145,10 +150,25 @@ export function HomeownerFirstRun({
   function materialize(suggestion: FirstRunActionSuggestion): PlanItem {
     if (suggestion.kind === "goal") {
       const title = t(`fr.action.${suggestion.id}.title`);
+      let vars: Record<string, string> | undefined;
+      if (suggestion.id === "rental_cashflow") {
+        // Names what is on file and what is missing; never a figure.
+        const f = record?.financial;
+        const inputs = rentalCashflowInputs(
+          f ? { value: f.value.value, taxAmount: f.taxAmount, loanBalance: f.loanBalance, rate: f.rate } : null,
+        );
+        const list = (ids: typeof inputs.known) => ids.map((id) => t(`fr.cashflow.${id}`)).join(", ");
+        vars = {
+          known: inputs.known.length
+            ? t("fr.cashflow.known", { items: list(inputs.known) })
+            : t("fr.cashflow.known_none"),
+          missing: list(inputs.missing),
+        };
+      }
       return {
         key: suggestion.key,
         title,
-        why: t(`fr.action.${suggestion.id}.why`),
+        why: t(`fr.action.${suggestion.id}.why`, vars),
         horizon: "next90Days",
         costBand: null,
         urgency: "low",
@@ -192,7 +212,7 @@ export function HomeownerFirstRun({
   const selectedItems = proposedItems.filter((item) => selectedKeys.includes(item.key));
   const replyCount = conversation.filter((message) => message.role === "user").length;
   const moveGoals = goals.includes("build_wealth") && goals.includes("prepare_to_move");
-  const quickReplies = FIRST_RUN_QUICK_REPLIES[questionId];
+  const quickReplies = done ? [] : FIRST_RUN_QUICK_REPLIES[questionId];
 
   function start() {
     runId.current += 1;
@@ -200,6 +220,8 @@ export function HomeownerFirstRun({
     setConversation([]);
     setIntent(null);
     setExploring(false);
+    setPriority(null);
+    setDone(false);
     setQuestionId("initial");
     setDraft("");
     setSelectedKeys([]);
@@ -278,6 +300,10 @@ export function HomeownerFirstRun({
     const id = runId.current;
     setStepIndex(2);
     setConversation([]);
+    setIntent(null);
+    setExploring(false);
+    setPriority(null);
+    setDone(false);
     setQuestionId(firstQuestion);
     setAiFailed(false);
     setAiBusy(true);
@@ -297,37 +323,70 @@ export function HomeownerFirstRun({
     setAiBusy(false);
   }
 
-  function showPlan(nextIntent: FirstRunIntent = intent, nextExploring: boolean = exploring) {
-    const items = materializeAll(proposeFirstRunActions(plan, goals, nextIntent, nextExploring));
+  function showPlan(
+    nextIntent: FirstRunIntent = intent,
+    nextExploring: boolean = exploring,
+    nextPriority: FirstRunPriority = priority,
+  ) {
+    const items = materializeAll(proposeFirstRunActions(plan, goals, nextIntent, nextExploring, nextPriority));
     setSelectedKeys(items.map((item) => item.key));
     setStepIndex(3);
+  }
+
+  /** Records an answer and everything the plan reads from it, without any assistant call. */
+  function absorb(content: string, explicitIntent?: Exclude<FirstRunIntent, null>) {
+    const nextIntent = explicitIntent ?? detectFirstRunIntent(content) ?? intent;
+    // A sell or rental answer is a lean, not a commitment; "just exploring"
+    // stays in force until the homeowner names a path again.
+    const uncertain = !explicitIntent && detectFirstRunUncertainty(content);
+    const nextExploring = uncertain || (exploring && nextIntent === intent);
+    const nextPriority = detectFirstRunPriority(content) ?? priority;
+    const nextMessages: ChatMessage[] = [...conversation, { role: "user", content }];
+    setConversation(nextMessages);
+    setIntent(nextIntent);
+    setExploring(nextExploring);
+    setPriority(nextPriority);
+    setDraft("");
+    setAiFailed(false);
+    return { nextIntent, uncertain, nextExploring, nextPriority, nextMessages };
+  }
+
+  /** Text typed but not sent still counts: it is recorded before the plan opens. */
+  function openPlan() {
+    if (aiBusy) return;
+    const content = draft.trim();
+    if (!content) return showPlan();
+    const { nextIntent, nextExploring, nextPriority } = absorb(content);
+    showPlan(nextIntent, nextExploring, nextPriority);
   }
 
   async function sendReply(text: string, explicitIntent?: Exclude<FirstRunIntent, null>) {
     const content = text.trim();
     if (!content || aiBusy) return;
     const id = runId.current;
-    const nextIntent = explicitIntent ?? detectFirstRunIntent(content) ?? intent;
-    // A sell or rental answer is a lean, not a commitment; "just exploring"
-    // stays in force until the homeowner names a path again.
-    const uncertain = !explicitIntent && detectFirstRunUncertainty(content);
-    const nextExploring = uncertain || (exploring && nextIntent === intent);
-    const nextMessages: ChatMessage[] = [...conversation, { role: "user", content }];
-    setConversation(nextMessages);
-    setIntent(nextIntent);
-    setExploring(nextExploring);
-    setDraft("");
-    setAiFailed(false);
+    const { nextIntent, uncertain, nextExploring, nextPriority, nextMessages } = absorb(content, explicitIntent);
 
     // The opening question plus at most two follow-ups; no decorative summary call.
-    const question = nextFirstRunQuestion({
-      answered: questionId,
-      intent: nextIntent,
-      uncertain,
-      priorReplies: replyCount,
-    });
+    const question = done
+      ? null
+      : nextFirstRunQuestion({
+          answered: questionId,
+          intent: nextIntent,
+          uncertain,
+          priorReplies: replyCount,
+        });
     if (!question) {
-      showPlan(nextIntent, nextExploring);
+      // The last answer is acknowledged in SuCasa's own words (no assistant
+      // call) so the homeowner sees what it changed before opening the plan.
+      const ack = [
+        nextPriority ? t("fr.conv.ack_cashflow") : t("fr.conv.ack_done"),
+        nextExploring ? t("fr.conv.ack_undecided") : "",
+        t("fr.conv.ack_ready"),
+      ]
+        .filter(Boolean)
+        .join(" ");
+      setConversation([...nextMessages, { role: "assistant", content: ack }]);
+      setDone(true);
       return;
     }
 
@@ -590,7 +649,7 @@ export function HomeownerFirstRun({
                   </form>
                   <button
                     type="button"
-                    onClick={() => showPlan()}
+                    onClick={openPlan}
                     className="mt-2 min-h-9 text-xs font-medium text-muted-foreground underline-offset-4 hover:underline"
                   >
                     {t("fr.conv.skip_question")}
@@ -671,7 +730,7 @@ export function HomeownerFirstRun({
               </button>
               {step === "conversation" ? (
                 <button
-                  onClick={() => showPlan()}
+                  onClick={openPlan}
                   disabled={aiBusy}
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-action-primary px-5 text-sm font-semibold text-action-primary-foreground disabled:opacity-50"
                 >

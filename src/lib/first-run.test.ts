@@ -7,6 +7,8 @@ import {
   detectFirstRunIntent,
   detectFirstRunUncertainty,
   nextFirstRunQuestion,
+  detectFirstRunPriority,
+  rentalCashflowInputs,
   proposeFirstRunActions,
   stripQuestions,
 } from "@/lib/first-run-actions";
@@ -101,5 +103,23 @@ describe("first-run rules", () => {
     expect(FIRST_RUN_QUICK_REPLIES.exploring_followup).not.toContain("rent_soon");
     expect(FIRST_RUN_QUICK_REPLIES.last_followup).toEqual([]);
     expect(stripQuestions("That makes sense. Are any repairs needed before tenants move in?")).toBe("That makes sense.");
+  });
+  it("leads the plan with the rent-versus-costs comparison the homeowner asked for, keeping them undecided", () => {
+    const said =
+      "My priority is figuring out whether rental income would cover all my monthly costs. I haven\u2019t decided whether or when to move.";
+    expect(detectFirstRunPriority(said)).toBe("rental_cashflow");
+    expect(detectFirstRunPriority("Quiero saber si el alquiler cubre mis gastos")).toBe("rental_cashflow");
+    expect(detectFirstRunPriority("Just exploring")).toBeNull();
+    expect(detectFirstRunUncertainty(said)).toBe(true);
+
+    const keys = proposeFirstRunActions(plan, ["build_wealth", "prepare_to_move"], "rent", true, "rental_cashflow").map((a) => a.key);
+    expect(keys).toEqual(["goal:rental_cashflow", "goal:explore_records", "goal:explore_options"]);
+  });
+
+  it("names missing rent-comparison inputs instead of assuming figures", () => {
+    expect(rentalCashflowInputs(null).known).toEqual([]);
+    const some = rentalCashflowInputs({ value: 400000, taxAmount: null, loanBalance: 250000, rate: null });
+    expect(some.known).toEqual(["value", "balance"]);
+    expect(some.missing).toEqual(["rent", "payment", "insurance", "hoa", "upkeep", "vacancy", "tax", "rate"]);
   });
 });

@@ -15,6 +15,7 @@ export type GoalActionId =
   | "explore_numbers"
   | "explore_records"
   | "explore_options"
+  | "rental_cashflow"
   | "review_money"
   | "organize_records"
   | "ask_plan";
@@ -53,6 +54,50 @@ const GENERAL_ACTIONS = [
   goalAction("ask_plan", "/assistant"),
 ];
 
+export type FirstRunPriority = "rental_cashflow" | null;
+
+/** A typed priority the plan must lead with: does rent cover the cost of owning? */
+export function detectFirstRunPriority(text: string): FirstRunPriority {
+  const rent = /\brent(al|ing|s)?\b|alquil|\brenta\b|arrend/i.test(text);
+  const costs = /cost|cover|expense|mortgage|payment|cash ?flow|income|gasto|cubr|hipoteca|ingreso|\bpago/i.test(text);
+  return rent && costs ? "rental_cashflow" : null;
+}
+
+export const CASHFLOW_ON_FILE = ["value", "tax", "balance", "rate"] as const;
+export const CASHFLOW_ALWAYS_MISSING = ["rent", "payment", "insurance", "hoa", "upkeep", "vacancy"] as const;
+export type CashflowInput = (typeof CASHFLOW_ON_FILE)[number] | (typeof CASHFLOW_ALWAYS_MISSING)[number];
+
+/**
+ * Which inputs for a rent-versus-costs comparison the Home Record holds and
+ * which the homeowner still has to supply. Names only: no figure is estimated.
+ */
+export function rentalCashflowInputs(financial: {
+  value: number | null;
+  taxAmount: number | null;
+  loanBalance: number | null;
+  rate: number | null;
+} | null): { known: CashflowInput[]; missing: CashflowInput[] } {
+  const have: Record<(typeof CASHFLOW_ON_FILE)[number], boolean> = {
+    value: financial?.value != null,
+    tax: financial?.taxAmount != null,
+    balance: financial?.loanBalance != null,
+    rate: financial?.rate != null,
+  };
+  return {
+    known: CASHFLOW_ON_FILE.filter((id) => have[id]),
+    missing: [...CASHFLOW_ALWAYS_MISSING, ...CASHFLOW_ON_FILE.filter((id) => !have[id])],
+  };
+}
+
+const CASHFLOW_ACTION = goalAction("rental_cashflow", "/assistant");
+// Money-overview actions the cash-flow comparison replaces.
+const CASHFLOW_REPLACES = new Set([
+  "goal:explore_numbers",
+  "goal:rental_financing",
+  "goal:sell_financing",
+  "goal:review_money",
+]);
+
 /**
  * Exactly three reviewable suggestions. Goal actions use existing SuCasa
  * destinations; plan actions come from the deterministic planner, never AI.
@@ -62,6 +107,19 @@ export function proposeFirstRunActions(
   goals: readonly FirstRunGoal[],
   intent: FirstRunIntent,
   exploring = false,
+  priority: FirstRunPriority = null,
+): FirstRunActionSuggestion[] {
+  const base = baseFirstRunActions(plan, goals, intent, exploring);
+  if (priority !== "rental_cashflow") return base;
+  // The homeowner's stated priority leads; it never changes sell/rent/undecided.
+  return [CASHFLOW_ACTION, ...base.filter((action) => !CASHFLOW_REPLACES.has(action.key))].slice(0, 3);
+}
+
+function baseFirstRunActions(
+  plan: HomePlan | null,
+  goals: readonly FirstRunGoal[],
+  intent: FirstRunIntent,
+  exploring: boolean,
 ): FirstRunActionSuggestion[] {
   if (exploring) return EXPLORE_ACTIONS;
   if (intent === "sell") return SELL_ACTIONS;
