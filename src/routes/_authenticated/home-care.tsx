@@ -116,7 +116,7 @@ function HomeCarePage() {
   const isOpen = (key: string, fallback: boolean) => toggled[key] ?? fallback;
   const flip = (key: string, fallback: boolean) =>
     setToggled((prev) => ({ ...prev, [key]: !(prev[key] ?? fallback) }));
-  const maintenanceDefault = !!system || onboarding === "claim" || (!!cloud && !hasPriorities);
+  const maintenanceDefault = !!system || onboarding === "claim" || onboarding === "review" || (!!cloud && !hasPriorities);
 
   const dismiss = () => { localStorage.setItem(DISMISS_KEY, "1"); setDismissed(true); setShowPrompt(false); };
   return (

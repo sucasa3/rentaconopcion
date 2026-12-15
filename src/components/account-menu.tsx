@@ -199,7 +199,11 @@ export function MobileTopBar({ role }: { role: AccountRole }) {
       <Link to="/" aria-label="SuCasa home" className="flex items-center">
         <img src={logoAsset.url} alt="SuCasa" className="h-7 w-auto" />
       </Link>
-      <AccountMenu role={role} />
+      <div className="flex items-center gap-2">
+        {/* Homeowners switch language right from the header; professional shells are unchanged. */}
+        {role === "homeowner" && <LanguageSwitcher compact className="rounded-full bg-secondary/60 p-0.5" />}
+        <AccountMenu role={role} />
+      </div>
     </header>
   );
 }

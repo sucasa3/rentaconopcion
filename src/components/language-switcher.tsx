@@ -53,7 +53,7 @@ export function LanguageSwitcher({
             className={cn(
               "min-h-9 rounded-full px-2.5 text-xs font-semibold uppercase tracking-wide transition active:scale-[0.97]",
               language === o.value
-                ? "bg-secondary text-foreground"
+                ? "bg-sucasa-navy text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >

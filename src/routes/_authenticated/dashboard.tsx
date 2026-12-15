@@ -8,7 +8,6 @@ import {
   FileText,
   HeartPulse,
   History,
-  MessageCircleQuestion,
   House,
   Snowflake,
   Droplets,
@@ -19,6 +18,8 @@ import {
 
 import { HomeownerShell } from "@/components/homeowner-shell";
 import { HomeHero } from "@/components/home-hero/HomeHero";
+import { useLanguage, type TranslationKey } from "@/lib/i18n";
+import { getHomePlanCloud } from "@/lib/home-plan.functions";
 import { type HomeHeroView } from "@/lib/home-hero-data";
 import { useHomeRecord } from "@/hooks/use-home-record";
 import { HomeownerFirstRun } from "@/components/homeowner-first-run";
@@ -62,6 +63,9 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   }),
   component: Dashboard,
 });
+
+type SystemView = { key: string; status: TimelineItem["status"]; source: TimelineItem["source"] };
+type Priority = { title: string; why: string; selected: boolean };
 
 function Dashboard() {
   useLogOnMount("value_viewed");
@@ -123,6 +127,15 @@ function Dashboard() {
 
   // The forward-looking half: one plan drives this hero, /home-care and the
   // assistant's grounding.
+  // The homeowner's own saved priorities lead (same cached read as Care and the first run).
+  const fetchCloud = useServerFn(getHomePlanCloud);
+  const { data: cloud } = useQuery({
+    queryKey: ["home-plan-cloud"],
+    queryFn: () => fetchCloud(undefined),
+    staleTime: 60_000,
+    enabled: !!userId,
+  });
+
   const homePlan = record ? buildHomePlan(record, new Date(), serviceLog ?? []) : null;
   const planSummary = homePlan ? planCounts(homePlan) : null;
 
@@ -143,31 +156,42 @@ function Dashboard() {
     (rawIntel.error === "incomplete_address" || rawIntel.error === "No address on profile");
   const topPlanItem = planSummary?.top ?? null;
 
-  const visibleSystems = timeline
+  const systems: SystemView[] = timeline
     .filter((item) => ["roof", "hvac", "water_heater", "electrical"].includes(item.key))
-    .map((item) => ({
-      key: item.key,
-      label: item.key === "water_heater" ? "Water Heater" : item.label,
-      status: item.status,
-      detail:
-        item.source === "logged"
-          ? "From your service history"
-          : item.source === "permit"
-            ? "Estimated from permit records"
-            : "Estimated from available home records",
-    }));
+    .map((item) => ({ key: item.key, status: item.status, source: item.source }));
+  // An age taken only from the year the home was built is still waiting on the homeowner.
+  const pendingSystems = systems.filter((item) => item.source === "year_built").length;
+  const preliminary = homeScore != null && (pendingSystems > 0 || systems.length === 0);
 
-  const scoreFreshness = latestDate([
-    ...(serviceLog ?? []).map((row: any) => row.serviced_at),
-    ...findingList.map((row: any) => row.updated_at ?? row.created_at),
-    ...docList.map((row: any) => row.updated_at ?? row.created_at),
-  ]);
+  const savedPriority = (cloud?.selectedKeys ?? [])
+    .filter((key) => !cloud?.state[key])
+    .map((key) => cloud?.items.find((item) => item.key === key))
+    .find((item) => !!item);
+  const priority: Priority | null = savedPriority
+    ? { title: savedPriority.title, why: savedPriority.why, selected: true }
+    : topPlanItem
+      ? { title: topPlanItem.title, why: topPlanItem.why, selected: false }
+      : null;
+
   return (
     <HomeownerShell premium>
-      <main className="px-2.5 pb-24 pt-2 sm:px-6 sm:py-7">
-        <div className="mx-auto max-w-5xl space-y-3 sm:space-y-5">
-          <HomeHero data={heroData} />
+      <main className="px-3 pb-24 pt-3 sm:px-6 sm:py-7">
+        <div className="mx-auto max-w-5xl space-y-4 sm:space-y-6">
+          <HomeHero
+            data={heroData}
+            facts={record ? { beds: record.property.beds, baths: record.property.baths, sqft: record.property.sqft } : null}
+            badge={<ScoreBadge score={homeScore} preliminary={preliminary} />}
+          />
           {needsAddress ? <CompleteAddressCard compact /> : null}
+
+          <FinancialSnapshot value={heroData.value} equity={heroData.equity} equityPct={heroData.equityPct} />
+
+          <Companion
+            firstName={firstName}
+            pendingSystems={pendingSystems}
+            score={preliminary ? (homeScore?.score ?? null) : null}
+            priority={priority}
+          />
 
           {/* On the page itself (not inside the mobile More sheet) so every homeowner can replay it. */}
           <div className="flex justify-end">
@@ -180,157 +204,259 @@ function Dashboard() {
             />
           </div>
 
-          <HomeHealth score={homeScore} updatedAt={scoreFreshness} systems={visibleSystems} />
+          <HomeHealth systems={systems} />
 
           <CareCard
-            topPlanItem={topPlanItem}
+            priority={priority}
             planCount={planSummary?.next90Days ?? 0}
             documentCount={docList.length}
             historyCount={(serviceLog ?? []).length}
           />
-
-          <section className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 overflow-hidden rounded-2xl border border-sucasa-navy bg-sucasa-navy p-4 shadow-elevated transition-all hover:-translate-y-0.5 sm:gap-6 sm:p-5">
-            <div className="relative min-w-0">
-              <p className="flex items-center gap-1.5 text-sm font-semibold text-primary-foreground sm:text-base"><Sparkles className="h-4 w-4 shrink-0 text-sucasa-orange" /> Ask SuCasa</p>
-              <p className="mt-1 text-xs leading-snug text-primary-foreground/70 sm:text-sm">Get answers about your home, records and next steps.</p>
-            </div>
-            <Button asChild className="relative min-h-11 shrink-0 rounded-xl bg-intelligence-accent px-3 text-primary-foreground shadow-soft hover:bg-intelligence-accent/90 sm:px-4">
-              <Link to="/assistant" search={{ topic: undefined }}><MessageCircleQuestion className="h-4 w-4" /><span className="hidden min-[390px]:inline">Ask about your home</span><span className="min-[390px]:hidden">Ask</span></Link>
-            </Button>
-          </section>
-
         </div>
       </main>
     </HomeownerShell>
   );
 }
 
-function latestDate(values: Array<string | null | undefined>) {
-  const dates = values
-    .filter((value): value is string => Boolean(value))
-    .map((value) => new Date(value))
-    .filter((date) => !Number.isNaN(date.getTime()))
-    .sort((a, b) => b.getTime() - a.getTime());
-  if (!dates[0]) return null;
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(dates[0]);
+/** Compact score on the photo; tapping it keeps the existing explanation. The engine is untouched. */
+function ScoreBadge({ score, preliminary }: { score: HomeScoreResult | null; preliminary: boolean }) {
+  const { t } = useLanguage();
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <button
+          type="button"
+          aria-label={t("dash.score.open")}
+          className="flex min-h-11 items-center gap-2 rounded-full bg-card py-1.5 pl-3.5 pr-2.5 text-left shadow-elevated transition active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="leading-tight">
+            {preliminary && (
+              <span className="block text-[9px] font-bold uppercase tracking-wide text-muted-foreground">{t("dash.score.preliminary")}</span>
+            )}
+            <span className="block text-xs font-bold text-sucasa-navy sm:text-sm">{t("dash.score.label")}</span>
+          </span>
+          <span className="text-xl font-bold tabular-nums text-sucasa-orange sm:text-2xl">{score ? score.score : "—"}</span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+        </button>
+      </DialogTrigger>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>{t("dash.score.dialog_title")}</DialogTitle></DialogHeader>
+        <p className="text-sm leading-relaxed text-muted-foreground">{t("dash.score.dialog_body")}</p>
+        <div className="rounded-lg bg-secondary p-3 text-sm">{t("dash.score.dialog_missing")}</div>
+        {preliminary && <p className="text-sm text-muted-foreground">{t("dash.score.dialog_preliminary")}</p>}
+        {score && (
+          <ul className="space-y-3">
+            {score.breakdown.map((item) => (
+              <li key={item.key} className="flex gap-3 text-sm">
+                <span className="font-semibold tabular-nums">{item.earned}/{item.max}</span>
+                <span><strong>{item.label}</strong><span className="block text-muted-foreground">{item.detail}</span></span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
 }
 
-function HomeHealth({ score, updatedAt, systems }: { score: HomeScoreResult | null; updatedAt: string | null; systems: Array<{ key: string; label: string; status: TimelineItem["status"]; detail: string }> }) {
-  const value = score?.score ?? 0;
-  const circumference = 2 * Math.PI * 48;
-  const limitedRecords = score?.breakdown.some(
-    (item) => item.key === "components" && (item.detail.includes(" 0 tracked") || item.detail.includes("All 0 tracked")),
-  );
-  const ringTone = limitedRecords
-    ? "text-status-nurture"
-    : score?.band === "risk"
-      ? "text-status-risk"
-      : score?.band === "attention"
-        ? "text-status-attention"
-        : "text-status-positive";
+/** Same figures the hero always showed, now large. Unknown stays a dash, never zero. */
+function FinancialSnapshot({ value, equity, equityPct }: { value: number | null; equity: number | null; equityPct: number | null }) {
+  const { t, language } = useLanguage();
+  const money = (n: number | null) =>
+    n == null
+      ? "—"
+      : new Intl.NumberFormat(language === "es" ? "es-US" : "en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
+  const figure = "mt-1 truncate text-[clamp(1.375rem,6.4vw,1.875rem)] font-bold leading-tight tabular-nums text-sucasa-navy sm:text-4xl";
+  const label = "text-[10px] font-bold uppercase tracking-wide text-muted-foreground sm:text-xs";
+  const note = "mt-0.5 truncate text-xs text-muted-foreground sm:text-sm";
   return (
-    <section className="min-w-0 rounded-2xl border border-border bg-card p-3.5 shadow-soft transition-all hover:-translate-y-0.5 hover:shadow-elevated sm:p-5">
-      <div className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border pb-2">
-        <div className="flex min-w-0 items-center gap-2"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-surface-intelligence"><HeartPulse className="h-4 w-4 text-intelligence-accent" /></span><h2 className="truncate text-lg font-bold text-sucasa-navy sm:text-xl">Home Health</h2></div>
-        <Dialog>
-          <DialogTrigger asChild>
-             <Button variant="ghost" size="sm" className="min-h-11 shrink-0 px-0 text-[9px] text-action-primary hover:bg-transparent sm:px-1 sm:text-xs"><span className="sm:hidden">What affects?</span><span className="hidden sm:inline">What affects this?</span></Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-md">
-            <DialogHeader><DialogTitle>Your Home Score</DialogTitle></DialogHeader>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              The score is based on the information SuCasa currently has, including maintenance history, inspection findings and available home records.
-            </p>
-            <div className="rounded-lg bg-secondary p-3 text-sm">
-              Missing records mean <strong>we do not know yet</strong>. They are kept separate from evidence that something may need attention.
-            </div>
-            {score && (
-              <ul className="space-y-3">
-                {score.breakdown.map((item) => (
-                  <li key={item.key} className="flex gap-3 text-sm">
-                    <span className="font-semibold tabular-nums">{item.earned}/{item.max}</span>
-                    <span><strong>{item.label}</strong><span className="block text-muted-foreground">{item.detail}</span></span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </DialogContent>
-        </Dialog>
+    <Link
+      to="/money"
+      aria-label={t("dash.money.open")}
+      className="grid grid-cols-2 divide-x divide-border rounded-3xl bg-card shadow-soft transition hover:shadow-elevated focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <div className="min-w-0 p-4 sm:p-6">
+        <p className={label}>{t("dash.money.value")}</p>
+        <p className={figure}>{money(value)}</p>
+        {value == null && <p className={note}>{t("dash.money.unknown")}</p>}
       </div>
-      <div className="grid gap-3 pt-3 sm:grid-cols-[minmax(220px,0.85fr)_minmax(0,1.6fr)] sm:gap-5">
-        <div className="flex min-w-0 items-center gap-3 rounded-xl border border-intelligence-accent/55 border-l-[3px] bg-card p-3 shadow-soft sm:gap-4 sm:p-4">
-        <div className="relative grid h-[76px] w-[76px] shrink-0 place-items-center sm:h-24 sm:w-24">
-          <svg viewBox="0 0 112 112" className="absolute inset-0 -rotate-90" aria-hidden>
-            <circle cx="56" cy="56" r="48" fill="none" stroke="currentColor" strokeWidth="7" className="text-secondary" />
-            {score && (
-              <circle cx="56" cy="56" r="48" fill="none" stroke="currentColor" strokeWidth="7" strokeLinecap="round"
-                strokeDasharray={circumference} strokeDashoffset={circumference * (1 - value / 100)} className={`home-score-ring ${ringTone}`} />
-            )}
-          </svg>
-          <span className="text-xl font-bold tabular-nums text-sucasa-navy sm:text-3xl">{score ? value : "—"}</span>
-        </div>
-        <div className="min-w-0 text-left">
-          <p className="text-[10px] font-bold uppercase text-intelligence-accent">Home Score</p>
-          <p className="mt-1 text-xs font-semibold leading-tight text-sucasa-navy sm:text-base">{limitedRecords ? "Limited records" : score?.bandLabel ?? "Not enough information"}</p>
-          {updatedAt && <p className="mt-0.5 text-[9px] text-muted-foreground sm:text-xs">Updated {updatedAt}</p>}
-        </div>
-        </div>
-      {systems.length ? (
-        <div className="grid grid-cols-2 gap-2 sm:gap-3">
-          {systems.map((system) => (
-            <Link key={system.key} to="/home-care" search={{ system: system.key }} aria-label={`${system.label} — open in Home Care`} className={`block min-w-0 rounded-xl border border-l-2 bg-card p-2.5 shadow-soft transition-all hover:-translate-y-0.5 hover:shadow-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-3 ${system.status === "overdue" ? "border-status-risk/55 border-l-status-risk" : system.status === "due_soon" ? "border-status-attention/55 border-l-status-attention" : "border-status-positive/55 border-l-status-positive"}`}>
-              <div className="flex items-center gap-2">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-intelligence-accent text-primary-foreground shadow-soft">{systemIcon(system.key)}</span>
-                <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-sucasa-navy sm:text-sm">{system.label}</span>
-                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-              </div>
-              <div className="mt-2 flex items-center gap-1.5">
-                <span
-                  className={`flex min-w-0 items-center gap-1.5 text-[9px] font-semibold leading-none sm:text-xs ${system.status === "overdue" ? "text-status-risk" : system.status === "due_soon" ? "text-status-attention" : "text-status-positive"}`}
-                  aria-label={`${system.label}: ${system.status === "overdue" ? "May be due" : system.status === "due_soon" ? "Review soon" : "Good"}`}
-                >
-                  <span className={`h-2 w-2 shrink-0 rounded-full ${system.status === "overdue" ? "bg-status-risk" : system.status === "due_soon" ? "bg-status-attention" : "bg-status-positive"}`} aria-hidden />
-                  <span>{system.status === "overdue" ? "May be due" : system.status === "due_soon" ? "Review soon" : "Good"}</span>
-                </span>
-              </div>
-              <p className="mt-1 hidden text-xs text-muted-foreground sm:block">{system.detail}</p>
-            </Link>
-          ))}
-        </div>
+      <div className="min-w-0 p-4 sm:p-6">
+        <p className={label}>{t("dash.money.equity")}</p>
+        <p className={figure}>{money(equity)}</p>
+        <p className={note}>
+          {equityPct != null ? t("dash.money.equity_pct", { pct: Math.round(equityPct * 100) }) : equity == null ? t("dash.money.unknown") : ""}
+        </p>
+      </div>
+    </Link>
+  );
+}
+
+/** SuCasa's voice on Home. Fixed wording from data already loaded — no model call on dashboard load. */
+function Companion({ firstName, pendingSystems, score, priority }: { firstName: string | null; pendingSystems: number; score: number | null; priority: Priority | null }) {
+  const { t } = useLanguage();
+  const confirming = pendingSystems > 0;
+  const welcome = firstName ? t("dash.ai.welcome", { name: firstName }) : t("dash.ai.welcome_plain");
+  const primary = "min-h-12 w-full rounded-full bg-sucasa-orange text-base font-semibold text-sucasa-orange-foreground shadow-soft hover:bg-sucasa-orange/90";
+  return (
+    <section className="gradient-companion rounded-3xl p-5 text-primary-foreground shadow-elevated sm:p-8">
+      <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary-foreground/10">
+        <Sparkles className="h-5 w-5 text-sucasa-orange" />
+      </span>
+      {confirming || !priority ? (
+        <>
+          <h2 className="mt-4 text-2xl font-bold leading-tight sm:text-3xl">{welcome}</h2>
+          <p className="mt-2 text-[15px] leading-relaxed text-primary-foreground/85 sm:text-base">
+            {confirming ? t("dash.ai.confirm_body") : t("dash.ai.clear_body")}
+          </p>
+        </>
       ) : (
-        <div className="flex items-center gap-2 rounded-xl bg-secondary p-3">
-          <CircleHelp className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-          <p className="text-[10px] leading-snug text-muted-foreground sm:text-sm">No system records yet. SuCasa will not guess.</p>
-        </div>
+        <>
+          <p className="mt-4 text-[11px] font-bold uppercase tracking-wide text-primary-foreground/70">{t("dash.ai.next")}</p>
+          <h2 className="mt-1 text-xl font-bold leading-snug sm:text-2xl">{priority.title}</h2>
+          <p className="mt-2 line-clamp-3 text-[15px] leading-relaxed text-primary-foreground/85 sm:text-base">{priority.why}</p>
+        </>
       )}
+      <div className="mt-5 grid gap-2.5 sm:max-w-md">
+        {confirming ? (
+          <Button asChild className={primary}>
+            <Link to="/home-care" search={{ onboarding: "review" }}>{t("dash.ai.review")}</Link>
+          </Button>
+        ) : priority?.selected ? (
+          <Button asChild className={primary}>
+            <Link to="/home-care" hash="priorities">{t("dash.ai.open_priority")}</Link>
+          </Button>
+        ) : (
+          <Button asChild className={primary}>
+            <Link to="/home-care">{priority ? t("dash.ai.open_priority") : t("dash.ai.see_care")}</Link>
+          </Button>
+        )}
+        <Button asChild variant="outline" className="min-h-12 w-full rounded-full border-primary-foreground/30 bg-transparent text-base font-semibold text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground">
+          <Link to="/assistant" search={{ topic: undefined }}>{t("dash.ai.ask")}</Link>
+        </Button>
       </div>
+      {confirming && score != null && (
+        <p className="mt-4 text-xs leading-relaxed text-primary-foreground/65 sm:text-sm">{t("dash.ai.prelim_note", { score })}</p>
+      )}
     </section>
   );
 }
 
-function CareCard({ topPlanItem, planCount, documentCount, historyCount }: { topPlanItem: { title: string; why: string } | null; planCount: number; documentCount: number; historyCount: number }) {
+function HomeHealth({ systems }: { systems: SystemView[] }) {
+  const { t } = useLanguage();
+  const confirmed = systems.filter((item) => item.source !== "year_built").length;
   return (
-    <section className="rounded-2xl border border-border border-t-2 border-t-sucasa-orange bg-card p-3.5 shadow-soft transition-all hover:-translate-y-0.5 hover:shadow-elevated sm:p-5">
-      <p className="text-lg font-bold text-sucasa-navy sm:text-xl">Home Care</p>
-      <Tabs defaultValue="todo" className="mt-0.5">
-        <TabsList className="grid h-11 w-full grid-cols-3 rounded-xl bg-secondary p-1"><TabsTrigger value="todo" className="h-9 rounded-lg px-1 shadow-none data-[state=active]:bg-sucasa-orange data-[state=active]:text-sucasa-orange-foreground data-[state=active]:shadow-soft">To do</TabsTrigger><TabsTrigger value="documents" className="h-9 rounded-lg px-1 shadow-none data-[state=active]:bg-sucasa-orange data-[state=active]:text-sucasa-orange-foreground data-[state=active]:shadow-soft">Documents</TabsTrigger><TabsTrigger value="history" className="h-9 rounded-lg px-1 shadow-none data-[state=active]:bg-sucasa-orange data-[state=active]:text-sucasa-orange-foreground data-[state=active]:shadow-soft">History</TabsTrigger></TabsList>
-        <TabsContent value="todo" className="mt-1.5">
-          {topPlanItem ? <PreviewRow icon={<HeartPulse className="h-4 w-4" />} title={topPlanItem.title} detail={topPlanItem.why} to="/home-care" /> : <EmptyPreview text="Nothing is due from the records currently available." to="/home-care" />}
-          {planCount > 1 && <p className="mt-1.5 text-[10px] text-muted-foreground sm:text-xs">{planCount - 1} more items in your care plan</p>}
+    <section className="min-w-0">
+      <div className="flex min-h-11 items-center justify-between gap-3 px-1">
+        <h2 className="text-xs font-bold uppercase tracking-wide text-muted-foreground sm:text-sm">{t("dash.health.title")}</h2>
+        <Link to="/home-care" className="flex min-h-11 items-center gap-0.5 text-sm font-semibold text-sucasa-orange">
+          {t("dash.health.view_all")} <ChevronRight className="h-4 w-4" />
+        </Link>
+      </div>
+      {systems.length ? (
+        <>
+          <div className="mb-3 px-1">
+            <p className="text-xs text-muted-foreground sm:text-sm">{t("dash.health.confirmed", { done: confirmed, total: systems.length })}</p>
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden>
+              <div className="h-full rounded-full bg-status-positive" style={{ width: `${(confirmed / systems.length) * 100}%` }} />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {systems.map((system) => {
+              const label = t(`care.system.${system.key}` as TranslationKey);
+              // An age estimated from the build year is a question, not a warning.
+              const estimated = system.source === "year_built";
+              const tone = estimated && system.status !== "healthy"
+                ? { text: "text-status-nurture", dot: "bg-status-nurture", label: t("dash.health.confirm_age") }
+                : system.status === "overdue"
+                  ? { text: "text-status-risk", dot: "bg-status-risk", label: t("dash.health.may_due") }
+                  : system.status === "due_soon"
+                    ? { text: "text-status-attention", dot: "bg-status-attention", label: t("dash.health.soon") }
+                    : { text: "text-status-positive", dot: "bg-status-positive", label: t("dash.health.good") };
+              return (
+                <Link
+                  key={system.key}
+                  to="/home-care"
+                  search={{ system: system.key }}
+                  aria-label={t("dash.health.open", { label })}
+                  className="block min-w-0 rounded-2xl bg-card p-3.5 shadow-soft transition hover:shadow-elevated focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-secondary text-sucasa-navy">{systemIcon(system.key)}</span>
+                  <p className="mt-2.5 truncate text-sm font-semibold text-sucasa-navy">{label}</p>
+                  <p className={`mt-1 flex items-center gap-1.5 text-xs font-semibold ${tone.text}`}>
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${tone.dot}`} aria-hidden />
+                    <span className="truncate">{tone.label}</span>
+                  </p>
+                  <p className="mt-1 hidden text-xs text-muted-foreground sm:block">
+                    {t(system.source === "logged" ? "dash.health.src_logged" : system.source === "permit" ? "dash.health.src_permit" : "dash.health.src_estimate")}
+                  </p>
+                </Link>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <div className="flex items-center gap-2.5 rounded-2xl bg-card p-4 shadow-soft">
+          <CircleHelp className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <p className="text-sm leading-snug text-muted-foreground">{t("dash.health.empty")}</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function CareCard({ priority, planCount, documentCount, historyCount }: { priority: Priority | null; planCount: number; documentCount: number; historyCount: number }) {
+  const { t } = useLanguage();
+  const tab = "h-9 rounded-lg px-1 shadow-none data-[state=active]:bg-sucasa-orange data-[state=active]:text-sucasa-orange-foreground data-[state=active]:shadow-soft";
+  return (
+    <section className="rounded-3xl bg-card p-4 shadow-soft sm:p-6">
+      <h2 className="text-lg font-bold text-sucasa-navy sm:text-xl">{t("dash.care.title")}</h2>
+      <Tabs defaultValue="todo" className="mt-2">
+        <TabsList className="grid h-11 w-full grid-cols-3 rounded-xl bg-secondary p-1">
+          <TabsTrigger value="todo" className={tab}>{t("dash.care.todo")}</TabsTrigger>
+          <TabsTrigger value="documents" className={tab}>{t("dash.care.documents")}</TabsTrigger>
+          <TabsTrigger value="history" className={tab}>{t("dash.care.history")}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="todo" className="mt-3">
+          {priority ? (
+            <Link
+              to="/home-care"
+              {...(priority.selected ? { hash: "priorities" } : {})}
+              className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 rounded-2xl bg-secondary p-3.5"
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sucasa-orange text-sucasa-orange-foreground"><HeartPulse className="h-4 w-4" /></span>
+              <span className="min-w-0">
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-sucasa-orange">{t("dash.care.start_here")}</span>
+                <span className="mt-0.5 line-clamp-2 block text-sm font-semibold text-sucasa-navy sm:text-base">{priority.title}</span>
+                <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground sm:text-sm">{priority.why}</span>
+              </span>
+              <ChevronRight className="mt-2 h-4 w-4 shrink-0 text-muted-foreground" />
+            </Link>
+          ) : (
+            <Link to="/home-care" className="flex min-h-11 items-center gap-3 rounded-2xl bg-secondary px-3.5 py-3 text-sm text-muted-foreground">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-status-nurture" /><span className="flex-1">{t("dash.care.none")}</span><ChevronRight className="h-4 w-4 shrink-0" />
+            </Link>
+          )}
+          {planCount > 1 && <p className="mt-2 px-1 text-xs text-muted-foreground">{t("dash.care.more", { count: planCount - 1 })}</p>}
         </TabsContent>
-        <TabsContent value="documents" className="mt-3"><PreviewRow icon={<FileText className="h-4 w-4" />} title={`${documentCount} saved document${documentCount === 1 ? "" : "s"}`} detail="Inspections, reports and home records" to="/documents" /></TabsContent>
-        <TabsContent value="history" className="mt-3"><PreviewRow icon={<History className="h-4 w-4" />} title={`${historyCount} service record${historyCount === 1 ? "" : "s"}`} detail="Your home’s maintenance history" to="/timeline" /></TabsContent>
+        <TabsContent value="documents" className="mt-3">
+          <PreviewRow icon={<FileText className="h-4 w-4" />} title={documentCount === 1 ? t("dash.care.docs_one") : t("dash.care.docs_many", { count: documentCount })} detail={t("dash.care.docs_sub")} to="/documents" />
+        </TabsContent>
+        <TabsContent value="history" className="mt-3">
+          <PreviewRow icon={<History className="h-4 w-4" />} title={historyCount === 1 ? t("dash.care.history_one") : t("dash.care.history_many", { count: historyCount })} detail={t("dash.care.history_sub")} to="/timeline" />
+        </TabsContent>
       </Tabs>
     </section>
   );
 }
 
-function PreviewRow({ icon, title, detail, to }: { icon: ReactNode; title: string; detail: string; to: "/home-care" | "/documents" | "/timeline" }) {
-  return <Link to={to} className="flex min-h-11 items-center gap-2.5 rounded-xl bg-card px-3 py-2"><span className="shrink-0 text-sucasa-orange">{icon}</span><span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold sm:text-sm">{title}</span><span className="block truncate text-[10px] text-muted-foreground sm:text-sm">{detail}</span></span><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" /></Link>;
-}
-
-function EmptyPreview({ text, to }: { text: string; to: "/home-care" }) {
-  return <Link to={to} className="flex min-h-11 items-center gap-3 rounded-xl bg-card px-3 py-3 text-xs text-muted-foreground sm:text-sm"><ShieldCheck className="h-4 w-4 text-status-nurture" /><span className="flex-1">{text}</span><ChevronRight className="h-4 w-4" /></Link>;
+function PreviewRow({ icon, title, detail, to }: { icon: ReactNode; title: string; detail: string; to: "/documents" | "/timeline" }) {
+  return (
+    <Link to={to} className="flex min-h-11 items-center gap-3 rounded-2xl bg-secondary px-3.5 py-3">
+      <span className="shrink-0 text-sucasa-orange">{icon}</span>
+      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-sucasa-navy">{title}</span><span className="block truncate text-xs text-muted-foreground">{detail}</span></span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+    </Link>
+  );
 }
 
 function systemIcon(key: string) {
@@ -340,4 +466,3 @@ function systemIcon(key: string) {
   if (key === "water_heater") return <Droplets className={className} />;
   return <Zap className={className} />;
 }
-

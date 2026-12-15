@@ -235,8 +235,8 @@
 }
 
 .homeowner-premium {
-  /* Exact homeowner palette: bright neutral canvas with saturated accents. */
-  --background: oklch(0.9759 0.0029 264.5);
+  /* Exact homeowner palette: warm off-white canvas with saturated accents. */
+  --background: oklch(0.975 0.008 80);
   --foreground: oklch(0.2494 0.0304 256.9);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.2494 0.0304 256.9);
@@ -253,7 +253,7 @@
   --border: oklch(0.9104 0.0087 247.9);
   --input: oklch(0.9104 0.0087 247.9);
   --ring: oklch(0.5663 0.1627 252.6);
-  --surface: oklch(0.9759 0.0029 264.5);
+  --surface: oklch(0.975 0.008 80);
   --surface-elevated: oklch(1 0 0);
   --sucasa-navy: oklch(0.3102 0.059 250.3);
   --sucasa-orange: oklch(0.6181 0.1755 35.5);
@@ -308,6 +308,10 @@
   --action-primary: oklch(0.4182 0.0892 249.9);
   --action-primary-foreground: oklch(1 0 0);
   color: var(--foreground);
+}
+
+@utility gradient-companion {
+  background: linear-gradient(165deg, oklch(0.33 0.085 258), oklch(0.22 0.06 262));
 }
 
 @utility home-photo-vignette {
