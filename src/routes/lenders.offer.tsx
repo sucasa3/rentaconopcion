@@ -10,8 +10,8 @@ export const Route = createFileRoute("/lenders/offer")({
   loader: ({ context }) => context.queryClient.ensureQueryData(christmasPackagesQuery),
   head: () => offerHead({
     path: "/lenders/offer",
-    title: "A Christmas gift for your agent partners and past borrowers — SuCasa for Lenders",
-    description: "Give past borrowers a SuCasa Home Profile in your branch’s name and invite your agent partners to offer the same gift to their clients.",
+    title: "Help your past borrowers plan their next chapter in 2027 — SuCasa for Lenders",
+    description: "Give past borrowers a SuCasa Home Profile from your branch to understand their home, confirm system updates, set priorities and plan what comes next.",
   }),
   component: () => <ChristmasOfferPage audience="lender" />,
 });

@@ -46,7 +46,7 @@ function CheckoutDialog({ pkg, audience, onClose }: { pkg: PublicPackage; audien
         },
       });
       if (out.ok) { window.location.assign(out.url); return; }
-      setError(out.reason === "ended" ? t.ended : out.reason === "office_type" ? t.form.invalid : t.form.failed);
+      setError(out.reason === "office_type" ? t.form.invalid : t.form.failed);
     } catch {
       setError(t.form.failed);
     }
@@ -97,8 +97,8 @@ function CheckoutDialog({ pkg, audience, onClose }: { pkg: PublicPackage; audien
   );
 }
 
-/** "Choose your Christmas gift package": the same three cards on both offer pages, worded for the page's audience. */
-export function ChristmasPackages({ audience, ended }: { audience: PackageAudience; ended: boolean | null }) {
+/** The package section: the same three cards on both offer pages, worded for the page's audience. */
+export function ChristmasPackages({ audience }: { audience: PackageAudience }) {
   const { language } = useLanguage();
   const t = packageCopy(language);
   const { data: packages } = useSuspenseQuery(christmasPackagesQuery);
@@ -131,7 +131,7 @@ export function ChristmasPackages({ audience, ended }: { audience: PackageAudien
                 ))}
               </ul>
               <p className="mt-6 text-sm font-medium text-offer-ink">{t.term}</p>
-              <Button size="lg" disabled={ended !== false} onClick={() => setChosen(p)} className="mt-4 h-auto min-h-12 w-full whitespace-normal bg-sucasa-navy px-6 py-3 text-base text-primary-foreground hover:bg-sucasa-navy/90">
+              <Button size="lg" onClick={() => setChosen(p)} className="mt-4 h-auto min-h-12 w-full whitespace-normal bg-sucasa-navy px-6 py-3 text-base text-primary-foreground hover:bg-sucasa-navy/90">
                 {t.choose}
               </Button>
             </li>

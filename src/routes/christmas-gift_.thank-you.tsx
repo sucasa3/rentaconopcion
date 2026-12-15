@@ -19,11 +19,11 @@ export const Route = createFileRoute("/christmas-gift_/thank-you")({
   },
   head: () => ({
     meta: [
-      { title: "Thank you — SuCasa Christmas gift package" },
-      { name: "description", content: "Your SuCasa Christmas gift package purchase and next steps." },
+      { title: "Thank you — SuCasa 2027 homeowner-planning package" },
+      { name: "description", content: "Your SuCasa 2027 homeowner-planning package purchase and next steps." },
       { name: "robots", content: "noindex" },
-      { property: "og:title", content: "Thank you — SuCasa Christmas gift package" },
-      { property: "og:description", content: "Your SuCasa Christmas gift package purchase and next steps." },
+      { property: "og:title", content: "Thank you — SuCasa 2027 homeowner-planning package" },
+      { property: "og:description", content: "Your SuCasa 2027 homeowner-planning package purchase and next steps." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -127,7 +127,7 @@ function ThankYouPage() {
             <ol className="mt-6 space-y-4">
               {t.steps.map((s, i) => (
                 <li key={s.title} className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-3 rounded-2xl border border-offer-line bg-background p-5 sm:grid-cols-[3.5rem_minmax(0,1fr)] sm:p-6">
-                  <span aria-hidden className="font-offer-serif text-4xl font-semibold leading-none text-offer-red">{i + 1}</span>
+                  <span aria-hidden className="font-offer-serif text-4xl font-semibold leading-none text-offer-accent">{i + 1}</span>
                   <div className="min-w-0"><h3 className="text-lg font-semibold text-offer-ink">{s.title}</h3><p className="mt-1 text-base leading-relaxed text-offer-body">{s.body}</p></div>
                 </li>
               ))}

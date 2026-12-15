@@ -1,13 +1,19 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { christmasOfferEnded } from "../christmas-offer-content";
+import { offerContent } from "../christmas-offer-content";
+import { packageCopy } from "../christmas-package";
 
-describe("Christmas offer deadline (Eastern time)", () => {
-  it("keeps December 18, 2026 inclusive through its last millisecond", () => {
-    expect(christmasOfferEnded(new Date("2026-12-18T23:59:59.999-05:00"))).toBe(false);
+describe("2027 homeowner-planning offer has no deadline", () => {
+  it("checkout start has no date-based cutoff", () => {
+    const source = readFileSync(new URL("../christmas-package.functions.ts", import.meta.url), "utf8");
+    expect(source).not.toMatch(/OfferEnded|reason: "ended"|Date\.parse/);
   });
 
-  it("ends at midnight Eastern on December 19, not midnight UTC", () => {
-    expect(christmasOfferEnded(new Date("2026-12-19T00:00:00Z"))).toBe(false);
-    expect(christmasOfferEnded(new Date("2026-12-19T05:00:00Z"))).toBe(true);
+  it("customer-facing copy carries no Christmas wording or December date", () => {
+    const all = JSON.stringify([
+      offerContent("lender", "en"), offerContent("lender", "es"), offerContent("closing", "en"), offerContent("closing", "es"),
+      packageCopy("en"), packageCopy("es"),
+    ]);
+    expect(all).not.toMatch(/christmas|navid|december|diciembre|gift|regal/i);
   });
 });

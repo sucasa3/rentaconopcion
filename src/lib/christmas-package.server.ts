@@ -30,7 +30,7 @@ async function ensurePrice(admin: Admin, pkg: any, mode: StripeMode): Promise<st
   if (pkg[column]) return pkg[column] as string;
   const meta = { sucasa_product: PRODUCT, sucasa_package_key: pkg.key };
   const product = await stripeRequest<{ id: string }>("/products", "POST",
-    { name: `SuCasa Christmas gift package — ${pkg.name}`, metadata: meta }, mode, `sucasa-package-product-${pkg.key}`);
+    { name: `SuCasa 2027 Homeowner Planning — ${pkg.name}`, metadata: meta }, mode, `sucasa-package-product-${pkg.key}`);
   const price = await stripeRequest<{ id: string }>("/prices", "POST",
     { product: product.id, unit_amount: pkg.price_cents, currency: "usd", metadata: meta }, mode, `sucasa-package-price-${pkg.key}-${pkg.price_cents}`);
   await admin.from("invitation_packages").update({ [column]: price.id }).eq("key", pkg.key);
@@ -68,7 +68,7 @@ export async function createPackageCheckout(admin: Admin, input: CheckoutInput):
       // Card payments confirm at once, through the checkout event the webhook already receives.
       payment_method_types: ["card"],
       metadata: meta,
-      payment_intent_data: { metadata: meta, description: `SuCasa Christmas gift package — ${pkg.name} (${input.officeName})` },
+      payment_intent_data: { metadata: meta, description: `SuCasa 2027 Homeowner Planning — ${pkg.name} (${input.officeName})` },
       success_url: `${input.origin}/christmas-gift/thank-you?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${back}?checkout=cancelled#packages`,
     }, input.mode, `sucasa-package-checkout-${order.id}-${attempt}`);

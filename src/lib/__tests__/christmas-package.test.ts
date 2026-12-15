@@ -64,7 +64,7 @@ describe("onboarding email", () => {
     const out = await text({ ...data, lang: "es" });
     expect(out).toContain("Hola, Pat:");
     expect(out).toContain("2 rondas de invitaciones");
-    expect((template.subject as (d: Record<string, unknown>) => string)({ lang: "es" })).toBe("Preparemos sus regalos de SuCasa");
-    expect((template.subject as (d: Record<string, unknown>) => string)({})).toBe("Let’s get your SuCasa gifts ready");
+    expect((template.subject as (d: Record<string, unknown>) => string)({ lang: "es" })).toBe("Preparemos sus invitaciones de SuCasa");
+    expect((template.subject as (d: Record<string, unknown>) => string)({})).toBe("Let’s get your SuCasa homeowner invitations ready");
   });
 });

@@ -1,4 +1,4 @@
-// Pure wording and formatting for Christmas package purchases, shared by the
+// Pure wording and formatting for homeowner-planning package purchases (formerly the Christmas offer), shared by the
 // offer pages, the confirmation page, the onboarding email and tests.
 // Prices, allowances, waves and entitlements always come from the package
 // definition (the invitation_packages rows) — never from numbers in this file.
@@ -94,7 +94,7 @@ export function firstName(fullName: string): string {
 
 export type PackageCopy = {
   title: string; paidOnce: string; term: string; choose: string; explain: string; question: string; emailNeil: string;
-  cancelled: string; unavailable: string; ended: string;
+  cancelled: string; unavailable: string;
   form: {
     title: (pkg: string, price: string) => string; name: string; email: string; office: Record<PackageAudience, string>;
     officeType: string; types: Record<PackageOfficeType, string>; submit: string; working: string; secure: string;
@@ -111,16 +111,15 @@ export type PackageCopy = {
 };
 
 const en: PackageCopy = {
-  title: "Choose your Christmas gift package",
+  title: "Choose your 2027 homeowner-planning package",
   paidOnce: "paid once",
   term: "One payment. 12 months from purchase.",
   choose: "Choose this package",
-  explain: "An activation counts when a household completes the Home Profile activation process. Uploading your list does not use your activation allowance.",
+  explain: "An activation counts when a household completes the Home Profile activation process. Imported contacts are not activations: uploading your list does not use your activation allowance.",
   question: "Have a question?",
   emailNeil: "Email Neil",
   cancelled: "Your payment wasn’t completed and you haven’t been charged. Choose a package whenever you’re ready to try again.",
   unavailable: "Packages can’t be shown right now. Please email Neil and he’ll help you directly.",
-  ended: "This Christmas offer has ended.",
   form: {
     title: (pkg, price) => `${pkg} — ${price} paid once`,
     name: "Your full name",
@@ -138,7 +137,7 @@ const en: PackageCopy = {
     processingTitle: "Confirming your payment…",
     processingBody: "This usually takes a few seconds. Please keep this page open.",
     slow: "This is taking longer than usual. Your onboarding email will arrive as soon as the payment is confirmed — you can also email Neil.",
-    title: "Thank you — let’s get your gifts ready.",
+    title: "Thank you — let’s get your homeowner invitations ready.",
     summary: "Your purchase",
     labels: { pkg: "Package", paid: "Total paid", activations: "Activation allowance", waves: "Invitation waves", dates: "Service dates", office: "Office" },
     through: (start, end) => `${start} through ${end}`,
@@ -147,7 +146,7 @@ const en: PackageCopy = {
       { title: "Prepare your homeowner list", body: "Use a CSV or Excel spreadsheet with the homeowner’s name, email, property address, city, state, and ZIP code. A language column is optional." },
       { title: "Confirm your branding", body: "Reply to the onboarding email with the office name you want homeowners to see and your logo, if available." },
       { title: "Review your invitation", body: "SuCasa will prepare your invitation for approval and coordinate the send date with you." },
-      { title: "Launch your gift", body: "After you approve the invitation, SuCasa will send it and track homeowner activations." },
+      { title: "Launch your invitations", body: "After you approve the invitation, SuCasa will send it and track homeowner activations." },
     ],
     secure: "Please use the secure upload process for your homeowner list. Neil will help coordinate access.",
     upload: "Neil will send you upload instructions — please don’t email the list itself.",
@@ -162,16 +161,15 @@ const en: PackageCopy = {
 };
 
 const es: PackageCopy = {
-  title: "Elija su paquete de regalo navideño",
+  title: "Elija su paquete de planificación del hogar 2027",
   paidOnce: "pago único",
   term: "Un solo pago. 12 meses a partir de la compra.",
   choose: "Elegir este paquete",
-  explain: "Una activación cuenta cuando un hogar completa el proceso de activación de su Perfil del Hogar. Subir su lista no consume su cupo de activaciones.",
+  explain: "Una activación cuenta cuando un hogar completa el proceso de activación de su Perfil del Hogar. Los contactos importados no son activaciones: subir su lista no consume su cupo de activaciones.",
   question: "¿Tiene alguna pregunta?",
   emailNeil: "Escríbale a Neil",
   cancelled: "Su pago no se completó y no se le ha cobrado nada. Elija un paquete cuando quiera intentarlo de nuevo.",
   unavailable: "En este momento no podemos mostrar los paquetes. Escríbale a Neil y él le ayudará directamente.",
-  ended: "Esta oferta navideña ha finalizado.",
   form: {
     title: (pkg, price) => `${pkg} — ${price}, pago único`,
     name: "Su nombre completo",
@@ -189,7 +187,7 @@ const es: PackageCopy = {
     processingTitle: "Confirmando su pago…",
     processingBody: "Normalmente toma unos segundos. Por favor mantenga esta página abierta.",
     slow: "Está tardando más de lo normal. Recibirá el correo de bienvenida en cuanto se confirme el pago; también puede escribirle a Neil.",
-    title: "Gracias: preparemos sus regalos.",
+    title: "Gracias: preparemos sus invitaciones.",
     summary: "Su compra",
     labels: { pkg: "Paquete", paid: "Total pagado", activations: "Cupo de activaciones", waves: "Rondas de invitaciones", dates: "Fechas de servicio", office: "Oficina" },
     through: (start, end) => `Del ${start} al ${end}`,
@@ -198,7 +196,7 @@ const es: PackageCopy = {
       { title: "Prepare su lista de propietarios", body: "Use una hoja de cálculo CSV o Excel con el nombre, correo electrónico, dirección de la propiedad, ciudad, estado y código postal de cada propietario. La columna de idioma es opcional." },
       { title: "Confirme su marca", body: "Responda al correo de bienvenida con el nombre de la oficina que quiere que vean los propietarios y su logotipo, si lo tiene." },
       { title: "Revise su invitación", body: "SuCasa preparará su invitación para que la apruebe y coordinará con usted la fecha de envío." },
-      { title: "Lance su regalo", body: "Después de que apruebe la invitación, SuCasa la enviará y dará seguimiento a las activaciones." },
+      { title: "Lance sus invitaciones", body: "Después de que apruebe la invitación, SuCasa la enviará y dará seguimiento a las activaciones." },
     ],
     secure: "Por favor use el proceso de carga segura para su lista de propietarios. Neil le ayudará a coordinar el acceso.",
     upload: "Neil le enviará las instrucciones de carga; por favor no envíe la lista por correo electrónico.",

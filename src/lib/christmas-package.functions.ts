@@ -29,8 +29,6 @@ export const startPackageCheckout = createServerFn({ method: "POST" })
     language: z.enum(["en", "es"]),
   }).parse(i))
   .handler(async ({ data }) => {
-    const { christmasOfferEnded } = await import("./christmas-offer-content");
-    if (christmasOfferEnded(new Date())) return { ok: false as const, reason: "ended" as const };
     // The office type follows the page the buyer came from; only the closing page offers a choice.
     const officeType = data.audience === "lender" ? ("lender" as const) : data.officeType;
     if (!officeType) return { ok: false as const, reason: "office_type" as const };

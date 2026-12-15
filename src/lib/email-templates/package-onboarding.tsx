@@ -7,7 +7,7 @@ import {
 } from '@/lib/christmas-package'
 
 /**
- * Sent once to the buyer after a Christmas package payment is confirmed.
+ * Sent once to the buyer after a homeowner-planning package payment is confirmed.
  * A personal letter from Neil; replies go to him. Contains no homeowner data.
  */
 export interface PackageOnboardingProps {
@@ -45,8 +45,8 @@ const PackageOnboardingEmail = ({
           <Text style={p}>{greeting}</Text>
           <Text style={p}>
             {es
-              ? `¡Gracias por elegir SuCasa! Nos entusiasma ayudar a ${office} a darles a las familias un regalo que puedan usar todo el año.`
-              : `Thank you for choosing SuCasa! We’re excited to help ${office} give families a gift they can use all year.`}
+              ? `¡Gracias por elegir SuCasa! Nos entusiasma ayudar a ${office} a darles a las familias un Perfil del Hogar para entender su casa, definir prioridades y planificar lo que viene.`
+              : `Thank you for choosing SuCasa! We’re excited to help ${office} give families a Home Profile to understand their home, set priorities, and plan what comes next.`}
           </Text>
 
           <Text style={p}>{es ? 'Su compra incluye:' : 'Your purchase includes:'}</Text>
@@ -57,6 +57,11 @@ const PackageOnboardingEmail = ({
             <Text style={boxLine}>{es ? `Fechas de servicio: ${dates}` : `Service dates: ${dates}`}</Text>
             <Text style={boxLine}>{es ? `Total pagado: ${formatMoney(amountPaidCents)}` : `Total paid: ${formatMoney(amountPaidCents)}`}</Text>
           </Section>
+          <Text style={p}>
+            {es
+              ? 'Su cupo de activaciones cuenta los hogares que activan su Perfil del Hogar, no los contactos de su lista. Subir su lista no lo consume.'
+              : 'Your activation allowance counts households that activate their Home Profile, not the contacts on your list. Uploading your list does not use it.'}
+          </Text>
 
           <Text style={p}>{es ? 'Así es como empezaremos.' : 'Here’s how we’ll get started.'}</Text>
 
@@ -112,7 +117,7 @@ const PackageOnboardingEmail = ({
             {es ? 'Puede escribirme directamente si tiene cualquier pregunta.' : 'You can reach me directly with any questions.'}
           </Text>
 
-          <Text style={p}>{es ? 'Feliz Navidad,' : 'Merry Christmas,'}</Text>
+          <Text style={p}>{es ? 'Saludos cordiales,' : 'Best regards,'}</Text>
           <Text style={signature}>
             Neil Terc<br />
             {es ? 'Fundador, SuCasa' : 'Founder, SuCasa'}<br />
@@ -133,8 +138,8 @@ const PackageOnboardingEmail = ({
 
 export const template = {
   component: PackageOnboardingEmail,
-  subject: (d: Record<string, any>) => (d['lang'] === 'es' ? 'Preparemos sus regalos de SuCasa' : 'Let’s get your SuCasa gifts ready'),
-  displayName: 'Christmas package onboarding',
+  subject: (d: Record<string, any>) => (d['lang'] === 'es' ? 'Preparemos sus invitaciones de SuCasa' : 'Let’s get your SuCasa homeowner invitations ready'),
+  displayName: 'Homeowner planning package onboarding',
   previewData: {
     firstName: 'Pat', officeName: 'Fictional Title Co', packageName: 'Plus', activations: 2500, waves: 2,
     startsOn: '2026-12-09', serviceThrough: '2027-12-08', amountPaidCents: 199700,

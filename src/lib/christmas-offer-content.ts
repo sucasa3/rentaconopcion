@@ -27,24 +27,12 @@ export const OFFER_CONTACT_EMAIL = "neil@sucasa.com";
 export const OFFER_CONTACT_LINE = "Neil Terc — neil@sucasa.com · 678-485-3054";
 
 export const OFFER_EMAIL_SUBJECT: Record<OfferAudience, string> = {
-  lender: "Branch walkthrough request — SuCasa Christmas gift for past borrowers",
-  closing: "Campaign walkthrough request — SuCasa Christmas gift for a closing firm",
+  lender: "Branch walkthrough request — SuCasa 2027 homeowner planning for past borrowers",
+  closing: "Campaign walkthrough request — SuCasa 2027 homeowner planning for a closing firm",
 };
 
 export function offerMailto(audience: OfferAudience): string {
   return `mailto:${OFFER_CONTACT_EMAIL}?subject=${encodeURIComponent(OFFER_EMAIL_SUBJECT[audience])}`;
-}
-
-/** December 18 is inclusive in Eastern time; this does not change package terms. */
-export function christmasOfferEnded(now: Date): boolean {
-  return now.getTime() >= Date.parse("2026-12-19T00:00:00-05:00");
-}
-
-export function offerDeadlineLine(language: Language, ended: boolean): string {
-  if (ended) return language === "es" ? "Esta oferta navideña ha finalizado." : "This Christmas offer has ended.";
-  return language === "es"
-    ? "Precio navideño vigente hasta el 18 de diciembre de 2026."
-    : "Christmas pricing ends December 18, 2026.";
 }
 
 const receiveEn: Point[] = [
@@ -61,9 +49,9 @@ const receiveEs: Point[] = [
 ];
 
 const lenderEn: OfferContent = {
-  eyebrow: "The gift that keeps on giving",
-  headline: [["This "], ["Christmas", true], [", give your agent partners and past borrowers a gift they can "], ["use", true], ["."]],
-  intro: "A Home Profile from your branch helps families keep track of home maintenance after closing.",
+  eyebrow: "Homeowner planning for 2027",
+  headline: [["Help your past borrowers plan their "], ["next chapter", true], [" in 2027."]],
+  intro: "Give past borrowers a Home Profile from your branch to understand their home, confirm system updates, set priorities, and plan what comes next.",
   office: {
     title: "For your branch",
     points: [
@@ -103,14 +91,14 @@ const lenderEn: OfferContent = {
       "Each agent organization uses its own free SuCasa allowance of up to 100 Home Profiles.",
     ],
   },
-  closing: { title: "Ready to give this to your past borrowers this Christmas?", body: "We’ll walk through your list together and handle the setup for you." },
-  heroAlt: "A family arriving at their front door at dusk, carrying a parcel",
+  closing: { title: "Ready to help your past borrowers plan for 2027?", body: "We’ll walk through your list together and handle the setup for you." },
+  heroAlt: "A family arriving home at their front door at dusk",
 };
 
 const lenderEs: OfferContent = {
-  eyebrow: "El regalo que sigue dando",
-  headline: [["Esta "], ["Navidad", true], [", deles a sus agentes aliados y a sus clientes anteriores un regalo que sí van a "], ["usar", true], ["."]],
-  intro: "Un Perfil del Hogar de su sucursal ayuda a las familias a llevar el control del mantenimiento de su casa después del cierre.",
+  eyebrow: "Planificación del hogar para 2027",
+  headline: [["Ayude a sus clientes anteriores a planificar su "], ["próxima etapa", true], [" en 2027."]],
+  intro: "Deles a sus clientes anteriores un Perfil del Hogar de su sucursal para entender su casa, confirmar las actualizaciones de sus sistemas, definir prioridades y planificar lo que viene.",
   office: {
     title: "Para su sucursal",
     points: [
@@ -125,7 +113,7 @@ const lenderEs: OfferContent = {
   agents: {
     title: [["Además: ", true], ["un agradecimiento que sus agentes aliados pueden compartir"]],
     points: [
-      { title: "Los agentes también pueden regalarlo", body: "un agente aliado puede ofrecer el mismo Perfil del Hogar a sus propios clientes anteriores como agradecimiento." },
+      { title: "Los agentes también pueden ofrecerlo", body: "un agente aliado puede ofrecer el mismo Perfil del Hogar a sus propios clientes anteriores como agradecimiento." },
     ],
     imageAlt: "Una agente inmobiliaria ríe con una pareja mientras les muestra un teléfono",
   },
@@ -150,20 +138,20 @@ const lenderEs: OfferContent = {
       "Cada organización de agentes usa su propio cupo gratuito de SuCasa de hasta 100 Perfiles del Hogar.",
     ],
   },
-  closing: { title: "¿Listo para regalar esto a sus clientes anteriores esta Navidad?", body: "Revisaremos su lista juntos y nos encargaremos de la puesta en marcha." },
-  heroAlt: "Una familia llega a la puerta de su casa al atardecer con un paquete",
+  closing: { title: "¿Listo para ayudar a sus clientes anteriores a planificar 2027?", body: "Revisaremos su lista juntos y nos encargaremos de la puesta en marcha." },
+  heroAlt: "Una familia llega a la puerta de su casa al atardecer",
 };
 
 const closingEn: OfferContent = {
   ...lenderEn,
-  eyebrow: "The gift that keeps on giving",
-  headline: [["This "], ["Christmas", true], [", give your agent partners and past buyers a gift they can "], ["use", true], ["."]],
-  intro: "A Home Profile from your office helps buyers keep track of home maintenance after closing.",
+  eyebrow: "Homeowner planning for 2027",
+  headline: [["Give your past clients a "], ["clearer picture", true], [" of their home in 2027."]],
+  intro: "Give past clients a Home Profile from your firm to understand their home, confirm system updates, set priorities, and plan what comes next.",
   primaryCta: "Request a campaign walkthrough",
   office: {
     title: "For your office",
     points: [
-      { title: "Give buyers a closing gift they can use all year.", body: "" },
+      { title: "Give past clients a Home Profile they can use all year.", body: "" },
       { title: "Invite agent partners to share it with their clients.", body: "" },
       { title: "Send SuCasa one homeowner list.", body: "" },
     ],
@@ -172,7 +160,7 @@ const closingEn: OfferContent = {
   agents: {
     title: [["Optional: ", true], ["agents can take part too"]],
     points: [
-      { title: "Agent participation is up to you", body: "the gift works on its own, and you can also invite the agents from your closings to take part." },
+      { title: "Agent participation is up to you", body: "the Home Profile invitation works on its own, and you can also invite the agents from your closings to take part." },
       { title: "Agents can give it to their clients too", body: "an agent can offer the same Home Profile to their own past clients as their thank-you." },
       { title: "Agents join through SuCasa’s standard free account", body: "each agent signs up directly with SuCasa, on the same terms as everyone else. Your firm buys no agent seats." },
     ],
@@ -186,20 +174,20 @@ const closingEn: OfferContent = {
       { title: "Homeowners choose", body: "Each homeowner decides whether to activate their Home Profile." },
     ],
   },
-  closing: { title: "Ready to give this to your past buyers this Christmas?", body: "We’ll walk through your list together and handle the setup for you." },
+  closing: { title: "Ready to give your past clients a clearer picture for 2027?", body: "We’ll walk through your list together and handle the setup for you." },
 };
 delete closingEn.included;
 
 const closingEs: OfferContent = {
   ...lenderEs,
-  eyebrow: "El regalo que sigue dando",
-  headline: [["Esta "], ["Navidad", true], [", deles a sus agentes aliados y a sus compradores anteriores un regalo que sí van a "], ["usar", true], ["."]],
-  intro: "Un Perfil del Hogar de su oficina ayuda a los compradores a llevar el control del mantenimiento de su casa después del cierre.",
+  eyebrow: "Planificación del hogar para 2027",
+  headline: [["Deles a sus clientes anteriores una "], ["imagen más clara", true], [" de su casa en 2027."]],
+  intro: "Deles a sus clientes anteriores un Perfil del Hogar de su firma para entender su casa, confirmar las actualizaciones de sus sistemas, definir prioridades y planificar lo que viene.",
   primaryCta: "Solicitar una demostración de la campaña",
   office: {
     title: "Para su oficina",
     points: [
-      { title: "Regale a los compradores algo útil para todo el año al cerrar.", body: "" },
+      { title: "Deles a sus clientes anteriores un Perfil del Hogar útil todo el año.", body: "" },
       { title: "Invite a sus agentes aliados a compartirlo con sus clientes.", body: "" },
       { title: "Envíe a SuCasa una lista de propietarios.", body: "" },
     ],
@@ -208,8 +196,8 @@ const closingEs: OfferContent = {
   agents: {
     title: [["Opcional: ", true], ["los agentes también pueden participar"]],
     points: [
-      { title: "La participación de los agentes depende de usted", body: "el regalo funciona por sí solo, y también puede invitar a participar a los agentes de sus cierres." },
-      { title: "Los agentes también pueden regalarlo", body: "un agente puede ofrecer el mismo Perfil del Hogar a sus propios clientes anteriores como agradecimiento." },
+      { title: "La participación de los agentes depende de usted", body: "la invitación al Perfil del Hogar funciona por sí sola, y también puede invitar a participar a los agentes de sus cierres." },
+      { title: "Los agentes también pueden ofrecerlo", body: "un agente puede ofrecer el mismo Perfil del Hogar a sus propios clientes anteriores como agradecimiento." },
       { title: "Los agentes entran con la cuenta gratuita estándar de SuCasa", body: "cada agente se registra directamente con SuCasa, en las mismas condiciones que todos. Su firma no compra cuentas de agente." },
     ],
     imageAlt: lenderEs.agents.imageAlt,
@@ -222,7 +210,7 @@ const closingEs: OfferContent = {
       { title: "Los propietarios deciden", body: "Cada propietario decide si activa su Perfil del Hogar." },
     ],
   },
-  closing: { title: "¿Listo para regalar esto a sus compradores anteriores esta Navidad?", body: "Revisaremos su lista juntos y nos encargaremos de la puesta en marcha." },
+  closing: { title: "¿Listo para darles a sus clientes anteriores una imagen más clara para 2027?", body: "Revisaremos su lista juntos y nos encargaremos de la puesta en marcha." },
 };
 delete closingEs.included;
 

@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
 import heroAsset from "@/assets/offer-family-door.jpg.asset.json";
 import agentAsset from "@/assets/offer-agent-partners.jpg.asset.json";
 import teamAsset from "@/assets/offer-team-setup.jpg.asset.json";
@@ -9,13 +8,13 @@ import { LanguageSwitcher } from "@/components/language-switcher";
 import { ChristmasPackages } from "@/components/christmas-packages";
 import { packageCopy } from "@/lib/christmas-package";
 import { useLanguage } from "@/lib/i18n";
-import { OFFER_CONTACT_LINE, christmasOfferEnded, offerDeadlineLine, offerContent, type OfferAudience, type RichText } from "@/lib/christmas-offer-content";
+import { OFFER_CONTACT_LINE, offerContent, type OfferAudience, type RichText } from "@/lib/christmas-offer-content";
 
 const WRAP = "mx-auto w-full max-w-6xl px-5 sm:px-8";
 const H2 = "font-offer-serif text-[2rem] font-semibold leading-[1.1] text-offer-ink sm:text-[2.75rem]";
 
 function Rich({ parts }: { parts: RichText }) {
-  return <>{parts.map(([text, accent], i) => accent ? <span key={i} className="text-offer-red">{text}</span> : <span key={i}>{text}</span>)}</>;
+  return <>{parts.map(([text, accent], i) => accent ? <span key={i} className="text-offer-accent">{text}</span> : <span key={i}>{text}</span>)}</>;
 }
 
 function Points({ points }: { points: { title: string; body: string }[] }) {
@@ -35,17 +34,6 @@ function Points({ points }: { points: { title: string; body: string }[] }) {
 export function ChristmasOfferPage({ audience }: { audience: OfferAudience }) {
   const { language } = useLanguage();
   const c = offerContent(audience, language);
-  const [ended, setEnded] = useState<boolean | null>(null);
-  useEffect(() => {
-    const update = () => setEnded(christmasOfferEnded(new Date()));
-    update();
-    const timer = window.setInterval(update, 1000);
-    window.addEventListener("focus", update);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("focus", update);
-    };
-  }, []);
   const office = c.office ? (
     <section className="border-b border-offer-line bg-offer-ivory">
       <div className={`${WRAP} py-14 md:py-20`}>
@@ -101,7 +89,7 @@ export function ChristmasOfferPage({ audience }: { audience: OfferAudience }) {
               <ol className="space-y-4">
                 {c.setup.steps.map((s, i) => (
                   <li key={s.title} className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-3 rounded-2xl border border-offer-line bg-offer-ivory p-5 sm:grid-cols-[3.5rem_minmax(0,1fr)] sm:p-6">
-                    <span aria-hidden className="font-offer-serif text-4xl font-semibold leading-none text-offer-red">{i + 1}</span>
+                    <span aria-hidden className="font-offer-serif text-4xl font-semibold leading-none text-offer-accent">{i + 1}</span>
                     <div className="min-w-0"><h3 className="text-lg font-semibold text-offer-ink">{s.title}</h3><p className="mt-1 text-base leading-relaxed text-offer-body">{s.body}</p></div>
                   </li>
                 ))}
@@ -136,9 +124,8 @@ export function ChristmasOfferPage({ audience }: { audience: OfferAudience }) {
 
         <section id="packages" className={`scroll-mt-6 bg-background ${c.included ? "border-t border-offer-line" : ""}`}>
           <div className={`${WRAP} flex flex-col items-center py-16 text-center md:py-24`}>
-            <h2 className="max-w-3xl font-offer-serif text-[2.1rem] font-semibold leading-[1.1] text-offer-red sm:text-5xl">{packageCopy(language).title}</h2>
-            <p className="mt-4 min-h-6 text-sm leading-relaxed text-offer-body" aria-live="polite">{ended === null ? null : offerDeadlineLine(language, ended)}</p>
-            <div className="mt-8 w-full"><ChristmasPackages audience={audience} ended={ended} /></div>
+            <h2 className="max-w-3xl font-offer-serif text-[2.1rem] font-semibold leading-[1.1] text-offer-accent sm:text-5xl">{packageCopy(language).title}</h2>
+            <div className="mt-8 w-full"><ChristmasPackages audience={audience} /></div>
             <p className="mt-8 text-sm text-offer-body">{OFFER_CONTACT_LINE}</p>
             <img src={logoAsset.url} alt="SuCasa" loading="lazy" className="mt-10 h-9 w-auto" />
           </div>

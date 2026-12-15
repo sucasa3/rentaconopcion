@@ -493,13 +493,13 @@
   .print-slide { page-break-after: always; break-after: page; }
 }
 
-/* Christmas offer pages (/lenders/offer, /christmas-gift): fixed warm palette from the offer deck. */
+/* Offer pages (/lenders/offer, /christmas-gift): warm white, deep navy text, orange accent. */
 @theme {
   --color-offer-ivory: oklch(0.972 0.012 85);
-  --color-offer-blush: oklch(0.962 0.016 20);
-  --color-offer-ink: oklch(0.23 0.02 50);
-  --color-offer-body: oklch(0.4 0.02 50);
-  --color-offer-red: oklch(0.56 0.17 25);
+  --color-offer-blush: oklch(0.955 0.012 80);
+  --color-offer-ink: oklch(0.25 0.06 255);
+  --color-offer-body: oklch(0.42 0.03 255);
+  --color-offer-accent: oklch(0.618 0.175 35.5);
   --color-offer-line: oklch(0.9 0.02 80);
   --font-offer-serif: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
 }
