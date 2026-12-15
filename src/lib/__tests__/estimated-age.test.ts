@@ -19,3 +19,18 @@ describe("system age known only from the build year", () => {
     expect(components?.earned).toBeLessThan(components?.max ?? 0);
   });
 });
+
+describe("score display when assumed ages lower the score", () => {
+  const now = new Date("2026-12-15");
+
+  it("flags the score as needing confirmation", () => {
+    const result = computeHomeScore({ timeline: buildMaintenanceTimeline(1988, [], now), hasAddress: true });
+    expect(result.explain.assumedPenalty).toBe(true);
+  });
+
+  it("keeps the numeric score when no assumed age is lowering it", () => {
+    // A new home: every age is still estimated, but nothing is near the end of its life.
+    const result = computeHomeScore({ timeline: buildMaintenanceTimeline(2025, [], now), hasAddress: true });
+    expect(result.explain.assumedPenalty).toBe(false);
+  });
+});

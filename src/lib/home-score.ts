@@ -26,6 +26,8 @@ export type HomeScoreResult = {
     overdue: number;
     dueSoon: number;
     toConfirm: number;
+    /** True when a system aged only from the build year is lowering the score. */
+    assumedPenalty: boolean;
     findings: number;
     high: number;
     medium: number;
@@ -191,6 +193,7 @@ export function computeHomeScore(input: HomeScoreInput): HomeScoreResult {
       overdue: overdueKnown.length,
       dueSoon: dueSoonKnown.length,
       toConfirm,
+      assumedPenalty: timeline.some((i) => !known(i) && componentCredit(i) < 1),
       findings: findings.length,
       high,
       medium,

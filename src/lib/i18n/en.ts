@@ -2633,6 +2633,8 @@ export const en = {
   "dash.hero.sqft": "{n} sq ft",
   "dash.score.label": "Home Score",
   "dash.score.preliminary": "Preliminary",
+  "dash.score.needs_confirmation": "Needs confirmation",
+  "dash.score.confirm_explain": "Confirm your system details to make this assessment more accurate.",
   "dash.score.open": "Home Score: see what affects it",
   "dash.score.dialog_title": "Your Home Score",
   "dash.score.dialog_body": "The score is based on the information SuCasa currently has, including maintenance history, inspection findings and available home records.",

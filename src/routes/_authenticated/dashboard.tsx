@@ -162,6 +162,8 @@ function Dashboard() {
   // An age taken only from the year the home was built is still waiting on the homeowner.
   const pendingSystems = systems.filter((item) => item.source === "year_built").length;
   const preliminary = homeScore != null && (pendingSystems > 0 || systems.length === 0);
+  // Assumed ages are pulling the number down: show "Needs confirmation" instead of the number.
+  const needsConfirmation = homeScore?.explain.assumedPenalty === true;
 
   const savedPriority = (cloud?.selectedKeys ?? [])
     .filter((key) => !cloud?.state[key])
@@ -186,7 +188,7 @@ function Dashboard() {
           <HomeHero
             data={heroData}
             facts={record ? { beds: record.property.beds, baths: record.property.baths, sqft: record.property.sqft } : null}
-            badge={<ScoreBadge score={homeScore} preliminary={preliminary} />}
+            badge={<ScoreBadge score={homeScore} preliminary={preliminary} needsConfirmation={needsConfirmation} />}
           />
           {needsAddress ? <CompleteAddressCard compact /> : null}
 
@@ -195,7 +197,7 @@ function Dashboard() {
           <Companion
             firstName={firstName}
             pendingSystems={pendingSystems}
-            score={preliminary ? (homeScore?.score ?? null) : null}
+            score={preliminary && !needsConfirmation ? (homeScore?.score ?? null) : null}
             priority={priority}
           />
 
@@ -225,7 +227,7 @@ function Dashboard() {
 }
 
 /** Compact score on the photo; tapping it keeps the existing explanation. The engine is untouched. */
-function ScoreBadge({ score, preliminary }: { score: HomeScoreResult | null; preliminary: boolean }) {
+function ScoreBadge({ score, preliminary, needsConfirmation }: { score: HomeScoreResult | null; preliminary: boolean; needsConfirmation: boolean }) {
   const { t } = useLanguage();
   return (
     <Dialog>
@@ -236,25 +238,37 @@ function ScoreBadge({ score, preliminary }: { score: HomeScoreResult | null; pre
           className="flex min-h-11 items-center gap-2 rounded-full bg-card py-1.5 pl-3.5 pr-2.5 text-left shadow-elevated transition active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="leading-tight">
-            {preliminary && (
+            {needsConfirmation ? (
+              <span className="block text-[9px] font-bold uppercase tracking-wide text-muted-foreground">{t("dash.score.label")}</span>
+            ) : preliminary ? (
               <span className="block text-[9px] font-bold uppercase tracking-wide text-muted-foreground">{t("dash.score.preliminary")}</span>
-            )}
-            <span className="block text-xs font-bold text-sucasa-navy sm:text-sm">{t("dash.score.label")}</span>
+            ) : null}
+            <span className="block text-xs font-bold text-sucasa-navy sm:text-sm" data-testid="score-badge-label">
+              {needsConfirmation ? t("dash.score.needs_confirmation") : t("dash.score.label")}
+            </span>
           </span>
-          <span className="text-xl font-bold tabular-nums text-sucasa-orange sm:text-2xl">{score ? score.score : "—"}</span>
+          {!needsConfirmation && (
+            <span className="text-xl font-bold tabular-nums text-sucasa-orange sm:text-2xl" data-testid="score-badge-number">{score ? score.score : "—"}</span>
+          )}
           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
         </button>
       </DialogTrigger>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md" closeLabel={t("biz.common.close")}>
         <DialogHeader><DialogTitle>{t("dash.score.dialog_title")}</DialogTitle></DialogHeader>
+        {needsConfirmation && (
+          <div>
+            <p className="text-lg font-bold text-sucasa-navy">{t("dash.score.needs_confirmation")}</p>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{t("dash.score.confirm_explain")}</p>
+          </div>
+        )}
         <p className="text-sm leading-relaxed text-muted-foreground">{t("dash.score.dialog_body")}</p>
         <div className="rounded-lg bg-secondary p-3 text-sm">{t("dash.score.dialog_missing")}</div>
-        {preliminary && <p className="text-sm text-muted-foreground">{t("dash.score.dialog_preliminary")}</p>}
+        {preliminary && !needsConfirmation && <p className="text-sm text-muted-foreground">{t("dash.score.dialog_preliminary")}</p>}
         {score && (
           <ul className="space-y-3">
             {score.breakdown.map((item) => (
               <li key={item.key} className="flex gap-3 text-sm">
-                <span className="font-semibold tabular-nums">{item.earned}/{item.max}</span>
+                <span className="font-semibold tabular-nums">{needsConfirmation && item.key === "components" ? "—" : `${item.earned}/${item.max}`}</span>
                 <span><strong>{t(`dash.score.b.${item.key}` as TranslationKey)}</strong><span className="block text-muted-foreground">{scoreDetail(item.key, score.explain, t)}</span></span>
               </li>
             ))}

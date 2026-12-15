@@ -2674,6 +2674,8 @@ export const es: Dictionary = {
   "dash.hero.sqft": "{n} pies²",
   "dash.score.label": "Puntaje del hogar",
   "dash.score.preliminary": "Preliminar",
+  "dash.score.needs_confirmation": "Requiere confirmación",
+  "dash.score.confirm_explain": "Confirma los detalles de tus sistemas para que esta evaluación sea más precisa.",
   "dash.score.open": "Puntaje del hogar: mira qué lo afecta",
   "dash.score.dialog_title": "El puntaje de tu hogar",
   "dash.score.dialog_body": "El puntaje se basa en la información que SuCasa tiene hoy: historial de mantenimiento, hallazgos de inspección y registros disponibles de la casa.",
