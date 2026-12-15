@@ -140,3 +140,10 @@ Source: uploaded spec "Your findings identify the gap. Implement the mixed-list 
 - [ ] Roster request is about 1.2s slower in preview (cached-record read plus sequential scope lookups) — waiting on a decision to optimize the shared scope lookup
 - [ ] Agent-book client search still uses the loan-derived estimate (unknowns no longer shown as 0) — canonical alignment not requested yet
 
+
+## 2027 homeowner-planning offer (Dec 15, 2026)
+- [x] Deadline and date-based checkout cutoff removed; both pages, dialogs, thank-you page, payment descriptions and onboarding email reworded in English and Spanish; red accents replaced with navy and orange
+- [x] Checked both pages at phone and desktop size in both languages; one test-mode Starter purchase reached a paid order, one draft campaign (500 activations) and one sent onboarding email
+- [x] Database: purchased campaigns are now named "Homeowner planning — [office]" (migration 0061, applied)
+- [ ] Package name "Client Gift" and the homeowner invitation subject "A gift for your home from …" still use the word gift — waiting on Neil's decision
+- [ ] Website changes are not published; live Stripe products are created on the first live purchase

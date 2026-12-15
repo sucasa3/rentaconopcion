@@ -428,6 +428,13 @@
       "when": 1797352264149,
       "tag": "0060_allow_confirmed_home_system_action",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797353927625,
+      "tag": "0061_rename_purchased_campaign_label",
+      "breakpoints": true
     }
   ]
 }

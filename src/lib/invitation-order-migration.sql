@@ -100,7 +100,7 @@ BEGIN
   INSERT INTO public.invitation_firms (name, office_type) VALUES (o.office_name, o.office_type) RETURNING id INTO v_firm;
   -- The intake limit starts at the package size; listing homeowners never uses the activation allowance.
   INSERT INTO public.invitation_campaigns (firm_id, name, household_capacity, package_key, term_starts_on)
-  VALUES (v_firm, CASE WHEN o.livemode THEN '' ELSE '[TEST] ' END || 'Christmas gift — ' || o.office_name,
+  VALUES (v_firm, CASE WHEN o.livemode THEN '' ELSE '[TEST] ' END || 'Homeowner planning — ' || o.office_name,
           p.activation_allowance, o.package_key, v_start)
   RETURNING id, expires_on INTO v_campaign, v_end;
   UPDATE public.invitation_package_orders
