@@ -210,3 +210,34 @@ export function stripQuestions(text: string): string {
 export function isGoalActionKey(key: string): boolean {
   return key.startsWith("goal:");
 }
+
+/**
+ * The one question worth asking after the goals, or null. Selected goals are
+ * never asked for again in other words; a question appears only when its
+ * answer changes which first steps are suggested (selling versus renting).
+ */
+export function firstRunFollowUp(goals: readonly FirstRunGoal[]): "move_initial" | null {
+  return goals.includes("build_wealth") && goals.includes("prepare_to_move") ? "move_initial" : null;
+}
+
+/**
+ * What finishing the walkthrough saves. The recommended first steps become the
+ * priorities only when the homeowner has none saved; otherwise the saved
+ * priorities (and the items behind them) are kept and `selectedKeys` is left
+ * out so the stored selection is not replaced.
+ */
+export function firstRunPlanSave(input: {
+  proposed: readonly PlanItem[];
+  planItems: readonly PlanItem[];
+  savedItems: readonly PlanItem[];
+  savedKeys: readonly string[];
+}): { items: PlanItem[]; selectedKeys?: string[] } {
+  const keep = input.savedKeys.length > 0;
+  const lead = keep
+    ? input.savedItems.filter((item) => input.savedKeys.includes(item.key))
+    : input.proposed.filter((item) => isGoalActionKey(item.key));
+  const merged = new Map<string, PlanItem>();
+  for (const item of [...lead, ...input.planItems]) merged.set(item.key, item);
+  const items = [...merged.values()].slice(0, 30);
+  return keep ? { items } : { items, selectedKeys: input.proposed.map((item) => item.key) };
+}

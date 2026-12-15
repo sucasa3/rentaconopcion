@@ -250,7 +250,7 @@ export function HomePlanSection({ mode = "rest" }: { mode?: "priorities" | "rest
             <Link
               to="/assistant"
               search={{ topic: item.actionTopic ?? item.title }}
-              className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-soft transition active:scale-[0.99]"
+              className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-soft transition active:scale-[0.99]"
             >
               {t("care.priorities.continue")}
               <ChevronRight className="h-4 w-4" />
@@ -258,7 +258,7 @@ export function HomePlanSection({ mode = "rest" }: { mode?: "priorities" | "rest
           ) : item.actionPath ? (
             <Link
               to={item.actionPath}
-              className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-soft transition active:scale-[0.99]"
+              className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-soft transition active:scale-[0.99]"
             >
               {t("fr.plan.open_action")}
               <ChevronRight className="h-4 w-4" />
@@ -267,7 +267,7 @@ export function HomePlanSection({ mode = "rest" }: { mode?: "priorities" | "rest
             <Link
               to="/request"
               search={{ category: slug, description: item.title } as never}
-              className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-soft transition active:scale-[0.99]"
+              className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-soft transition active:scale-[0.99]"
             >
               {t("plan.take_care")}
               <ChevronRight className="h-4 w-4" />

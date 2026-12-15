@@ -201,6 +201,9 @@ function Dashboard() {
             priority={priority}
           />
 
+          {/* The navy card is already asking for the review when no priority is saved. */}
+          {pendingSystems > 0 && priority?.selected && userId ? <SystemsNotice userId={userId} /> : null}
+
           {/* On the page itself (not inside the mobile More sheet) so every homeowner can replay it. */}
           <div className="flex justify-end">
             <HomeownerFirstRun
@@ -385,6 +388,48 @@ function Companion({ firstName, pendingSystems, score, priority }: { firstName: 
       {confirming && score != null && (
         <p className="mt-4 text-xs leading-relaxed text-primary-foreground/65 sm:text-sm">{t("dash.ai.prelim_note", { score })}</p>
       )}
+    </section>
+  );
+}
+
+/** A gentle, dismissible nudge to the existing system review. "Maybe later" hides it for a week on this device. */
+function SystemsNotice({ userId }: { userId: string }) {
+  const { t } = useLanguage();
+  const storageKey = `sucasa.systems_notice.${userId}`;
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    try {
+      const until = Number(window.localStorage.getItem(storageKey) ?? 0);
+      setShow(!(until > Date.now()));
+    } catch {
+      setShow(true);
+    }
+  }, [storageKey]);
+  if (!show) return null;
+  const later = () => {
+    try {
+      window.localStorage.setItem(storageKey, String(Date.now() + 7 * 24 * 60 * 60 * 1000));
+    } catch {
+      /* storage unavailable: hidden for this visit only */
+    }
+    setShow(false);
+  };
+  return (
+    <section className="rounded-3xl border border-surface-intelligence-border bg-surface-intelligence p-4 sm:p-5">
+      <div className="flex items-start gap-3">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-card">
+          <Sparkles className="h-4 w-4 text-intelligence-accent" />
+        </span>
+        <p className="min-w-0 text-sm leading-relaxed text-foreground">{t("dash.systems_notice.body")}</p>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+        <Button variant="ghost" className="min-h-11 rounded-full" onClick={later}>
+          {t("dash.systems_notice.later")}
+        </Button>
+        <Button asChild className="min-h-11 rounded-full">
+          <Link to="/home-care" search={{ open: "systems", review: "all" }}>{t("care.review_systems")}</Link>
+        </Button>
+      </div>
     </section>
   );
 }

@@ -1,18 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Compass,
-  Home,
-  Loader2,
-  Send,
-  Sparkles,
-  X,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Compass, Home, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { useLanguage, type TranslationKey } from "@/lib/i18n";
@@ -20,7 +10,6 @@ import { en } from "@/lib/i18n/en";
 import type { HomeRecord } from "@/lib/home-record";
 import { buildHomePlan, type PlanItem } from "@/lib/home-plan";
 import { getHomePlanCloud, saveHomePlan } from "@/lib/home-plan.functions";
-import { askAssistant } from "@/lib/assistant.functions";
 import {
   FIRST_RUN_GOALS,
   pickDiscoveries,
@@ -31,25 +20,22 @@ import {
 } from "@/lib/first-run";
 import {
   FIRST_RUN_QUICK_REPLIES,
-  detectFirstRunIntent,
-  detectFirstRunPriority,
-  rentalCashflowInputs,
-  type FirstRunPriority,
-  detectFirstRunUncertainty,
-  nextFirstRunQuestion,
+  firstRunFollowUp,
+  firstRunPlanSave,
   proposeFirstRunActions,
-  stripQuestions,
+  rentalCashflowInputs,
   type FirstRunActionSuggestion,
   type FirstRunIntent,
-  type FirstRunQuestionId,
 } from "@/lib/first-run-actions";
 
-type StepId = "welcome" | "goals" | "conversation" | "plan";
-type ChatMessage = { role: "user" | "assistant"; content: string };
+type StepId = "welcome" | "goals" | "question" | "summary";
+type MoveAnswer = "sell" | "rent" | "exploring";
 
-const STEPS: StepId[] = ["welcome", "goals", "conversation", "plan"];
-
-/** Welcome → goals → one compact conversation → selectable Home Plan actions. */
+/**
+ * Welcome → goals → (one question, only when it changes the first steps) →
+ * a short personal summary. Priorities are saved automatically; nothing here
+ * calls a model.
+ */
 export function HomeownerFirstRun({
   userId,
   firstName,
@@ -66,21 +52,11 @@ export function HomeownerFirstRun({
   const { t, language } = useLanguage();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const runId = useRef(0);
 
   const [open, setOpen] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [goals, setGoals] = useState<FirstRunGoal[]>([]);
-  const [conversation, setConversation] = useState<ChatMessage[]>([]);
-  const [intent, setIntent] = useState<FirstRunIntent>(null);
-  const [exploring, setExploring] = useState(false);
-  const [priority, setPriority] = useState<FirstRunPriority>(null);
-  const [done, setDone] = useState(false);
-  const [questionId, setQuestionId] = useState<FirstRunQuestionId>("initial");
-  const [draft, setDraft] = useState("");
-  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiFailed, setAiFailed] = useState(false);
+  const [answer, setAnswer] = useState<MoveAnswer | null>(null);
   const [busy, setBusy] = useState(false);
 
   const fetchCloud = useServerFn(getHomePlanCloud);
@@ -91,7 +67,6 @@ export function HomeownerFirstRun({
     enabled: !!userId,
   });
   const save = useServerFn(saveHomePlan);
-  const ask = useServerFn(askAssistant);
 
   // Opens by itself only for a homeowner who has never had a plan saved and
   // has not seen this on the device. Replay is always manual thereafter.
@@ -111,13 +86,20 @@ export function HomeownerFirstRun({
     [record, hasHome, plan, goals],
   );
   const allItems = plan ? [...plan.next90Days, ...plan.next12Months, ...plan.next3to5Years] : [];
-  const suggestions = useMemo(
-    () => proposeFirstRunActions(plan, goals, intent, exploring, priority),
-    [plan, goals, intent, exploring, priority],
-  );
 
-  const step = STEPS[Math.min(stepIndex, STEPS.length - 1)] ?? "welcome";
-  const isLast = step === "plan";
+  // The goals already say what the homeowner wants; a question is asked only
+  // when its answer changes which first steps are suggested.
+  const followUp = firstRunFollowUp(goals);
+  const steps: StepId[] = followUp ? ["welcome", "goals", "question", "summary"] : ["welcome", "goals", "summary"];
+  const step = steps[Math.min(stepIndex, steps.length - 1)] ?? "welcome";
+  const isLast = step === "summary";
+
+  const intent: FirstRunIntent = followUp && (answer === "sell" || answer === "rent") ? answer : null;
+  const exploring = !!followUp && answer === "exploring";
+  const suggestions = useMemo(
+    () => proposeFirstRunActions(plan, goals, intent, exploring),
+    [plan, goals, intent, exploring],
+  );
 
   const money = (n: number) =>
     new Intl.NumberFormat(language === "es" ? "es-US" : "en-US", {
@@ -130,8 +112,7 @@ export function HomeownerFirstRun({
     return k in en ? t(k as TranslationKey) : fallback;
   };
 
-  function discoveryText(discovery: Discovery | undefined): string {
-    if (!discovery) return t("fr.disc.none");
+  function discoveryText(discovery: Discovery): string {
     const vars: Record<string, string | number> = { ...discovery.vars };
     for (const k of ["amount", "low", "high"]) {
       const value = vars[k];
@@ -144,7 +125,7 @@ export function HomeownerFirstRun({
         )
         .join(", ");
     }
-    return `${t(`fr.disc.${discovery.id}.title`, vars)} ${t(`fr.disc.${discovery.id}.body`, vars)}`;
+    return `${t(`fr.disc.${discovery.id}.title`, vars)}. ${t(`fr.disc.${discovery.id}.body`, vars)}`;
   }
 
   function materialize(suggestion: FirstRunActionSuggestion): PlanItem {
@@ -207,237 +188,57 @@ export function HomeownerFirstRun({
     return item;
   }
 
-  const materializeAll = (items: FirstRunActionSuggestion[]) => items.map(materialize);
-  const proposedItems = materializeAll(suggestions);
-  const selectedItems = proposedItems.filter((item) => selectedKeys.includes(item.key));
-  const replyCount = conversation.filter((message) => message.role === "user").length;
-  const moveGoals = goals.includes("build_wealth") && goals.includes("prepare_to_move");
-  const quickReplies = done ? [] : FIRST_RUN_QUICK_REPLIES[questionId];
+  const proposedItems = suggestions.map(materialize);
+  // Priorities the homeowner already saved are never replaced by a replay.
+  const savedKeys = cloud?.selectedKeys ?? [];
+  const keepsSaved = savedKeys.length > 0;
 
   function start() {
-    runId.current += 1;
     setGoals(userId ? (readFirstRun(userId)?.goals ?? []) : []);
-    setConversation([]);
-    setIntent(null);
-    setExploring(false);
-    setPriority(null);
-    setDone(false);
-    setQuestionId("initial");
-    setDraft("");
-    setSelectedKeys([]);
-    setAiFailed(false);
-    setAiBusy(false);
+    setAnswer(null);
     setStepIndex(0);
     setOpen(true);
   }
 
   function close(completed: boolean) {
-    runId.current += 1;
     if (userId) writeFirstRun(userId, goals, completed);
     setOpen(false);
     setStepIndex(0);
-    setAiBusy(false);
   }
 
-  const firstQuestion: FirstRunQuestionId = moveGoals ? "move_initial" : "initial";
-
-  /** The assistant's acknowledgment (questions removed) followed by SuCasa's own question. */
-  function withQuestion(text: string, question: FirstRunQuestionId): string {
-    return [stripQuestions(text), t(`fr.conv.${question}`)].filter(Boolean).join("\n\n");
-  }
-
-  // The assistant only acknowledges; the app chooses the next question so the
-  // quick answers always match it. The latest answer and the recent exchange
-  // come first so the length cap can never cut them off.
-  function conversationPrompt(
-    history: ChatMessage[],
-    question: FirstRunQuestionId,
-    nextIntent: FirstRunIntent,
-    uncertain: boolean,
-  ): string {
-    const latest = history[history.length - 1];
-    const earlier = history
-      .slice(0, -1)
-      .slice(-3)
-      .map((message) => `${message.role}: ${message.content.slice(-160)}`)
-      .join("\n");
-    const goalText = goals.map((goal) => t(`fr.goal.${goal}`)).join(", ") || "None selected";
-    const p = record?.property;
-    const property = [
-      p?.address ? `Address: ${p.address}` : null,
-      p?.yearBuilt ? `Year built: ${p.yearBuilt}` : null,
-      record?.financial.value.value != null
-        ? `Estimated value: ${money(record.financial.value.value)}`
-        : null,
-      `Relevant insight: ${discoveryText(discoveries[0])}`,
-    ]
-      .filter(Boolean)
-      .join("; ")
-      .slice(0, 300);
-    return [
-      "SuCasa first-run conversation. One request, one response.",
-      language === "es" ? "Respond entirely in Spanish." : "Respond entirely in English.",
-      latest
-        ? `In at most two short sentences, acknowledge the homeowner's latest answer specifically: "${latest.content.slice(0, 300)}"`
-        : "In at most two short sentences, share the relevant property insight.",
-      `Do not ask any question. SuCasa adds the next question itself: "${t(`fr.conv.${question}`)}"`,
-      uncertain
-        ? "The homeowner is undecided and only exploring. Say that is fine. Do not assume a move, tenants, a move date or a deadline."
-        : nextIntent
-          ? `The homeowner is considering ${nextIntent === "sell" ? "selling" : "keeping the home as a rental"}. Treat it as an option they are weighing, not a decision.`
-          : "",
-      "Do not offer a full plan, schedule anything, claim to save anything, or turn estimated system ages into confirmed installation dates or remaining-life predictions. Label estimates.",
-      earlier ? `Earlier conversation:\n${earlier}` : "",
-      `Goals: ${goalText}`,
-      `Authorized property snapshot: ${property}`,
-    ]
-      .filter(Boolean)
-      .join("\n")
-      .slice(0, 1000);
-  }
-
-  async function beginConversation() {
-    const id = runId.current;
-    setStepIndex(2);
-    setConversation([]);
-    setIntent(null);
-    setExploring(false);
-    setPriority(null);
-    setDone(false);
-    setQuestionId(firstQuestion);
-    setAiFailed(false);
-    setAiBusy(true);
-    let text = discoveryText(discoveries[0]);
-    let failed = false;
-    try {
-      const { answer } = await ask({
-        data: { question: conversationPrompt([], firstQuestion, null, false) },
-      });
-      text = answer;
-    } catch {
-      failed = true;
-    }
-    if (runId.current !== id) return;
-    setConversation([{ role: "assistant", content: withQuestion(text, firstQuestion) }]);
-    setAiFailed(failed);
-    setAiBusy(false);
-  }
-
-  function showPlan(
-    nextIntent: FirstRunIntent = intent,
-    nextExploring: boolean = exploring,
-    nextPriority: FirstRunPriority = priority,
-  ) {
-    const items = materializeAll(proposeFirstRunActions(plan, goals, nextIntent, nextExploring, nextPriority));
-    setSelectedKeys(items.map((item) => item.key));
-    setStepIndex(3);
-  }
-
-  /** Records an answer and everything the plan reads from it, without any assistant call. */
-  function absorb(content: string, explicitIntent?: Exclude<FirstRunIntent, null>) {
-    const nextIntent = explicitIntent ?? detectFirstRunIntent(content) ?? intent;
-    // A sell or rental answer is a lean, not a commitment; "just exploring"
-    // stays in force until the homeowner names a path again.
-    const uncertain = !explicitIntent && detectFirstRunUncertainty(content);
-    const nextExploring = uncertain || (exploring && nextIntent === intent);
-    const nextPriority = detectFirstRunPriority(content) ?? priority;
-    const nextMessages: ChatMessage[] = [...conversation, { role: "user", content }];
-    setConversation(nextMessages);
-    setIntent(nextIntent);
-    setExploring(nextExploring);
-    setPriority(nextPriority);
-    setDraft("");
-    setAiFailed(false);
-    return { nextIntent, uncertain, nextExploring, nextPriority, nextMessages };
-  }
-
-  /** Text typed but not sent still counts: it is recorded before the plan opens. */
-  function openPlan() {
-    if (aiBusy) return;
-    const content = draft.trim();
-    if (!content) return showPlan();
-    const { nextIntent, nextExploring, nextPriority } = absorb(content);
-    showPlan(nextIntent, nextExploring, nextPriority);
-  }
-
-  async function sendReply(text: string, explicitIntent?: Exclude<FirstRunIntent, null>) {
-    const content = text.trim();
-    if (!content || aiBusy) return;
-    const id = runId.current;
-    const { nextIntent, uncertain, nextExploring, nextPriority, nextMessages } = absorb(content, explicitIntent);
-
-    // The opening question plus at most two follow-ups; no decorative summary call.
-    const question = done
-      ? null
-      : nextFirstRunQuestion({
-          answered: questionId,
-          intent: nextIntent,
-          uncertain,
-          priorReplies: replyCount,
-        });
-    if (!question) {
-      // The last answer is acknowledged in SuCasa's own words (no assistant
-      // call) so the homeowner sees what it changed before opening the plan.
-      const ack = [
-        nextPriority ? t("fr.conv.ack_cashflow") : t("fr.conv.ack_done"),
-        nextExploring ? t("fr.conv.ack_undecided") : "",
-        t("fr.conv.ack_ready"),
-      ]
-        .filter(Boolean)
-        .join(" ");
-      setConversation([...nextMessages, { role: "assistant", content: ack }]);
-      setDone(true);
-      return;
-    }
-
-    setQuestionId(question);
-    setAiBusy(true);
-    let answer = "";
-    let failed = false;
-    try {
-      ({ answer } = await ask({
-        data: { question: conversationPrompt(nextMessages, question, nextIntent, nextExploring) },
-      }));
-    } catch {
-      failed = true;
-    }
-    if (runId.current !== id) return;
-    setConversation((current) => [...current, { role: "assistant", content: withQuestion(answer, question) }]);
-    setAiFailed(failed);
-    setAiBusy(false);
-  }
-
-  async function activate() {
-    if (selectedItems.length === 0) return;
+  async function finish() {
     setBusy(true);
     try {
-      const selectedGoalItems = selectedItems.filter((item) => item.key.startsWith("goal:"));
-      const merged = new Map<string, PlanItem>();
-      for (const item of [...selectedGoalItems, ...allItems]) merged.set(item.key, item);
+      const { items, selectedKeys } = firstRunPlanSave({
+        proposed: proposedItems,
+        planItems: allItems,
+        savedItems: cloud?.items ?? [],
+        savedKeys,
+      });
       await save({
         data: {
           sourceHash: plan?.sourceHash ?? "first-run-goals",
           language,
           homeCity: record?.property.address ?? null,
           yearBuilt: record?.property.yearBuilt ?? null,
-          items: [...merged.values()],
-          selectedKeys: selectedItems.map((item) => item.key),
+          items,
+          ...(selectedKeys ? { selectedKeys } : {}),
         },
       });
       await queryClient.invalidateQueries({ queryKey: ["home-plan-cloud"] });
-      toast.success(t("fr.plan.activated"));
       close(true);
-      navigate({ to: "/home-care", hash: "priorities" });
+      // Home, from the top: priorities and maintenance stay one tap away in Care.
+      await navigate({ to: "/dashboard" });
+      window.scrollTo({ top: 0 });
     } catch {
-      toast.error(t("fr.plan.failed"));
+      toast.error(t("fr.sum.failed"));
     } finally {
       setBusy(false);
     }
   }
 
-  async function next() {
-    if (step === "goals") return beginConversation();
-    if (isLast) return activate();
+  function next() {
+    if (isLast) return void finish();
     setStepIndex((index) => index + 1);
   }
 
@@ -479,7 +280,7 @@ export function HomeownerFirstRun({
                 </span>
                 <p className="truncate text-sm font-semibold text-sucasa-navy">SuCasa</p>
                 <p className="shrink-0 text-xs text-muted-foreground">
-                  {t("fr.step", { n: stepIndex + 1, total: STEPS.length })}
+                  {t("fr.step", { n: Math.min(stepIndex, steps.length - 1) + 1, total: steps.length })}
                 </p>
               </div>
               <button
@@ -491,7 +292,7 @@ export function HomeownerFirstRun({
               </button>
             </div>
             <div className="flex gap-1.5 px-5 pt-3">
-              {STEPS.map((item, index) => (
+              {steps.map((item, index) => (
                 <span
                   key={item}
                   className={`h-1 flex-1 rounded-full ${index <= stepIndex ? "bg-action-primary" : "bg-muted"}`}
@@ -573,143 +374,94 @@ export function HomeownerFirstRun({
                 </div>
               )}
 
-              {step === "conversation" && (
+              {step === "question" && followUp && (
                 <div>
-                  <Say title={t("fr.conv.title")} />
-                  <div className="mt-4 space-y-3" aria-live="polite">
-                    {conversation.map((message, index) => (
-                      <div
-                        key={`${message.role}-${index}`}
-                        className={`whitespace-pre-line rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-                          message.role === "assistant"
-                            ? "border border-surface-intelligence-border bg-surface-intelligence text-foreground"
-                            : "ml-8 bg-action-primary text-action-primary-foreground"
-                        }`}
-                      >
-                        {message.content}
-                      </div>
-                    ))}
-                    {aiBusy && (
-                      <div className="flex items-center gap-2 rounded-2xl border border-border px-4 py-3 text-sm text-muted-foreground">
-                        <Loader2 className="h-4 w-4 animate-spin" /> {t("fr.conv.thinking")}
-                      </div>
-                    )}
-                  </div>
-                  {aiFailed && (
-                    <p role="status" className="mt-3 rounded-xl bg-secondary p-3 text-xs leading-relaxed text-muted-foreground">
-                      {t("fr.conv.failed")}
-                    </p>
-                  )}
-
-                  {!aiBusy && conversation[conversation.length - 1]?.role === "assistant" && quickReplies.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {quickReplies.map((reply) => (
-                        <QuickReply
+                  <Say title={t(`fr.conv.${followUp}`)} body={t("fr.conv.move_why")} />
+                  <div className="mt-4 grid gap-2">
+                    {FIRST_RUN_QUICK_REPLIES[followUp].map((reply) => {
+                      const active = answer === reply;
+                      return (
+                        <button
                           key={reply}
-                          onClick={() =>
-                            sendReply(
-                              t(`fr.conv.${reply}` as TranslationKey),
-                              reply === "sell" || reply === "rent" ? reply : undefined,
-                            )
-                          }
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            setAnswer(reply as MoveAnswer);
+                            setStepIndex((index) => index + 1);
+                          }}
+                          className={`min-h-12 rounded-2xl border px-4 py-3 text-left text-sm font-medium transition ${
+                            active
+                              ? "border-action-primary bg-surface-intelligence text-sucasa-navy"
+                              : "border-border hover:bg-secondary"
+                          }`}
                         >
                           {t(`fr.conv.${reply}` as TranslationKey)}
-                        </QuickReply>
-                      ))}
-                    </div>
-                  )}
-
-                  <form
-                    className="mt-4 flex items-end gap-2"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void sendReply(draft);
-                    }}
-                  >
-                    <label className="min-w-0 flex-1">
-                      <span className="sr-only">{t("fr.conv.placeholder")}</span>
-                      <textarea
-                        value={draft}
-                        onChange={(event) => setDraft(event.target.value)}
-                        placeholder={t("fr.conv.placeholder")}
-                        rows={2}
-                        maxLength={400}
-                        disabled={aiBusy}
-                        className="block w-full resize-none rounded-2xl border border-input bg-background px-3 py-2.5 text-base outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
-                      />
-                    </label>
-                    <button
-                      type="submit"
-                      aria-label={t("fr.conv.send")}
-                      disabled={aiBusy || !draft.trim()}
-                      className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-action-primary text-action-primary-foreground disabled:opacity-50"
-                    >
-                      <Send className="h-4 w-4" />
-                    </button>
-                  </form>
-                  <button
-                    type="button"
-                    onClick={openPlan}
-                    className="mt-2 min-h-9 text-xs font-medium text-muted-foreground underline-offset-4 hover:underline"
-                  >
-                    {t("fr.conv.skip_question")}
-                  </button>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
-              {step === "plan" && (
+              {step === "summary" && (
                 <div>
-                  <Say title={t("fr.plan.title")} body={t("fr.plan.body")} />
+                  <Say
+                    title={firstName ? t("fr.sum.title", { name: firstName }) : t("fr.sum.title_noname")}
+                    body={goals.length > 0 ? t("fr.sum.body") : t("fr.sum.body_no_goals")}
+                  />
+                  {goals.length > 0 && (
+                    <ul className="mt-4 space-y-2">
+                      {goals.slice(0, 4).map((goal) => (
+                        <li key={goal} className="flex gap-2.5 text-sm leading-relaxed">
+                          <Check className="mt-1 h-4 w-4 shrink-0 text-action-primary" />
+                          <span className="min-w-0">{t(`fr.sum.goal.${goal}`)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {exploring && (
                     <p className="mt-3 rounded-xl bg-secondary p-3 text-xs leading-relaxed text-muted-foreground">
                       {t("fr.plan.exploring")}
                     </p>
                   )}
-                  <ol className="mt-4 space-y-2">
-                    {proposedItems.map((item, index) => {
-                      const selected = selectedKeys.includes(item.key);
-                      return (
-                        <li key={item.key}>
-                          <button
-                            type="button"
-                            aria-pressed={selected}
-                            onClick={() =>
-                              setSelectedKeys((current) =>
-                                selected ? current.filter((key) => key !== item.key) : [...current, item.key],
-                              )
-                            }
-                            className={`flex w-full gap-3 rounded-2xl border p-4 text-left transition ${
-                              selected ? "border-action-primary bg-surface-intelligence" : "border-border hover:bg-secondary"
-                            }`}
-                          >
-                            <span
-                              className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${
-                                selected
-                                  ? "bg-action-primary text-action-primary-foreground"
-                                  : "bg-secondary text-muted-foreground"
-                              }`}
-                            >
-                              {selected ? <Check className="h-3.5 w-3.5" /> : index + 1}
+
+                  <div className="mt-4 rounded-2xl border border-surface-intelligence-border bg-surface-intelligence p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      {t("fr.sum.records")}
+                    </p>
+                    {discoveries.length > 0 ? (
+                      <ul className="mt-2 space-y-2">
+                        {discoveries.slice(0, 2).map((discovery) => (
+                          <li key={discovery.id} className="text-sm leading-relaxed">
+                            {discoveryText(discovery)}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-2 text-sm leading-relaxed">{t("fr.disc.none")}</p>
+                    )}
+                  </div>
+
+                  <div className="mt-4">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      {t("fr.sum.priorities")}
+                    </p>
+                    {keepsSaved ? (
+                      <p className="mt-2 text-sm leading-relaxed">{t("fr.sum.priorities_kept")}</p>
+                    ) : (
+                      <ol className="mt-2 space-y-1.5">
+                        {proposedItems.map((item, index) => (
+                          <li key={item.key} className="flex gap-2.5 text-sm leading-snug">
+                            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-secondary text-[11px] font-semibold text-muted-foreground">
+                              {index + 1}
                             </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block text-sm font-semibold leading-snug">{item.title}</span>
-                              <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{item.why}</span>
-                              <span className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium text-sucasa-navy">
-                                <span>{t(`fr.plan.h.${item.horizon}`)}</span>
-                                {item.actionPath && <span>{t("fr.plan.open_action")}</span>}
-                                {item.costBand && item.costBand.high > 0 && (
-                                  <span className="text-muted-foreground">
-                                    {t("fr.plan.cost", { low: money(item.costBand.low), high: money(item.costBand.high) })}
-                                  </span>
-                                )}
-                              </span>
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                  <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{t("fr.plan.note")}</p>
+                            <span className="min-w-0 font-medium">{item.title}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                    <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{t("fr.sum.note")}</p>
+                  </div>
                 </div>
               )}
             </div>
@@ -717,8 +469,8 @@ export function HomeownerFirstRun({
             <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
               <button
                 onClick={() => (stepIndex === 0 ? close(false) : setStepIndex((index) => index - 1))}
-                disabled={busy || aiBusy}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
+                disabled={busy}
+                className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
               >
                 {stepIndex === 0 ? (
                   t("fr.skip")
@@ -728,45 +480,26 @@ export function HomeownerFirstRun({
                   </>
                 )}
               </button>
-              {step === "conversation" ? (
-                <button
-                  onClick={openPlan}
-                  disabled={aiBusy}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-action-primary px-5 text-sm font-semibold text-action-primary-foreground disabled:opacity-50"
-                >
-                  {t("fr.conv.show_plan")} <ArrowRight className="h-4 w-4" />
-                </button>
-              ) : (
-                <button
-                  onClick={next}
-                  disabled={busy || aiBusy || (isLast && selectedItems.length === 0)}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-action-primary px-5 text-sm font-semibold text-action-primary-foreground disabled:opacity-50"
-                >
-                  {isLast
-                    ? busy
-                      ? t("fr.plan.activating")
-                      : t("fr.plan.activate")
-                    : t("common.continue")}
-                  {!isLast && <ArrowRight className="h-4 w-4" />}
-                </button>
-              )}
+              <button
+                onClick={next}
+                disabled={busy}
+                className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-action-primary px-5 text-sm font-semibold text-action-primary-foreground disabled:opacity-50"
+              >
+                {isLast ? (
+                  busy ? t("fr.plan.activating") : t("fr.sum.cta")
+                ) : step === "question" && !answer ? (
+                  t("fr.conv.skip_question")
+                ) : (
+                  <>
+                    {t("common.continue")} <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </button>
             </div>
           </div>
         </div>
       )}
     </>
-  );
-}
-
-function QuickReply({ children, onClick }: { children: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="min-h-10 rounded-full border border-action-primary bg-card px-4 text-sm font-medium text-sucasa-navy hover:bg-surface-intelligence"
-    >
-      {children}
-    </button>
   );
 }
 

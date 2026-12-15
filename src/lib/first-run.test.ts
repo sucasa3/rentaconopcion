@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { PlanItem } from "@/lib/home-plan";
 import { assembleHomeRecord } from "@/lib/home-record";
 import { buildHomePlan } from "@/lib/home-plan";
 import { pickDiscoveries, pickPlanItems, pickQuestions } from "@/lib/first-run";
@@ -11,6 +12,8 @@ import {
   rentalCashflowInputs,
   proposeFirstRunActions,
   stripQuestions,
+  firstRunFollowUp,
+  firstRunPlanSave,
 } from "@/lib/first-run-actions";
 
 const now = new Date("2026-12-14T12:00:00Z");
@@ -121,5 +124,50 @@ describe("first-run rules", () => {
     const some = rentalCashflowInputs({ value: 400000, taxAmount: null, loanBalance: 250000, rate: null });
     expect(some.known).toEqual(["value", "balance"]);
     expect(some.missing).toEqual(["rent", "payment", "insurance", "hoa", "upkeep", "vacancy", "tax", "rate"]);
+  });
+
+  it("asks a follow-up only when the answer changes the suggested steps", () => {
+    expect(firstRunFollowUp(["build_wealth", "reduce_expenses"])).toBeNull();
+    expect(firstRunFollowUp(["stay_ahead_maintenance"])).toBeNull();
+    expect(firstRunFollowUp([])).toBeNull();
+    expect(firstRunFollowUp(["build_wealth", "prepare_to_move"])).toBe("move_initial");
+  });
+
+  it("saves recommended priorities automatically but never replaces saved ones", () => {
+    const item = (key: string): PlanItem => ({
+      key,
+      title: key,
+      why: key,
+      horizon: "next90Days",
+      costBand: null,
+      urgency: "low",
+      category: null,
+      source: "review",
+    });
+    const proposed = [item("goal:review_money"), item("seasonal:gutters"), item("component:roof")];
+    const planItems = [item("seasonal:gutters"), item("component:roof"), item("component:hvac")];
+
+    const fresh = firstRunPlanSave({ proposed, planItems, savedItems: [], savedKeys: [] });
+    expect(fresh.selectedKeys).toEqual(["goal:review_money", "seasonal:gutters", "component:roof"]);
+    expect(fresh.items.map((i) => i.key)).toEqual([
+      "goal:review_money",
+      "seasonal:gutters",
+      "component:roof",
+      "component:hvac",
+    ]);
+
+    const kept = firstRunPlanSave({
+      proposed,
+      planItems,
+      savedItems: [item("goal:sell_records"), item("component:hvac"), item("old:unselected")],
+      savedKeys: ["goal:sell_records", "component:hvac"],
+    });
+    expect(kept.selectedKeys).toBeUndefined();
+    expect(kept.items.map((i) => i.key)).toEqual([
+      "goal:sell_records",
+      "component:hvac",
+      "seasonal:gutters",
+      "component:roof",
+    ]);
   });
 });
