@@ -101,7 +101,7 @@ export function computePlanSourceHash(record: HomeRecord): string {
     record.property.addressNormalized ?? record.property.address,
     record.property.yearBuilt,
     record.physical.timeline
-      .map((t) => `${t.key}:${t.installedYear}:${t.status}`)
+      .map((t) => `${t.key}:${t.installedYear}:${t.status}${t.confirmed ? ":c" : ""}`)
       .join("|"),
     record.physical.findings
       .map((f) => `${f.system}:${f.urgency}`)

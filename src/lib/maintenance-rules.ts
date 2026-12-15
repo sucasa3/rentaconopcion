@@ -92,6 +92,15 @@ export type ServiceLogLike = {
 };
 
 /**
+ * Completed work only: a "confirmed" entry records what the homeowner knows
+ * about a system (its age), not maintenance that was done, so it earns no
+ * service-history credit and does not silence "add service history" prompts.
+ */
+export function completedServiceCount(log: { action?: string | null }[] = []): number {
+  return log.filter((l) => l.action !== "confirmed").length;
+}
+
+/**
  * Presentation-only stand-in for a tracked system that has no canonical record
  * yet. It exists purely so the "add details" dialog can open pre-labelled; it
  * is never persisted, never fed into the timeline, and never influences status,

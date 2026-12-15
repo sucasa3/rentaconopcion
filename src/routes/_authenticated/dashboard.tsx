@@ -38,7 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { HomeScoreResult } from "@/lib/home-score";
-import type { TimelineItem } from "@/lib/maintenance-rules";
+import { completedServiceCount, type TimelineItem } from "@/lib/maintenance-rules";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   ssr: false,
@@ -218,7 +218,7 @@ function Dashboard() {
             priority={priority}
             planCount={planSummary?.next90Days ?? 0}
             documentCount={docList.length}
-            historyCount={(serviceLog ?? []).length}
+            historyCount={completedServiceCount(serviceLog)}
           />
         </div>
       </main>

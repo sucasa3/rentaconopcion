@@ -11,6 +11,7 @@
 
 import {
   buildMaintenanceTimeline,
+  completedServiceCount,
   type PermitLike,
   type ServiceLogLike,
   type TimelineItem,
@@ -194,7 +195,7 @@ export function assembleHomeRecord(input: HomeRecordInput): HomeRecord {
     }).length,
     permits,
     documentCount: input.documentCount ?? 0,
-    serviceLogCount: (input.serviceLog ?? []).length,
+    serviceLogCount: completedServiceCount(input.serviceLog),
   };
 
   const behavior: HomeBehavior = {

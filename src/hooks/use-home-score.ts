@@ -4,7 +4,7 @@ import { useHomeIntel } from "@/hooks/use-home-intel";
 import { getMyComponentServiceLog } from "@/lib/home-maintenance.functions";
 import { listInspectionFindings } from "@/lib/inspection.functions";
 import { listHomeDocuments } from "@/lib/home-documents.functions";
-import { buildMaintenanceTimeline, type TimelineItem } from "@/lib/maintenance-rules";
+import { buildMaintenanceTimeline, completedServiceCount, type TimelineItem } from "@/lib/maintenance-rules";
 import { computeHomeScore, type HomeScoreResult } from "@/lib/home-score";
 
 /**
@@ -62,7 +62,7 @@ export function useHomeScore(hasAddress: boolean): {
     findings: findings ?? [],
     hasDocuments: (docs ?? []).length > 0,
     hasAddress,
-    hasLogs: (serviceLog ?? []).length > 0,
+    hasLogs: completedServiceCount(serviceLog) > 0,
   });
 
   return { timeline, score, isLoading: false };
