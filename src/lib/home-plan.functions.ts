@@ -44,7 +44,7 @@ export const getHomePlanCloud = createServerFn({ method: "GET" })
 const itemSchema = z.object({
   key: z.string().min(1).max(140),
   title: z.string().max(200),
-  why: z.string().max(400),
+  why: z.string().max(800),
   horizon: z.enum(["next90Days", "next12Months", "next3to5Years"]),
   costBand: z.object({ low: z.number(), high: z.number() }).nullable(),
   urgency: z.enum(["high", "medium", "low"]),

@@ -148,7 +148,7 @@ export function detectFirstRunIntent(text: string): Exclude<FirstRunIntent, null
 
 /** "Just exploring", "not sure yet", "no sé": an answer that commits to nothing. */
 export function detectFirstRunUncertainty(text: string): boolean {
-  return /explor|not sure|unsure|undecided|don'?t know|haven'?t decided|no idea|maybe|no s[eé]\b|segur[oa]|indecis|quiz[aá]|tal vez|no he decidido/i.test(
+  return /explor|not sure|unsure|undecided|don['’]?t know|haven['’]?t decided|no idea|maybe|no s[eé]\b|segur[oa]|indecis|quiz[aá]|tal vez|no he decidido/i.test(
     text,
   );
 }
