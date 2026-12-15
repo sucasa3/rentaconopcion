@@ -12,6 +12,9 @@ export type GoalActionId =
   | "rental_financing"
   | "rental_records"
   | "rental_checklist"
+  | "explore_numbers"
+  | "explore_records"
+  | "explore_options"
   | "review_money"
   | "organize_records"
   | "ask_plan";
@@ -37,6 +40,13 @@ const RENTAL_ACTIONS = [
   goalAction("rental_records", "/documents"),
   goalAction("rental_checklist", "/assistant"),
 ];
+// For a homeowner who is still weighing options: nothing here assumes a
+// move date, tenants or a deadline.
+const EXPLORE_ACTIONS = [
+  goalAction("explore_numbers", "/money"),
+  goalAction("explore_records", "/documents"),
+  goalAction("explore_options", "/assistant"),
+];
 const GENERAL_ACTIONS = [
   goalAction("review_money", "/money"),
   goalAction("organize_records", "/documents"),
@@ -51,7 +61,9 @@ export function proposeFirstRunActions(
   plan: HomePlan | null,
   goals: readonly FirstRunGoal[],
   intent: FirstRunIntent,
+  exploring = false,
 ): FirstRunActionSuggestion[] {
+  if (exploring) return EXPLORE_ACTIONS;
   if (intent === "sell") return SELL_ACTIONS;
   if (intent === "rent") return RENTAL_ACTIONS;
 
@@ -74,6 +86,67 @@ export function detectFirstRunIntent(text: string): Exclude<FirstRunIntent, null
   if (/\b(rent|rental|keep)\b/i.test(value) || /alquil|conservar|mantener/i.test(value)) return "rent";
   if (/\b(sell|selling|sale)\b/i.test(value) || /vender|venta|vendi/i.test(value)) return "sell";
   return null;
+}
+
+/** "Just exploring", "not sure yet", "no sé": an answer that commits to nothing. */
+export function detectFirstRunUncertainty(text: string): boolean {
+  return /explor|not sure|unsure|undecided|don'?t know|haven'?t decided|no idea|maybe|no s[eé]\b|segur[oa]|indecis|quiz[aá]|tal vez|no he decidido/i.test(
+    text,
+  );
+}
+
+export type FirstRunQuestionId =
+  | "initial"
+  | "move_initial"
+  | "sell_followup"
+  | "rent_followup"
+  | "exploring_followup"
+  | "last_followup";
+
+/** Quick answers that belong to each question; none means type an answer. */
+export const FIRST_RUN_QUICK_REPLIES: Record<FirstRunQuestionId, readonly string[]> = {
+  initial: [],
+  move_initial: ["sell", "rent", "exploring"],
+  sell_followup: ["within_year", "one_three_years", "exploring"],
+  rent_followup: ["rent_soon", "long_term", "exploring"],
+  exploring_followup: ["focus_numbers", "focus_home", "focus_records"],
+  last_followup: [],
+};
+
+/**
+ * The question SuCasa asks after an answer, or null to show the plan. The app
+ * picks the question (the assistant only acknowledges the answer), so the
+ * quick answers always match it and a question is never asked twice.
+ */
+export function nextFirstRunQuestion(input: {
+  answered: FirstRunQuestionId;
+  intent: FirstRunIntent;
+  uncertain: boolean;
+  priorReplies: number;
+}): FirstRunQuestionId | null {
+  const { answered, intent, uncertain, priorReplies } = input;
+  if (priorReplies >= 2 || answered === "exploring_followup" || answered === "last_followup") return null;
+  if (uncertain) return "exploring_followup";
+  if (answered === "move_initial" || answered === "initial") {
+    if (intent === "sell") return "sell_followup";
+    if (intent === "rent") return "rent_followup";
+  }
+  return "last_followup";
+}
+
+/** Drops any question the assistant adds; the app supplies the question. */
+export function stripQuestions(text: string): string {
+  return text
+    .split("\n")
+    .map((line) =>
+      line
+        .split(/(?<=[.!?])\s+/)
+        .filter((sentence) => !sentence.includes("?"))
+        .join(" ")
+        .trim(),
+    )
+    .filter(Boolean)
+    .join("\n");
 }
 
 export function isGoalActionKey(key: string): boolean {

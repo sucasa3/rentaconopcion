@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { assembleHomeRecord } from "@/lib/home-record";
 import { buildHomePlan } from "@/lib/home-plan";
 import { pickDiscoveries, pickPlanItems, pickQuestions } from "@/lib/first-run";
-import { detectFirstRunIntent, proposeFirstRunActions } from "@/lib/first-run-actions";
+import {
+  FIRST_RUN_QUICK_REPLIES,
+  detectFirstRunIntent,
+  detectFirstRunUncertainty,
+  nextFirstRunQuestion,
+  proposeFirstRunActions,
+  stripQuestions,
+} from "@/lib/first-run-actions";
 
 const now = new Date("2026-12-14T12:00:00Z");
 const record = assembleHomeRecord({
@@ -72,5 +79,27 @@ describe("first-run rules", () => {
   it("recognizes typed sell and rental answers in English and Spanish", () => {
     expect(detectFirstRunIntent("I may sell next year")).toBe("sell");
     expect(detectFirstRunIntent("Quiero conservarla para alquilarla")).toBe("rent");
+  });
+
+  it("treats 'Just exploring' as uncertainty: a new question, then an exploratory plan", () => {
+    expect(detectFirstRunUncertainty("Just exploring")).toBe(true);
+    expect(detectFirstRunUncertainty("Solo estoy explorando")).toBe(true);
+    expect(detectFirstRunUncertainty("Keep it long term")).toBe(false);
+
+    const afterRent = nextFirstRunQuestion({ answered: "move_initial", intent: "rent", uncertain: false, priorReplies: 0 });
+    expect(afterRent).toBe("rent_followup");
+    const afterExploring = nextFirstRunQuestion({ answered: "rent_followup", intent: "rent", uncertain: true, priorReplies: 1 });
+    expect(afterExploring).toBe("exploring_followup");
+    expect(nextFirstRunQuestion({ answered: "exploring_followup", intent: "rent", uncertain: false, priorReplies: 2 })).toBeNull();
+
+    const ids = proposeFirstRunActions(plan, ["build_wealth", "prepare_to_move"], "rent", true).map((a) => a.key);
+    expect(ids).toEqual(["goal:explore_numbers", "goal:explore_records", "goal:explore_options"]);
+  });
+
+  it("only offers quick answers that belong to the question asked, and removes the assistant's own questions", () => {
+    expect(FIRST_RUN_QUICK_REPLIES.rent_followup).toEqual(["rent_soon", "long_term", "exploring"]);
+    expect(FIRST_RUN_QUICK_REPLIES.exploring_followup).not.toContain("rent_soon");
+    expect(FIRST_RUN_QUICK_REPLIES.last_followup).toEqual([]);
+    expect(stripQuestions("That makes sense. Are any repairs needed before tenants move in?")).toBe("That makes sense.");
   });
 });

@@ -30,10 +30,15 @@ import {
   type FirstRunGoal,
 } from "@/lib/first-run";
 import {
+  FIRST_RUN_QUICK_REPLIES,
   detectFirstRunIntent,
+  detectFirstRunUncertainty,
+  nextFirstRunQuestion,
   proposeFirstRunActions,
+  stripQuestions,
   type FirstRunActionSuggestion,
   type FirstRunIntent,
+  type FirstRunQuestionId,
 } from "@/lib/first-run-actions";
 
 type StepId = "welcome" | "goals" | "conversation" | "plan";
@@ -65,6 +70,8 @@ export function HomeownerFirstRun({
   const [goals, setGoals] = useState<FirstRunGoal[]>([]);
   const [conversation, setConversation] = useState<ChatMessage[]>([]);
   const [intent, setIntent] = useState<FirstRunIntent>(null);
+  const [exploring, setExploring] = useState(false);
+  const [questionId, setQuestionId] = useState<FirstRunQuestionId>("initial");
   const [draft, setDraft] = useState("");
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [aiBusy, setAiBusy] = useState(false);
@@ -100,8 +107,8 @@ export function HomeownerFirstRun({
   );
   const allItems = plan ? [...plan.next90Days, ...plan.next12Months, ...plan.next3to5Years] : [];
   const suggestions = useMemo(
-    () => proposeFirstRunActions(plan, goals, intent),
-    [plan, goals, intent],
+    () => proposeFirstRunActions(plan, goals, intent, exploring),
+    [plan, goals, intent, exploring],
   );
 
   const step = STEPS[Math.min(stepIndex, STEPS.length - 1)] ?? "welcome";
@@ -185,12 +192,15 @@ export function HomeownerFirstRun({
   const selectedItems = proposedItems.filter((item) => selectedKeys.includes(item.key));
   const replyCount = conversation.filter((message) => message.role === "user").length;
   const moveGoals = goals.includes("build_wealth") && goals.includes("prepare_to_move");
+  const quickReplies = FIRST_RUN_QUICK_REPLIES[questionId];
 
   function start() {
     runId.current += 1;
     setGoals(userId ? (readFirstRun(userId)?.goals ?? []) : []);
     setConversation([]);
     setIntent(null);
+    setExploring(false);
+    setQuestionId("initial");
     setDraft("");
     setSelectedKeys([]);
     setAiFailed(false);
@@ -207,12 +217,28 @@ export function HomeownerFirstRun({
     setAiBusy(false);
   }
 
-  function initialFallback(): string {
-    const question = moveGoals ? t("fr.conv.move_initial") : t("fr.conv.initial");
-    return `${discoveryText(discoveries[0])}\n\n${question}`;
+  const firstQuestion: FirstRunQuestionId = moveGoals ? "move_initial" : "initial";
+
+  /** The assistant's acknowledgment (questions removed) followed by SuCasa's own question. */
+  function withQuestion(text: string, question: FirstRunQuestionId): string {
+    return [stripQuestions(text), t(`fr.conv.${question}`)].filter(Boolean).join("\n\n");
   }
 
-  function conversationPrompt(history: ChatMessage[], nextIntent: FirstRunIntent, initial: boolean): string {
+  // The assistant only acknowledges; the app chooses the next question so the
+  // quick answers always match it. The latest answer and the recent exchange
+  // come first so the length cap can never cut them off.
+  function conversationPrompt(
+    history: ChatMessage[],
+    question: FirstRunQuestionId,
+    nextIntent: FirstRunIntent,
+    uncertain: boolean,
+  ): string {
+    const latest = history[history.length - 1];
+    const earlier = history
+      .slice(0, -1)
+      .slice(-3)
+      .map((message) => `${message.role}: ${message.content.slice(-160)}`)
+      .join("\n");
     const goalText = goals.map((goal) => t(`fr.goal.${goal}`)).join(", ") || "None selected";
     const p = record?.property;
     const property = [
@@ -225,26 +251,23 @@ export function HomeownerFirstRun({
     ]
       .filter(Boolean)
       .join("; ")
-      .slice(0, 360);
-    const recent = history
-      .slice(-4)
-      .map((message) => `${message.role}: ${message.content.slice(0, 140)}`)
-      .join("\n");
-    const instruction = initial
-      ? moveGoals
-        ? "Give the relevant property insight and ask exactly whether they are considering selling or keeping the home as a rental."
-        : "Give the relevant property insight and ask exactly one short question connected to their goals."
-      : nextIntent
-        ? `The homeowner chose ${nextIntent === "sell" ? "selling" : "keeping the home as a rental"}. Ask exactly one short follow-up question that follows from that choice.`
-        : "Ask exactly one short follow-up question connected to their goals and latest answer.";
+      .slice(0, 300);
     return [
       "SuCasa first-run conversation. One request, one response.",
       language === "es" ? "Respond entirely in Spanish." : "Respond entirely in English.",
-      instruction,
+      latest
+        ? `In at most two short sentences, acknowledge the homeowner's latest answer specifically: "${latest.content.slice(0, 300)}"`
+        : "In at most two short sentences, share the relevant property insight.",
+      `Do not ask any question. SuCasa adds the next question itself: "${t(`fr.conv.${question}`)}"`,
+      uncertain
+        ? "The homeowner is undecided and only exploring. Say that is fine. Do not assume a move, tenants, a move date or a deadline."
+        : nextIntent
+          ? `The homeowner is considering ${nextIntent === "sell" ? "selling" : "keeping the home as a rental"}. Treat it as an option they are weighing, not a decision.`
+          : "",
       "Do not offer a full plan, schedule anything, claim to save anything, or turn estimated system ages into confirmed installation dates or remaining-life predictions. Label estimates.",
+      earlier ? `Earlier conversation:\n${earlier}` : "",
       `Goals: ${goalText}`,
       `Authorized property snapshot: ${property}`,
-      recent ? `Conversation:\n${recent}` : "",
     ]
       .filter(Boolean)
       .join("\n")
@@ -255,25 +278,27 @@ export function HomeownerFirstRun({
     const id = runId.current;
     setStepIndex(2);
     setConversation([]);
+    setQuestionId(firstQuestion);
     setAiFailed(false);
     setAiBusy(true);
+    let text = discoveryText(discoveries[0]);
+    let failed = false;
     try {
       const { answer } = await ask({
-        data: { question: conversationPrompt([], null, true) },
+        data: { question: conversationPrompt([], firstQuestion, null, false) },
       });
-      if (runId.current === id) setConversation([{ role: "assistant", content: answer }]);
+      text = answer;
     } catch {
-      if (runId.current === id) {
-        setConversation([{ role: "assistant", content: initialFallback() }]);
-        setAiFailed(true);
-      }
-    } finally {
-      if (runId.current === id) setAiBusy(false);
+      failed = true;
     }
+    if (runId.current !== id) return;
+    setConversation([{ role: "assistant", content: withQuestion(text, firstQuestion) }]);
+    setAiFailed(failed);
+    setAiBusy(false);
   }
 
-  function showPlan(nextIntent: FirstRunIntent = intent) {
-    const items = materializeAll(proposeFirstRunActions(plan, goals, nextIntent));
+  function showPlan(nextIntent: FirstRunIntent = intent, nextExploring: boolean = exploring) {
+    const items = materializeAll(proposeFirstRunActions(plan, goals, nextIntent, nextExploring));
     setSelectedKeys(items.map((item) => item.key));
     setStepIndex(3);
   }
@@ -283,42 +308,44 @@ export function HomeownerFirstRun({
     if (!content || aiBusy) return;
     const id = runId.current;
     const nextIntent = explicitIntent ?? detectFirstRunIntent(content) ?? intent;
+    // A sell or rental answer is a lean, not a commitment; "just exploring"
+    // stays in force until the homeowner names a path again.
+    const uncertain = !explicitIntent && detectFirstRunUncertainty(content);
+    const nextExploring = uncertain || (exploring && nextIntent === intent);
     const nextMessages: ChatMessage[] = [...conversation, { role: "user", content }];
     setConversation(nextMessages);
     setIntent(nextIntent);
+    setExploring(nextExploring);
     setDraft("");
     setAiFailed(false);
 
     // The opening question plus at most two follow-ups; no decorative summary call.
-    if (replyCount >= 2) {
-      showPlan(nextIntent);
+    const question = nextFirstRunQuestion({
+      answered: questionId,
+      intent: nextIntent,
+      uncertain,
+      priorReplies: replyCount,
+    });
+    if (!question) {
+      showPlan(nextIntent, nextExploring);
       return;
     }
 
+    setQuestionId(question);
     setAiBusy(true);
+    let answer = "";
+    let failed = false;
     try {
-      const { answer } = await ask({
-        data: { question: conversationPrompt(nextMessages, nextIntent, false) },
-      });
-      if (runId.current === id) {
-        setConversation((current) => [...current, { role: "assistant", content: answer }]);
-      }
+      ({ answer } = await ask({
+        data: { question: conversationPrompt(nextMessages, question, nextIntent, nextExploring) },
+      }));
     } catch {
-      if (runId.current === id) {
-        const fallback =
-          replyCount === 0
-            ? nextIntent === "sell"
-              ? t("fr.conv.sell_followup")
-              : nextIntent === "rent"
-                ? t("fr.conv.rent_followup")
-                : t("fr.conv.last_followup")
-            : t("fr.conv.last_followup");
-        setConversation((current) => [...current, { role: "assistant", content: fallback }]);
-        setAiFailed(true);
-      }
-    } finally {
-      if (runId.current === id) setAiBusy(false);
+      failed = true;
     }
+    if (runId.current !== id) return;
+    setConversation((current) => [...current, { role: "assistant", content: withQuestion(answer, question) }]);
+    setAiFailed(failed);
+    setAiBusy(false);
   }
 
   async function activate() {
@@ -515,21 +542,21 @@ export function HomeownerFirstRun({
                     </p>
                   )}
 
-                  {!aiBusy && replyCount === 0 && moveGoals && (
+                  {!aiBusy && conversation[conversation.length - 1]?.role === "assistant" && quickReplies.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <QuickReply onClick={() => sendReply(t("fr.conv.sell"), "sell")}>{t("fr.conv.sell")}</QuickReply>
-                      <QuickReply onClick={() => sendReply(t("fr.conv.rent"), "rent")}>{t("fr.conv.rent")}</QuickReply>
-                    </div>
-                  )}
-                  {!aiBusy && replyCount === 1 && intent && (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <QuickReply onClick={() => sendReply(t(intent === "sell" ? "fr.conv.within_year" : "fr.conv.rent_soon"))}>
-                        {t(intent === "sell" ? "fr.conv.within_year" : "fr.conv.rent_soon")}
-                      </QuickReply>
-                      <QuickReply onClick={() => sendReply(t(intent === "sell" ? "fr.conv.one_three_years" : "fr.conv.long_term"))}>
-                        {t(intent === "sell" ? "fr.conv.one_three_years" : "fr.conv.long_term")}
-                      </QuickReply>
-                      <QuickReply onClick={() => sendReply(t("fr.conv.exploring"))}>{t("fr.conv.exploring")}</QuickReply>
+                      {quickReplies.map((reply) => (
+                        <QuickReply
+                          key={reply}
+                          onClick={() =>
+                            sendReply(
+                              t(`fr.conv.${reply}` as TranslationKey),
+                              reply === "sell" || reply === "rent" ? reply : undefined,
+                            )
+                          }
+                        >
+                          {t(`fr.conv.${reply}` as TranslationKey)}
+                        </QuickReply>
+                      ))}
                     </div>
                   )}
 
@@ -574,6 +601,11 @@ export function HomeownerFirstRun({
               {step === "plan" && (
                 <div>
                   <Say title={t("fr.plan.title")} body={t("fr.plan.body")} />
+                  {exploring && (
+                    <p className="mt-3 rounded-xl bg-secondary p-3 text-xs leading-relaxed text-muted-foreground">
+                      {t("fr.plan.exploring")}
+                    </p>
+                  )}
                   <ol className="mt-4 space-y-2">
                     {proposedItems.map((item, index) => {
                       const selected = selectedKeys.includes(item.key);

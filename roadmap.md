@@ -6,6 +6,7 @@ Source: uploaded brief "Implement a focused conversational version". Preview onl
 - [x] Three selectable supported actions shaped by sell vs keep-as-rental answers; persist through the existing Home Plan and show after reload.
 - [x] Keep estimates explicit, remove "~0 yr left", no maintenance-history writes or campaign-activation changes.
 - [x] Focused sell/rental/fallback tests and signed-in preview verification; do not publish.
+- [x] Dec 15 fix: the app (not the assistant) picks each next question so quick answers match and never repeat; "Just exploring" leads to an exploratory plan; verified in preview EN (Spanish and real-home account not walked on screen).
 
 ## Christmas package purchase and onboarding — Dec 9
 Source: uploaded brief "Build the Christmas package purchase and onboarding flow" (Neil Terc). Preview only; Stripe test mode.
