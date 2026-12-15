@@ -15,11 +15,13 @@ import { PredictedActionsCard } from "@/components/predicted-actions-card";
 import { RecommendedProsCard } from "@/components/recommended-pros-card";
 import { RecentRequestsCard } from "@/components/recent-requests-card";
 import { HomeSystemAccessCard } from "@/components/home-system-access-card";
+import { SystemReviewCard } from "@/components/system-review-card";
 
 export const Route = createFileRoute("/_authenticated/home-care")({
   ssr: false,
   // `onboarding` only changes what is shown; it never grants access or counts as activation.
-  validateSearch: (search: Record<string, unknown>): { system?: string; onboarding?: "claim" | "review"; open?: "systems" } => ({
+  validateSearch: (search: Record<string, unknown>): { system?: string; onboarding?: "claim" | "review"; open?: "systems"; review?: string } => ({
+    ...(typeof search.review === "string" && search.review ? { review: search.review } : {}),
     ...(search.open === "systems" ? { open: "systems" as const } : {}),
     ...(typeof search.system === "string" ? { system: search.system } : {}),
     ...(search.onboarding === "claim" || search.onboarding === "review" ? { onboarding: search.onboarding } : {}),
@@ -83,7 +85,7 @@ const DISMISS_KEY = "sucasa.claim_onboarding_dismissed";
 function HomeCarePage() {
   const t = useT();
   const navigate = useNavigate();
-  const { system, onboarding, open } = Route.useSearch();
+  const { system, onboarding, open, review } = Route.useSearch();
   const { language } = useLanguage();
   const es = language === "es";
   const [showPrompt, setShowPrompt] = useState(false);
@@ -153,6 +155,10 @@ function HomeCarePage() {
           ) : null}
 
           <HomePlanSection mode="priorities" />
+
+          {review && (
+            <SystemReviewCard key={review} start={review} onClose={() => navigate({ to: "/home-care", search: {} })} />
+          )}
 
           {urgentCount > 0 && (
             <div role="status" className="flex items-start gap-3 rounded-2xl border border-destructive/40 bg-card p-4 text-sm">

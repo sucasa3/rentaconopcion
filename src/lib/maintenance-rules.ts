@@ -66,7 +66,14 @@ export type TimelineItem = {
   status: "overdue" | "due_soon" | "healthy";
   logId?: string | null;
   loggedDetail?: string | null;
+  /** The matching permit record, when one exists. A permit is not proof the work was finished. */
+  permit?: { date: string | null; scope: string | null } | null;
+  /** True when the recorded year was given by the homeowner as approximate. */
+  approximate?: boolean;
 };
+
+/** Stored in the entry's note: the only place existing storage can keep "approximate". */
+export const APPROX_YEAR_NOTE = "Approximate year (homeowner estimate)";
 
 /** Homeowner-entered service records, keyed by component. */
 export type ServiceLogLike = {
@@ -78,6 +85,7 @@ export type ServiceLogLike = {
   brand?: string | null;
   model?: string | null;
   warrantyYears?: number | null;
+  notes?: string | null;
 };
 
 /**
@@ -154,6 +162,8 @@ export function buildMaintenanceTimeline(
       yearsLeft,
       source,
       status: classifyLifespan(yearsLeft),
+      permit: match ? { date: match.date ?? null, scope: match.description ?? match.type ?? null } : null,
+      approximate: !!logged && (logged.notes ?? "").startsWith(APPROX_YEAR_NOTE),
       logId: logged?.id ?? null,
       loggedDetail: logged
         ? [logged.brand, logged.model].filter(Boolean).join(" ") || null

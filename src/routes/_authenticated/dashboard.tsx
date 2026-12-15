@@ -371,7 +371,7 @@ function Companion({ firstName, pendingSystems, score, priority }: { firstName: 
           </Button>
         ) : confirming ? (
           <Button asChild className={primary}>
-            <Link to="/home-care" search={{ open: "systems" }}>{t("dash.ai.review")}</Link>
+            <Link to="/home-care" search={{ open: "systems", review: "all" }}>{t("dash.ai.review")}</Link>
           </Button>
         ) : (
           <Button asChild className={primary}>
@@ -380,7 +380,7 @@ function Companion({ firstName, pendingSystems, score, priority }: { firstName: 
         )}
         <Button asChild variant="outline" className="min-h-12 w-full rounded-full border-primary-foreground/30 bg-transparent text-base font-semibold text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground">
           {confirming && priority?.selected ? (
-            <Link to="/home-care" search={{ open: "systems" }}>{t("dash.ai.review")}</Link>
+            <Link to="/home-care" search={{ open: "systems", review: "all" }}>{t("dash.ai.review")}</Link>
           ) : (
             <Link to="/assistant" search={{ topic: undefined }}>{t("dash.ai.ask")}</Link>
           )}
@@ -428,7 +428,7 @@ function HomeHealth({ systems }: { systems: SystemView[] }) {
                 <Link
                   key={system.key}
                   to="/home-care"
-                  search={{ system: system.key }}
+                  search={{ review: system.key }}
                   aria-label={t("dash.health.open", { label })}
                   className="block min-w-0 rounded-2xl bg-card p-3.5 shadow-soft transition hover:shadow-elevated focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                 >
