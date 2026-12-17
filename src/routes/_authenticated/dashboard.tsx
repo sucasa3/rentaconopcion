@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
+  Check,
   ChevronRight,
   CircleHelp,
   FileText,
@@ -29,6 +30,7 @@ import { CompleteAddressCard } from "@/components/complete-address-card";
 import { useValueSnapshot } from "@/hooks/use-value-snapshot";
 import { useLogOnMount } from "@/hooks/use-activity-log";
 import { buildHomePlan, planCounts } from "@/lib/home-plan";
+import { maintenanceHealth, type MaintenanceHealth } from "@/lib/maintenance-health";
 
 import { getMyComponentServiceLog } from "@/lib/home-maintenance.functions";
 import { listInspectionFindings } from "@/lib/inspection.functions";
@@ -167,11 +169,10 @@ function Dashboard() {
   const needsConfirmation = homeScore?.explain.assumedPenalty === true;
 
   // Ring shares come only from figures already on this screen; unknown stays null (never 0).
-  const tasks = homePlan
-    ? [...homePlan.next90Days, ...homePlan.next12Months].filter((item) => cloud?.state[item.key] !== "dismissed")
-    : [];
-  const maintenanceShare =
-    cloud && tasks.length > 0 ? tasks.filter((item) => cloud.state[item.key] === "done").length / tasks.length : null;
+  // Maintenance: obligations that have come due, credited from the checklist or the service history.
+  const maintenance = cloud && serviceLog && timeline.length > 0
+    ? maintenanceHealth({ serviceLog, timeline, state: cloud.state })
+    : null;
   const systemsShare = systems.length > 0 ? (systems.length - pendingSystems) / systems.length : null;
   const equityShare = heroData.value != null && heroData.equity != null ? heroData.equityPct : null;
 
@@ -211,7 +212,7 @@ function Dashboard() {
             preliminary={preliminary}
             needsConfirmation={needsConfirmation}
             equityShare={equityShare}
-            maintenanceShare={maintenanceShare}
+            maintenance={maintenance}
             systemsShare={systemsShare}
           />
 
@@ -480,9 +481,9 @@ function HomeHealth({
   preliminary,
   needsConfirmation,
   equityShare,
-  maintenanceShare,
+  maintenance,
   systemsShare,
-}: ScoreProps & { equityShare: number | null; maintenanceShare: number | null; systemsShare: number | null }) {
+}: ScoreProps & { equityShare: number | null; maintenance: MaintenanceHealth | null; systemsShare: number | null }) {
   const { t } = useLanguage();
   const tile = "flex min-w-0 flex-col items-center gap-1.5 rounded-2xl py-1 transition active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
   const number = "text-lg font-bold tabular-nums text-sucasa-navy min-[400px]:text-xl sm:text-2xl";
@@ -490,6 +491,8 @@ function HomeHealth({
   const ring = "w-full max-w-[72px] sm:max-w-24";
   const percent = (share: number | null) => (share == null ? "—" : <RingNumber value={Math.round(share * 100)} suffix="%" />);
   const scoreKnown = score != null && !needsConfirmation;
+  // A percentage only when obligations have come due; otherwise the neutral track.
+  const maintenanceShare = maintenance?.kind === "share" ? maintenance.share : null;
   return (
     <section className="min-w-0" data-testid="home-health">
       <div className="flex min-h-10 items-center justify-between gap-3 px-1">
@@ -518,9 +521,18 @@ function HomeHealth({
         </Link>
         <Link to="/home-care" aria-label={t("dash.health.ring.maintenance_open")} className={tile}>
           <ProgressRing value={maintenanceShare} delay={240} className={`${ring} text-sucasa-orange`}>
-            <span className={number}>{percent(maintenanceShare)}</span>
+            <span className={number} data-testid="maintenance-ring-value">
+              {maintenance?.kind === "up_to_date" ? <Check className="h-6 w-6 text-muted-foreground" aria-hidden /> : percent(maintenanceShare)}
+            </span>
           </ProgressRing>
-          <span className={name}>{t("dash.health.ring.maintenance")}</span>
+          <span className={name}>
+            {t("dash.health.ring.maintenance")}
+            {maintenance && maintenance.kind !== "share" && (
+              <span className="block font-normal text-muted-foreground" data-testid="maintenance-ring-note">
+                {t(maintenance.kind === "up_to_date" ? "dash.health.ring.up_to_date" : "dash.health.ring.needs_review")}
+              </span>
+            )}
+          </span>
         </Link>
         <Link to="/home-care" search={{ open: "systems", review: "all" }} aria-label={t("dash.ai.review")} className={tile}>
           <ProgressRing value={systemsShare} delay={360} className={`${ring} text-health-teal`}>

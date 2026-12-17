@@ -2738,6 +2738,8 @@ export const en = {
   "dash.health.ring.equity": "Equity",
   "dash.health.ring.maintenance": "Maintenance",
   "dash.health.ring.maintenance_open": "Maintenance: open Home Care",
+  "dash.health.ring.up_to_date": "Up to date",
+  "dash.health.ring.needs_review": "Needs review",
   "dash.health.ring.systems": "Systems confirmed",
   "dash.systems.title": "Major systems",
   "dash.health.view_all": "View all",

@@ -9,7 +9,8 @@ describe("system age known only from the build year", () => {
     const result = computeHomeScore({ timeline, hasAddress: true });
     expect(result.explain.overdue).toBe(0);
     expect(result.explain.dueSoon).toBe(0);
-    expect(result.explain.toConfirm).toBe(timeline.length);
+    // Only the four primary systems are scored while windows and siding are unknown.
+    expect(result.explain.toConfirm).toBe(4);
     expect(result.topActions.join(" ")).not.toMatch(/past its expected life/);
   });
 

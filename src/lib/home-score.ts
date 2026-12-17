@@ -55,6 +55,8 @@ const COMPONENTS_MAX = 60;
 const FINDINGS_MAX = 25;
 const RECORDS_MAX = 15;
 const FLOOR = 15;
+/** Systems whose assumed age can hold the score back; the others join once on record. */
+export const PRIMARY_SYSTEMS = ["roof", "hvac", "water_heater", "electrical"];
 
 export const BAND_LABEL: Record<ScoreBand, string> = {
   excellent: "Excellent",
@@ -90,17 +92,19 @@ export function computeHomeScore(input: HomeScoreInput): HomeScoreResult {
   const { timeline, findings = [], hasDocuments, hasAddress, hasLogs } = input;
 
   // 1. Component condition
-  const tracked = timeline.length;
-  const creditSum = timeline.reduce((sum, i) => sum + componentCredit(i), 0);
-  const componentsEarned = tracked > 0 ? Math.round((creditSum / tracked) * COMPONENTS_MAX) : COMPONENTS_MAX;
-  const overdue = timeline.filter((i) => i.status === "overdue");
-  const dueSoon = timeline.filter((i) => i.status === "due_soon");
   // Wording only: an age taken from the build year is "to confirm", never an overdue claim.
-  // The numeric credit above is unchanged.
   const known = (i: TimelineItem) => i.source !== "year_built";
+  // Windows and siding count only once their installation is on record: an unknown
+  // secondary system neither lowers nor raises the score. The four primary systems always count.
+  const scored = timeline.filter((i) => PRIMARY_SYSTEMS.includes(i.key) || known(i));
+  const tracked = scored.length;
+  const creditSum = scored.reduce((sum, i) => sum + componentCredit(i), 0);
+  const componentsEarned = tracked > 0 ? Math.round((creditSum / tracked) * COMPONENTS_MAX) : COMPONENTS_MAX;
+  const overdue = scored.filter((i) => i.status === "overdue");
+  const dueSoon = scored.filter((i) => i.status === "due_soon");
   const overdueKnown = overdue.filter(known);
   const dueSoonKnown = dueSoon.filter(known);
-  const toConfirm = timeline.length - timeline.filter(known).length;
+  const toConfirm = scored.length - scored.filter(known).length;
 
   // 2. Inspection findings
   const high = findings.filter((f) => (f.urgency ?? "").toLowerCase() === "high").length;
@@ -193,7 +197,7 @@ export function computeHomeScore(input: HomeScoreInput): HomeScoreResult {
       overdue: overdueKnown.length,
       dueSoon: dueSoonKnown.length,
       toConfirm,
-      assumedPenalty: timeline.some((i) => !known(i) && componentCredit(i) < 1),
+      assumedPenalty: scored.some((i) => !known(i) && componentCredit(i) < 1),
       findings: findings.length,
       high,
       medium,

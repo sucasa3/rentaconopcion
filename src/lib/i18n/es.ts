@@ -2779,6 +2779,8 @@ export const es: Dictionary = {
   "dash.health.ring.equity": "Plusvalía",
   "dash.health.ring.maintenance": "Mantenimiento",
   "dash.health.ring.maintenance_open": "Mantenimiento: abrir Cuidado del hogar",
+  "dash.health.ring.up_to_date": "Al día",
+  "dash.health.ring.needs_review": "Por revisar",
   "dash.health.ring.systems": "Sistemas confirmados",
   "dash.systems.title": "Sistemas principales",
   "dash.health.view_all": "Ver todo",
