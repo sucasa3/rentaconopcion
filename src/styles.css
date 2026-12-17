@@ -55,6 +55,8 @@
    *   warm        = human / relationship context surfaces
    * ------------------------------------------------------------------- */
   --color-sucasa-navy: var(--sucasa-navy);
+  --color-health-teal: var(--health-teal);
+  --color-ring-track: var(--ring-track);
   --color-sucasa-orange: var(--sucasa-orange);
   --color-sucasa-orange-foreground: var(--sucasa-orange-foreground);
   --color-surface-base: var(--surface-base);
@@ -128,6 +130,9 @@
   --info-foreground: oklch(0.99 0 0);
 
   /* SuCasa semantic system — light */
+  /* Home Health rings: teal = systems confirmed; track = the unfilled part of any ring. */
+  --health-teal: oklch(0.6 0.1 195);
+  --ring-track: oklch(0.92 0.012 250);
   --sucasa-navy: oklch(0.36 0.13 255);
   /* Logo orange #DA5431. Brand anchor: bars, dots, icons, tiny markers. */
   --sucasa-orange: oklch(0.618 0.175 35.5);

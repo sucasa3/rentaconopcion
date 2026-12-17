@@ -18,6 +18,7 @@ import {
 
 import { HomeownerShell } from "@/components/homeowner-shell";
 import { HomeHero } from "@/components/home-hero/HomeHero";
+import { ProgressRing, RingNumber } from "@/components/progress-ring";
 import { useLanguage, type TranslationKey } from "@/lib/i18n";
 import { getHomePlanCloud } from "@/lib/home-plan.functions";
 import { type HomeHeroView } from "@/lib/home-hero-data";
@@ -137,7 +138,7 @@ function Dashboard() {
   });
 
   const homePlan = record ? buildHomePlan(record, new Date(), serviceLog ?? []) : null;
-  const planSummary = homePlan ? planCounts(homePlan) : null;
+  const planSummary = homePlan ? planCounts(homePlan, cloud?.state ?? {}) : null;
 
   const heroData: HomeHeroView = {
     address: okIntel?.address || profileAddr || null,
@@ -165,6 +166,15 @@ function Dashboard() {
   // Assumed ages are pulling the number down: show "Needs confirmation" instead of the number.
   const needsConfirmation = homeScore?.explain.assumedPenalty === true;
 
+  // Ring shares come only from figures already on this screen; unknown stays null (never 0).
+  const tasks = homePlan
+    ? [...homePlan.next90Days, ...homePlan.next12Months].filter((item) => cloud?.state[item.key] !== "dismissed")
+    : [];
+  const maintenanceShare =
+    cloud && tasks.length > 0 ? tasks.filter((item) => cloud.state[item.key] === "done").length / tasks.length : null;
+  const systemsShare = systems.length > 0 ? (systems.length - pendingSystems) / systems.length : null;
+  const equityShare = heroData.value != null && heroData.equity != null ? heroData.equityPct : null;
+
   const savedPriority = (cloud?.selectedKeys ?? [])
     .filter((key) => !cloud?.state[key])
     .map((key) => cloud?.items.find((item) => item.key === key))
@@ -184,7 +194,7 @@ function Dashboard() {
   return (
     <HomeownerShell premium>
       <main className="px-3 pb-24 pt-3 sm:px-6 sm:py-7">
-        <div className="mx-auto max-w-5xl space-y-4 sm:space-y-6">
+        <div className="mx-auto max-w-5xl space-y-3 sm:space-y-6">
           <HomeHero
             data={heroData}
             facts={record ? { beds: record.property.beds, baths: record.property.baths, sqft: record.property.sqft } : null}
@@ -192,16 +202,22 @@ function Dashboard() {
           />
           {needsAddress ? <CompleteAddressCard compact /> : null}
 
+          <AskBar />
+
           <FinancialSnapshot value={heroData.value} equity={heroData.equity} equityPct={heroData.equityPct} />
 
-          <Companion
-            firstName={firstName}
-            pendingSystems={pendingSystems}
-            score={preliminary && !needsConfirmation ? (homeScore?.score ?? null) : null}
-            priority={priority}
+          <HomeHealth
+            score={homeScore}
+            preliminary={preliminary}
+            needsConfirmation={needsConfirmation}
+            equityShare={equityShare}
+            maintenanceShare={maintenanceShare}
+            systemsShare={systemsShare}
           />
 
-          {/* The navy card is already asking for the review when no priority is saved. */}
+          <RecommendedNext pendingSystems={pendingSystems} priority={priority} />
+
+          {/* The recommendation is already asking for the review when no priority is saved. */}
           {pendingSystems > 0 && priority?.selected && userId ? <SystemsNotice userId={userId} /> : null}
 
           {/* On the page itself (not inside the mobile More sheet) so every homeowner can replay it. */}
@@ -215,7 +231,7 @@ function Dashboard() {
             />
           </div>
 
-          <HomeHealth systems={systems} />
+          <SystemTiles systems={systems} />
 
           <CareCard
             priority={priority}
@@ -229,33 +245,14 @@ function Dashboard() {
   );
 }
 
-/** Compact score on the photo; tapping it keeps the existing explanation. The engine is untouched. */
-function ScoreBadge({ score, preliminary, needsConfirmation }: { score: HomeScoreResult | null; preliminary: boolean; needsConfirmation: boolean }) {
+type ScoreProps = { score: HomeScoreResult | null; preliminary: boolean; needsConfirmation: boolean };
+
+/** The existing score explanation, opened by whichever ring is passed in. The engine is untouched. */
+function ScoreDialog({ score, preliminary, needsConfirmation, children }: ScoreProps & { children: ReactNode }) {
   const { t } = useLanguage();
   return (
     <Dialog>
-      <DialogTrigger asChild>
-        <button
-          type="button"
-          aria-label={t("dash.score.open")}
-          className="flex min-h-11 items-center gap-2 rounded-full bg-card py-1.5 pl-3.5 pr-2.5 text-left shadow-elevated transition active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span className="leading-tight">
-            {needsConfirmation ? (
-              <span className="block text-[9px] font-bold uppercase tracking-wide text-muted-foreground">{t("dash.score.label")}</span>
-            ) : preliminary ? (
-              <span className="block text-[9px] font-bold uppercase tracking-wide text-muted-foreground">{t("dash.score.preliminary")}</span>
-            ) : null}
-            <span className="block text-xs font-bold text-sucasa-navy sm:text-sm" data-testid="score-badge-label">
-              {needsConfirmation ? t("dash.score.needs_confirmation") : t("dash.score.label")}
-            </span>
-          </span>
-          {!needsConfirmation && (
-            <span className="text-xl font-bold tabular-nums text-sucasa-orange sm:text-2xl" data-testid="score-badge-number">{score ? score.score : "—"}</span>
-          )}
-          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-        </button>
-      </DialogTrigger>
+      <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent className="max-w-md" closeLabel={t("biz.common.close")}>
         <DialogHeader><DialogTitle>{t("dash.score.dialog_title")}</DialogTitle></DialogHeader>
         {needsConfirmation && (
@@ -279,6 +276,57 @@ function ScoreBadge({ score, preliminary, needsConfirmation }: { score: HomeScor
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Animated score ring on the photo. A score waiting on confirmation keeps the circle with a neutral ring and a prompt. */
+function ScoreBadge(props: ScoreProps) {
+  const { t } = useLanguage();
+  const { score, preliminary, needsConfirmation } = props;
+  const known = score != null && !needsConfirmation;
+  return (
+    <ScoreDialog {...props}>
+      <button
+        type="button"
+        aria-label={t("dash.score.open")}
+        className="flex flex-col items-end gap-1.5 rounded-3xl transition active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="block rounded-full bg-card p-1 shadow-elevated">
+          <ProgressRing value={known ? score.score / 100 : null} stroke={8} className="w-[72px] text-sucasa-navy sm:w-24">
+            <span className="text-center leading-none">
+              <span className="block text-2xl font-bold tabular-nums text-sucasa-navy sm:text-3xl" data-testid="score-badge-number">
+                {known ? <RingNumber value={score.score} /> : "—"}
+              </span>
+              <span className="mt-0.5 block text-[8px] font-semibold text-muted-foreground sm:text-[10px]">{t("dash.score.label")}</span>
+            </span>
+          </ProgressRing>
+        </span>
+        {(needsConfirmation || preliminary) && (
+          <span className="rounded-full bg-card px-2.5 py-1 text-[10px] font-bold text-sucasa-navy shadow-soft" data-testid="score-badge-label">
+            {needsConfirmation ? t("dash.score.needs_confirmation") : t("dash.score.preliminary")}
+          </span>
+        )}
+      </button>
+    </ScoreDialog>
+  );
+}
+
+/** Slim entry to the existing assistant, which already answers from this home's records and saved goals. */
+function AskBar() {
+  const { t } = useLanguage();
+  return (
+    <Link
+      to="/assistant"
+      search={{ topic: undefined }}
+      aria-label={`SuCasa AI — ${t("dash.ask.placeholder")}`}
+      className="flex h-14 items-center gap-2.5 rounded-full border border-sucasa-orange/35 bg-card px-4 shadow-soft transition hover:shadow-elevated focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Sparkles className="h-4 w-4 shrink-0 text-sucasa-orange" />
+      <span className="shrink-0 text-sm font-bold text-sucasa-navy">SuCasa AI</span>
+      <span className="h-5 w-px shrink-0 bg-border" aria-hidden />
+      <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{t("dash.ask.placeholder")}</span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+    </Link>
   );
 }
 
@@ -320,12 +368,12 @@ function FinancialSnapshot({ value, equity, equityPct }: { value: number | null;
       aria-label={t("dash.money.open")}
       className="grid grid-cols-2 divide-x divide-border rounded-3xl bg-card shadow-soft transition hover:shadow-elevated focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <div className="min-w-0 p-4 sm:p-6">
+      <div className="min-w-0 px-4 py-3 sm:p-6">
         <p className={label}>{t("dash.money.value")}</p>
         <p className={figure}>{money(value)}</p>
         {value == null && <p className={note}>{t("dash.money.unknown")}</p>}
       </div>
-      <div className="min-w-0 p-4 sm:p-6">
+      <div className="min-w-0 px-4 py-3 sm:p-6">
         <p className={label}>{t("dash.money.equity")}</p>
         <p className={figure}>{money(equity)}</p>
         <p className={note}>
@@ -336,32 +384,25 @@ function FinancialSnapshot({ value, equity, equityPct }: { value: number | null;
   );
 }
 
-/** SuCasa's voice on Home. Fixed wording from data already loaded — no model call on dashboard load. */
-function Companion({ firstName, pendingSystems, score, priority }: { firstName: string | null; pendingSystems: number; score: number | null; priority: Priority | null }) {
+/** One recommendation, fixed wording from data already loaded — no model call on dashboard load. */
+function RecommendedNext({ pendingSystems, priority }: { pendingSystems: number; priority: Priority | null }) {
   const { t } = useLanguage();
   const confirming = pendingSystems > 0;
-  const welcome = firstName ? t("dash.ai.welcome", { name: firstName }) : t("dash.ai.welcome_plain");
-  const primary = "min-h-12 w-full rounded-full bg-sucasa-orange text-base font-semibold text-sucasa-orange-foreground shadow-soft hover:bg-sucasa-orange/90";
+  const asksReview = confirming && !priority?.selected;
+  const showPriority = !!priority && !asksReview;
+  const button = "min-h-11 w-full rounded-full text-sm font-semibold";
+  const primary = `${button} bg-sucasa-orange text-sucasa-orange-foreground shadow-soft hover:bg-sucasa-orange/90`;
   return (
-    <section className="gradient-companion rounded-3xl p-5 text-primary-foreground shadow-elevated sm:p-8">
-      <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary-foreground/10">
-        <Sparkles className="h-5 w-5 text-sucasa-orange" />
-      </span>
-      {!priority || (confirming && !priority.selected) ? (
-        <>
-          <h2 className="mt-4 text-2xl font-bold leading-tight sm:text-3xl">{welcome}</h2>
-          <p className="mt-2 text-[15px] leading-relaxed text-primary-foreground/85 sm:text-base">
-            {confirming ? t("dash.ai.confirm_body") : t("dash.ai.clear_body")}
-          </p>
-        </>
-      ) : (
-        <>
-          <p className="mt-4 text-[11px] font-bold uppercase tracking-wide text-primary-foreground/70">{t("dash.ai.next")}</p>
-          <h2 className="mt-1 text-xl font-bold leading-snug sm:text-2xl">{priority.title}</h2>
-          <p className="mt-2 line-clamp-3 text-[15px] leading-relaxed text-primary-foreground/85 sm:text-base">{priority.why}</p>
-        </>
-      )}
-      <div className="mt-5 grid gap-2.5 sm:max-w-md">
+    <section className="relative overflow-hidden rounded-3xl bg-card p-4 pl-5 shadow-soft sm:p-6 sm:pl-7" data-testid="recommended-next">
+      <span className="absolute inset-y-0 left-0 w-1.5 bg-sucasa-orange" aria-hidden />
+      <p className="text-[10px] font-bold uppercase tracking-wide text-sucasa-orange sm:text-xs">{t("dash.next.label")}</p>
+      <h2 className="mt-1 text-lg font-bold leading-snug text-sucasa-navy sm:text-xl">
+        {showPriority ? priority.title : confirming ? t("dash.next.confirm_title") : t("dash.next.clear_title")}
+      </h2>
+      <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+        {showPriority ? priority.why : confirming ? t("dash.ai.confirm_body") : t("dash.ai.clear_body")}
+      </p>
+      <div className={`mt-3 grid gap-2 sm:max-w-md ${asksReview ? "" : "grid-cols-2"}`}>
         {priority?.selected ? (
           <Button asChild className={primary}>
             {priority.to === "/assistant" ? (
@@ -372,7 +413,7 @@ function Companion({ firstName, pendingSystems, score, priority }: { firstName: 
               <Link to="/home-care" hash="priorities">{t("dash.ai.open_priority")}</Link>
             )}
           </Button>
-        ) : confirming ? (
+        ) : asksReview ? (
           <Button asChild className={primary}>
             <Link to="/home-care" search={{ open: "systems", review: "all" }}>{t("dash.ai.review")}</Link>
           </Button>
@@ -381,13 +422,12 @@ function Companion({ firstName, pendingSystems, score, priority }: { firstName: 
             <Link to="/home-care">{priority ? t("dash.ai.open_priority") : t("dash.ai.see_care")}</Link>
           </Button>
         )}
-        <Button asChild variant="outline" className="min-h-12 w-full rounded-full border-primary-foreground/30 bg-transparent text-base font-semibold text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground">
-          <Link to="/home-care" search={{ open: "systems", review: "all" }}>{t("dash.ai.review")}</Link>
-        </Button>
+        {!asksReview && (
+          <Button asChild variant="outline" className={`${button} text-sucasa-navy`}>
+            <Link to="/home-care" search={{ open: "systems", review: "all" }}>{t("dash.ai.review")}</Link>
+          </Button>
+        )}
       </div>
-      {confirming && score != null && (
-        <p className="mt-4 text-xs leading-relaxed text-primary-foreground/65 sm:text-sm">{t("dash.ai.prelim_note", { score })}</p>
-      )}
     </section>
   );
 }
@@ -434,25 +474,72 @@ function SystemsNotice({ userId }: { userId: string }) {
   );
 }
 
-function HomeHealth({ systems }: { systems: SystemView[] }) {
+/** Four rings, each from a figure already on this screen; an unknown one keeps its neutral track and a dash. */
+function HomeHealth({
+  score,
+  preliminary,
+  needsConfirmation,
+  equityShare,
+  maintenanceShare,
+  systemsShare,
+}: ScoreProps & { equityShare: number | null; maintenanceShare: number | null; systemsShare: number | null }) {
   const { t } = useLanguage();
-  const confirmed = systems.filter((item) => item.source !== "year_built").length;
+  const tile = "flex min-w-0 flex-col items-center gap-1.5 rounded-2xl py-1 transition active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
+  const number = "text-lg font-bold tabular-nums text-sucasa-navy min-[400px]:text-xl sm:text-2xl";
+  const name = "text-center text-[11px] font-semibold leading-tight text-sucasa-navy sm:text-sm";
+  const ring = "w-full max-w-[72px] sm:max-w-24";
+  const percent = (share: number | null) => (share == null ? "—" : <RingNumber value={Math.round(share * 100)} suffix="%" />);
+  const scoreKnown = score != null && !needsConfirmation;
   return (
-    <section className="min-w-0">
-      <div className="flex min-h-11 items-center justify-between gap-3 px-1">
-        <h2 className="text-xs font-bold uppercase tracking-wide text-muted-foreground sm:text-sm">{t("dash.health.title")}</h2>
-        <Link to="/home-care" className="flex min-h-11 items-center gap-0.5 text-sm font-semibold text-sucasa-orange">
+    <section className="min-w-0" data-testid="home-health">
+      <div className="flex min-h-10 items-center justify-between gap-3 px-1">
+        <h2 className="text-lg font-bold text-sucasa-navy sm:text-xl">{t("dash.health.title")}</h2>
+        <Link to="/home-care" className="flex min-h-10 items-center gap-0.5 text-sm font-semibold text-sucasa-orange">
           {t("dash.health.view_all")} <ChevronRight className="h-4 w-4" />
         </Link>
       </div>
+      <div className="grid grid-cols-4 gap-2 sm:gap-4">
+        <ScoreDialog score={score} preliminary={preliminary} needsConfirmation={needsConfirmation}>
+          <button type="button" aria-label={t("dash.score.open")} className={tile}>
+            <ProgressRing value={scoreKnown ? score.score / 100 : null} className={`${ring} text-sucasa-navy`}>
+              <span className={number}>{scoreKnown ? <RingNumber value={score.score} /> : "—"}</span>
+            </ProgressRing>
+            <span className={name}>
+              {t("dash.score.label")}
+              {needsConfirmation && <span className="block font-normal text-muted-foreground">{t("dash.score.needs_confirmation")}</span>}
+            </span>
+          </button>
+        </ScoreDialog>
+        <Link to="/money" aria-label={t("dash.money.open")} className={tile}>
+          <ProgressRing value={equityShare} delay={120} className={`${ring} text-status-positive`}>
+            <span className={number}>{percent(equityShare)}</span>
+          </ProgressRing>
+          <span className={name}>{t("dash.health.ring.equity")}</span>
+        </Link>
+        <Link to="/home-care" aria-label={t("dash.health.ring.maintenance_open")} className={tile}>
+          <ProgressRing value={maintenanceShare} delay={240} className={`${ring} text-sucasa-orange`}>
+            <span className={number}>{percent(maintenanceShare)}</span>
+          </ProgressRing>
+          <span className={name}>{t("dash.health.ring.maintenance")}</span>
+        </Link>
+        <Link to="/home-care" search={{ open: "systems", review: "all" }} aria-label={t("dash.ai.review")} className={tile}>
+          <ProgressRing value={systemsShare} delay={360} className={`${ring} text-health-teal`}>
+            <span className={number}>{percent(systemsShare)}</span>
+          </ProgressRing>
+          <span className={name}>{t("dash.health.ring.systems")}</span>
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+/** The four key systems; each tile opens the existing review for that system. */
+function SystemTiles({ systems }: { systems: SystemView[] }) {
+  const { t } = useLanguage();
+  return (
+    <section className="min-w-0">
+      <h2 className="px-1 pb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground sm:text-sm">{t("dash.systems.title")}</h2>
       {systems.length ? (
-        <>
-          <div className="mb-3 px-1">
-            <p className="text-xs text-muted-foreground sm:text-sm">{t("dash.health.confirmed", { done: confirmed, total: systems.length })}</p>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden>
-              <div className="h-full rounded-full bg-status-positive" style={{ width: `${(confirmed / systems.length) * 100}%` }} />
-            </div>
-          </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {systems.map((system) => {
               const label = t(`care.system.${system.key}` as TranslationKey);
@@ -486,7 +573,6 @@ function HomeHealth({ systems }: { systems: SystemView[] }) {
               );
             })}
           </div>
-        </>
       ) : (
         <div className="flex items-center gap-2.5 rounded-2xl bg-card p-4 shadow-soft">
           <CircleHelp className="h-4 w-4 shrink-0 text-muted-foreground" />
