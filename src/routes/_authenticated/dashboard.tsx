@@ -320,9 +320,9 @@ function AskBar() {
       to="/assistant"
       search={{ topic: undefined }}
       aria-label={`SuCasa AI — ${t("dash.ask.placeholder")}`}
-      className="flex h-14 items-center gap-2.5 rounded-full border border-sucasa-orange/35 bg-card px-4 shadow-soft transition hover:shadow-elevated focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex h-14 items-center gap-2.5 rounded-full border-2 border-ai-bar-accent bg-ai-bar-surface px-4 shadow-soft transition hover:shadow-elevated focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <Sparkles className="h-4 w-4 shrink-0 text-sucasa-orange" />
+      <Sparkles className="h-[18px] w-[18px] shrink-0 stroke-[2.25] text-ai-bar-accent" />
       <span className="shrink-0 text-sm font-bold text-sucasa-navy">SuCasa AI</span>
       <span className="h-5 w-px shrink-0 bg-border" aria-hidden />
       <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{t("dash.ask.placeholder")}</span>

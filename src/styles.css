@@ -62,6 +62,8 @@
   --color-surface-base: var(--surface-base);
   --color-surface-warm: var(--surface-warm);
   --color-surface-warm-border: var(--surface-warm-border);
+  --color-ai-bar-accent: var(--ai-bar-accent);
+  --color-ai-bar-surface: var(--ai-bar-surface);
   --color-surface-intelligence: var(--surface-intelligence);
   --color-surface-intelligence-border: var(--surface-intelligence-border);
   --color-surface-intelligence-foreground: var(--surface-intelligence-foreground);
@@ -140,6 +142,9 @@
   --surface-base: oklch(1 0 0);
   --surface-warm: oklch(0.985 0.009 65);
   --surface-warm-border: oklch(0.915 0.016 65);
+  /* Homeowner assistant entry: exact approved accent and warm fill. */
+  --ai-bar-accent: #E2552C;
+  --ai-bar-surface: #FFF9F5;
   --surface-intelligence: oklch(0.972 0.018 250);
   --surface-intelligence-border: oklch(0.9 0.035 250);
   --surface-intelligence-foreground: oklch(0.32 0.09 255);
@@ -214,6 +219,8 @@
   --surface-base: oklch(0.15 0.02 255);
   --surface-warm: oklch(0.21 0.014 60);
   --surface-warm-border: oklch(0.32 0.018 60);
+  --ai-bar-accent: oklch(0.72 0.16 38);
+  --ai-bar-surface: oklch(0.21 0.014 60);
   --surface-intelligence: oklch(0.24 0.035 255);
   --surface-intelligence-border: oklch(0.36 0.06 255);
   --surface-intelligence-foreground: oklch(0.9 0.05 250);
