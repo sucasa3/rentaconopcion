@@ -7,7 +7,6 @@ import {
   ChevronRight,
   CircleHelp,
   FileText,
-  HeartPulse,
   History,
   House,
   Snowflake,
@@ -29,7 +28,9 @@ import { HomeownerFirstRun } from "@/components/homeowner-first-run";
 import { CompleteAddressCard } from "@/components/complete-address-card";
 import { useValueSnapshot } from "@/hooks/use-value-snapshot";
 import { useLogOnMount } from "@/hooks/use-activity-log";
-import { buildHomePlan, planCounts } from "@/lib/home-plan";
+import { buildHomePlan, planCounts, visibleItems, type PlanItem } from "@/lib/home-plan";
+import { documentChecklist } from "@/lib/document-checklist";
+import { priorityAction } from "@/lib/priority-prompts";
 import { maintenanceHealth, type MaintenanceHealth } from "@/lib/maintenance-health";
 
 import { getMyComponentServiceLog } from "@/lib/home-maintenance.functions";
@@ -68,7 +69,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 });
 
 type SystemView = { key: string; status: TimelineItem["status"]; source: TimelineItem["source"] };
-type Priority = { title: string; why: string; selected: boolean; to?: "/money" | "/documents" | "/assistant"; topic?: string };
+type Priority = { key: string; title: string; why: string; selected: boolean; to?: "/money" | "/documents" | "/assistant"; topic?: string };
 
 function Dashboard() {
   useLogOnMount("value_viewed");
@@ -182,6 +183,7 @@ function Dashboard() {
     .find((item) => !!item);
   const priority: Priority | null = savedPriority
     ? {
+        key: savedPriority.key,
         title: savedPriority.title,
         why: savedPriority.why,
         selected: true,
@@ -189,8 +191,20 @@ function Dashboard() {
         ...(savedPriority.actionTopic ? { topic: savedPriority.actionTopic } : {}),
       }
     : topPlanItem
-      ? { title: topPlanItem.title, why: topPlanItem.why, selected: false }
+      ? { key: topPlanItem.key, title: topPlanItem.title, why: topPlanItem.why, selected: false }
       : null;
+
+  // Documents: one credit per applicable category that has a saved document.
+  const documents = docs
+    ? documentChecklist(docs, okIntel?.equity?.noMortgageOnRecord ? { mortgageApplies: false } : {})
+    : null;
+  // Home Care lists real upcoming maintenance, never the recommendation shown above.
+  const visible = homePlan ? visibleItems(homePlan, cloud?.state ?? {}) : null;
+  const upcoming = visible
+    ? [...visible.next90Days, ...visible.next12Months]
+        .filter((item) => item.source !== "review" && item.key !== priority?.key)
+        .slice(0, 3)
+    : [];
 
   return (
     <HomeownerShell premium>
@@ -208,12 +222,10 @@ function Dashboard() {
           <FinancialSnapshot value={heroData.value} equity={heroData.equity} equityPct={heroData.equityPct} />
 
           <HomeHealth
-            score={homeScore}
-            preliminary={preliminary}
-            needsConfirmation={needsConfirmation}
             equityShare={equityShare}
             maintenance={maintenance}
             systemsShare={systemsShare}
+            documentsShare={documents ? documents.share : null}
           />
 
           <RecommendedNext pendingSystems={pendingSystems} priority={priority} />
@@ -221,22 +233,19 @@ function Dashboard() {
           {/* The recommendation is already asking for the review when no priority is saved. */}
           {pendingSystems > 0 && priority?.selected && userId ? <SystemsNotice userId={userId} /> : null}
 
-          {/* On the page itself (not inside the mobile More sheet) so every homeowner can replay it. */}
-          <div className="flex justify-end">
-            <HomeownerFirstRun
-              userId={userId}
-              firstName={firstName}
-              record={record}
-              recordLoading={recordLoading}
-              serviceLog={serviceLog ?? []}
-            />
-          </div>
+          {/* Offers the quick start until onboarding is completed, then renders nothing. */}
+          <HomeownerFirstRun
+            userId={userId}
+            firstName={firstName}
+            record={record}
+            recordLoading={recordLoading}
+            serviceLog={serviceLog ?? []}
+          />
 
           <SystemTiles systems={systems} />
 
           <CareCard
-            priority={priority}
-            planCount={planSummary?.next90Days ?? 0}
+            upcoming={upcoming}
             documentCount={docList.length}
             historyCount={completedServiceCount(serviceLog)}
           />
@@ -293,9 +302,9 @@ function ScoreBadge(props: ScoreProps) {
         className="flex flex-col items-end gap-1.5 rounded-3xl transition active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="block rounded-full bg-card p-1 shadow-elevated">
-          <ProgressRing value={known ? score.score / 100 : null} stroke={8} className="w-[72px] text-sucasa-navy sm:w-24">
+          <ProgressRing value={known ? score.score / 100 : null} stroke={8} className="w-[72px] text-growth sm:w-24">
             <span className="text-center leading-none">
-              <span className="block text-2xl font-bold tabular-nums text-sucasa-navy sm:text-3xl" data-testid="score-badge-number">
+              <span className={`block text-2xl font-bold tabular-nums sm:text-3xl ${known ? "text-fin-equity" : "text-sucasa-navy"}`} data-testid="score-badge-number">
                 {known ? <RingNumber value={score.score} /> : "—"}
               </span>
               <span className="mt-0.5 block text-[8px] font-semibold text-muted-foreground sm:text-[10px]">{t("dash.score.label")}</span>
@@ -360,23 +369,23 @@ function FinancialSnapshot({ value, equity, equityPct }: { value: number | null;
     n == null
       ? "—"
       : new Intl.NumberFormat(language === "es" ? "es-US" : "en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
-  const figure = "mt-1 truncate text-[clamp(1.375rem,6.4vw,1.875rem)] font-bold leading-tight tabular-nums text-sucasa-navy sm:text-4xl";
+  const figure = "mt-1 truncate text-[clamp(1.375rem,6.4vw,1.875rem)] font-bold leading-tight tabular-nums sm:text-4xl";
   const label = "text-[10px] font-bold uppercase tracking-wide text-muted-foreground sm:text-xs";
   const note = "mt-0.5 truncate text-xs text-muted-foreground sm:text-sm";
   return (
     <Link
       to="/money"
       aria-label={t("dash.money.open")}
-      className="grid grid-cols-2 divide-x divide-border rounded-3xl bg-card shadow-soft transition hover:shadow-elevated focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+      className="grid grid-cols-2 divide-x divide-fin-card-border rounded-3xl border border-fin-card-border bg-card shadow-soft transition hover:shadow-elevated focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
     >
       <div className="min-w-0 px-4 py-3 sm:p-6">
         <p className={label}>{t("dash.money.value")}</p>
-        <p className={figure}>{money(value)}</p>
+        <p className={`${figure} text-fin-value`}>{money(value)}</p>
         {value == null && <p className={note}>{t("dash.money.unknown")}</p>}
       </div>
       <div className="min-w-0 px-4 py-3 sm:p-6">
         <p className={label}>{t("dash.money.equity")}</p>
-        <p className={figure}>{money(equity)}</p>
+        <p className={`${figure} text-fin-equity`}>{money(equity)}</p>
         <p className={note}>
           {equityPct != null ? t("dash.money.equity_pct", { pct: Math.round(equityPct * 100) }) : equity == null ? t("dash.money.unknown") : ""}
         </p>
@@ -391,7 +400,12 @@ function RecommendedNext({ pendingSystems, priority }: { pendingSystems: number;
   const confirming = pendingSystems > 0;
   const asksReview = confirming && !priority?.selected;
   const showPriority = !!priority && !asksReview;
-  const button = "min-h-11 w-full rounded-full text-sm font-semibold";
+  const button = "h-auto min-h-11 w-full whitespace-normal rounded-full px-3 py-2 text-center text-sm font-semibold leading-tight";
+  // Wording specific to the saved priority; advisor priorities carry a natural question.
+  const action = priority?.selected ? priorityAction(priority.key, priority.to) : null;
+  const label = action
+    ? t(action.label, action.system ? { system: t(`care.system.${action.system}` as TranslationKey).toLowerCase() } : undefined)
+    : null;
   const primary = `${button} bg-sucasa-orange text-sucasa-orange-foreground shadow-soft hover:bg-sucasa-orange/90`;
   return (
     <section className="relative overflow-hidden rounded-3xl bg-card p-4 pl-5 shadow-soft sm:p-6 sm:pl-7" data-testid="recommended-next">
@@ -407,11 +421,11 @@ function RecommendedNext({ pendingSystems, priority }: { pendingSystems: number;
         {priority?.selected ? (
           <Button asChild className={primary}>
             {priority.to === "/assistant" ? (
-              <Link to="/assistant" search={{ topic: priority.topic ?? priority.title }}>{t("care.priorities.continue")}</Link>
+              <Link to="/assistant" search={{ topic: action?.question ? t(action.question) : (priority.topic ?? priority.title) }}>{label ?? t("care.priorities.continue")}</Link>
             ) : priority.to ? (
-              <Link to={priority.to}>{t("fr.plan.open_action")}</Link>
+              <Link to={priority.to}>{label ?? t("fr.plan.open_action")}</Link>
             ) : (
-              <Link to="/home-care" hash="priorities">{t("dash.ai.open_priority")}</Link>
+              <Link to="/home-care" hash="priorities">{label ?? t("dash.ai.open_priority")}</Link>
             )}
           </Button>
         ) : asksReview ? (
@@ -477,50 +491,36 @@ function SystemsNotice({ userId }: { userId: string }) {
 
 /** Four rings, each from a figure already on this screen; an unknown one keeps its neutral track and a dash. */
 function HomeHealth({
-  score,
-  preliminary,
-  needsConfirmation,
   equityShare,
   maintenance,
   systemsShare,
-}: ScoreProps & { equityShare: number | null; maintenance: MaintenanceHealth | null; systemsShare: number | null }) {
+  documentsShare,
+}: { equityShare: number | null; maintenance: MaintenanceHealth | null; systemsShare: number | null; documentsShare: number | null }) {
   const { t } = useLanguage();
   const tile = "flex min-w-0 flex-col items-center gap-1.5 rounded-2xl py-1 transition active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
   const number = "text-lg font-bold tabular-nums text-sucasa-navy min-[400px]:text-xl sm:text-2xl";
   const name = "text-center text-[11px] font-semibold leading-tight text-sucasa-navy sm:text-sm";
   const ring = "w-full max-w-[72px] sm:max-w-24";
   const percent = (share: number | null) => (share == null ? "—" : <RingNumber value={Math.round(share * 100)} suffix="%" />);
-  const scoreKnown = score != null && !needsConfirmation;
   // A percentage only when obligations have come due; otherwise the neutral track.
   const maintenanceShare = maintenance?.kind === "share" ? maintenance.share : null;
   return (
     <section className="min-w-0" data-testid="home-health">
-      <div className="flex min-h-10 items-center justify-between gap-3 px-1">
+      <div className="flex min-h-9 items-center justify-between gap-3 px-1">
         <h2 className="text-lg font-bold text-sucasa-navy sm:text-xl">{t("dash.health.title")}</h2>
-        <Link to="/home-care" className="flex min-h-10 items-center gap-0.5 text-sm font-semibold text-sucasa-orange">
+        <Link to="/home-care" className="flex min-h-9 items-center gap-0.5 text-sm font-semibold text-sucasa-orange">
           {t("dash.health.view_all")} <ChevronRight className="h-4 w-4" />
         </Link>
       </div>
       <div className="grid grid-cols-4 gap-2 sm:gap-4">
-        <ScoreDialog score={score} preliminary={preliminary} needsConfirmation={needsConfirmation}>
-          <button type="button" aria-label={t("dash.score.open")} className={tile}>
-            <ProgressRing value={scoreKnown ? score.score / 100 : null} className={`${ring} text-sucasa-navy`}>
-              <span className={number}>{scoreKnown ? <RingNumber value={score.score} /> : "—"}</span>
-            </ProgressRing>
-            <span className={name}>
-              {t("dash.score.label")}
-              {needsConfirmation && <span className="block font-normal text-muted-foreground">{t("dash.score.needs_confirmation")}</span>}
-            </span>
-          </button>
-        </ScoreDialog>
         <Link to="/money" aria-label={t("dash.money.open")} className={tile}>
-          <ProgressRing value={equityShare} delay={120} className={`${ring} text-status-positive`}>
+          <ProgressRing value={equityShare} className={`${ring} text-status-positive`}>
             <span className={number}>{percent(equityShare)}</span>
           </ProgressRing>
           <span className={name}>{t("dash.health.ring.equity")}</span>
         </Link>
         <Link to="/home-care" aria-label={t("dash.health.ring.maintenance_open")} className={tile}>
-          <ProgressRing value={maintenanceShare} delay={240} className={`${ring} text-sucasa-orange`}>
+          <ProgressRing value={maintenanceShare} delay={120} className={`${ring} text-sucasa-orange`}>
             <span className={number} data-testid="maintenance-ring-value">
               {maintenance?.kind === "up_to_date" ? <Check className="h-6 w-6 text-muted-foreground" aria-hidden /> : percent(maintenanceShare)}
             </span>
@@ -535,10 +535,16 @@ function HomeHealth({
           </span>
         </Link>
         <Link to="/home-care" search={{ open: "systems", review: "all" }} aria-label={t("dash.ai.review")} className={tile}>
-          <ProgressRing value={systemsShare} delay={360} className={`${ring} text-health-teal`}>
+          <ProgressRing value={systemsShare} delay={240} className={`${ring} text-health-teal`}>
             <span className={number}>{percent(systemsShare)}</span>
           </ProgressRing>
           <span className={name}>{t("dash.health.ring.systems")}</span>
+        </Link>
+        <Link to="/documents" aria-label={t("dash.health.ring.documents_open")} className={tile} data-testid="documents-ring">
+          <ProgressRing value={documentsShare} delay={360} className={`${ring} text-health-documents`}>
+            <span className={number}>{percent(documentsShare)}</span>
+          </ProgressRing>
+          <span className={name}>{t("dash.health.ring.documents")}</span>
         </Link>
       </div>
     </section>
@@ -570,11 +576,11 @@ function SystemTiles({ systems }: { systems: SystemView[] }) {
                   to="/home-care"
                   search={{ review: system.key }}
                   aria-label={t("dash.health.open", { label })}
-                  className="block min-w-0 rounded-2xl bg-card p-3.5 shadow-soft transition hover:shadow-elevated focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                  className="block min-w-0 rounded-2xl bg-card p-2.5 shadow-soft transition hover:shadow-elevated sm:p-3.5 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-secondary text-sucasa-navy">{systemIcon(system.key)}</span>
-                  <p className="mt-2.5 truncate text-sm font-semibold text-sucasa-navy">{label}</p>
-                  <p className={`mt-1 flex items-center gap-1.5 text-xs font-semibold ${tone.text}`}>
+                  <span className="grid h-6 w-6 place-items-center rounded-lg bg-secondary text-sucasa-navy sm:h-9 sm:w-9 sm:rounded-xl">{systemIcon(system.key)}</span>
+                  <p className="mt-1.5 truncate text-sm font-semibold text-sucasa-navy sm:mt-2.5">{label}</p>
+                  <p className={`mt-0.5 flex items-center gap-1.5 text-xs font-semibold sm:mt-1 ${tone.text}`}>
                     <span className={`h-2 w-2 shrink-0 rounded-full ${tone.dot}`} aria-hidden />
                     <span className="truncate">{tone.label}</span>
                   </p>
@@ -595,7 +601,7 @@ function SystemTiles({ systems }: { systems: SystemView[] }) {
   );
 }
 
-function CareCard({ priority, planCount, documentCount, historyCount }: { priority: Priority | null; planCount: number; documentCount: number; historyCount: number }) {
+function CareCard({ upcoming, documentCount, historyCount }: { upcoming: PlanItem[]; documentCount: number; historyCount: number }) {
   const { t } = useLanguage();
   const tab = "h-9 rounded-lg px-1 shadow-none data-[state=active]:bg-sucasa-orange data-[state=active]:text-sucasa-orange-foreground data-[state=active]:shadow-soft";
   return (
@@ -608,26 +614,25 @@ function CareCard({ priority, planCount, documentCount, historyCount }: { priori
           <TabsTrigger value="history" className={tab}>{t("dash.care.history")}</TabsTrigger>
         </TabsList>
         <TabsContent value="todo" className="mt-3">
-          {priority ? (
-            <Link
-              to="/home-care"
-              {...(priority.selected ? { hash: "priorities" } : {})}
-              className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 rounded-2xl bg-secondary p-3.5"
-            >
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sucasa-orange text-sucasa-orange-foreground"><HeartPulse className="h-4 w-4" /></span>
-              <span className="min-w-0">
-                <span className="block text-[10px] font-bold uppercase tracking-wide text-sucasa-orange">{t("dash.care.start_here")}</span>
-                <span className="mt-0.5 line-clamp-2 block text-sm font-semibold text-sucasa-navy sm:text-base">{priority.title}</span>
-                <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground sm:text-sm">{priority.why}</span>
-              </span>
-              <ChevronRight className="mt-2 h-4 w-4 shrink-0 text-muted-foreground" />
-            </Link>
+          {upcoming.length ? (
+            <ul className="space-y-2" data-testid="care-upcoming">
+              {upcoming.map((item) => (
+                <li key={item.key}>
+                  <Link to="/home-care" className="flex min-h-11 items-center gap-3 rounded-2xl bg-secondary px-3.5 py-2.5">
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 block text-sm font-semibold text-sucasa-navy">{item.title}</span>
+                      <span className="block text-xs text-muted-foreground">{t(item.horizon === "next90Days" ? "dash.care.due_90" : "dash.care.due_12")}</span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
           ) : (
             <Link to="/home-care" className="flex min-h-11 items-center gap-3 rounded-2xl bg-secondary px-3.5 py-3 text-sm text-muted-foreground">
               <ShieldCheck className="h-4 w-4 shrink-0 text-status-nurture" /><span className="flex-1">{t("dash.care.none")}</span><ChevronRight className="h-4 w-4 shrink-0" />
             </Link>
           )}
-          {planCount > 1 && <p className="mt-2 px-1 text-xs text-muted-foreground">{t("dash.care.more", { count: planCount - 1 })}</p>}
         </TabsContent>
         <TabsContent value="documents" className="mt-3">
           <PreviewRow icon={<FileText className="h-4 w-4" />} title={documentCount === 1 ? t("dash.care.docs_one") : t("dash.care.docs_many", { count: documentCount })} detail={t("dash.care.docs_sub")} to="/documents" />

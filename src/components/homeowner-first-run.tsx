@@ -242,6 +242,8 @@ export function HomeownerFirstRun({
     setStepIndex((index) => index + 1);
   }
 
+  // Read on each render so finishing the walkthrough hides the button at once.
+  const completed = !!userId && !!readFirstRun(userId)?.completedAt;
   const p = record?.property;
   const value = record?.financial.value.value ?? null;
   const facts: { label: string; value: string }[] = p
@@ -258,12 +260,17 @@ export function HomeownerFirstRun({
 
   return (
     <>
-      <button
-        onClick={start}
-        className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary"
-      >
-        <Compass className="h-3.5 w-3.5 text-primary" /> {t("fr.trigger")}
-      </button>
+      {/* Offered until onboarding is completed; after that Home stays uncluttered. */}
+      {!completed && (
+        <div className="flex justify-end">
+          <button
+            onClick={start}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary"
+          >
+            <Compass className="h-3.5 w-3.5 text-primary" /> {t("fr.trigger")}
+          </button>
+        </div>
+      )}
 
       {open && (
         <div className="fixed inset-0 z-50 grid place-items-end bg-foreground/40 backdrop-blur-sm sm:place-items-center sm:p-4">

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const RecordSchema = z.object({
-  kind: z.enum(["inspection", "insurance", "warranty", "deed", "other"]),
+  kind: z.enum(["inspection", "insurance", "mortgage_statement", "property_tax", "service_record", "warranty", "deed", "other"]),
   storagePath: z.string().min(1).max(500),
   originalFilename: z.string().max(300).optional().nullable(),
   sizeBytes: z.number().int().min(0).max(50_000_000).optional().nullable(),

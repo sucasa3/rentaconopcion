@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { askAssistant } from "@/lib/assistant.functions";
 import {
@@ -15,25 +16,78 @@ import {
   type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
-import { Home } from "lucide-react";
-import { useT, type TranslationKey } from "@/lib/i18n";
+import { Sparkles } from "lucide-react";
+import { useLanguage } from "@/lib/i18n";
+import { supabase } from "@/integrations/supabase/client";
+import { useHomeRecord } from "@/hooks/use-home-record";
+import { useHomeIntel } from "@/hooks/use-home-intel";
+import { getHomePlanCloud } from "@/lib/home-plan.functions";
+import { readFirstRun } from "@/lib/first-run";
+import { assistantIntro } from "@/lib/assistant-intro";
 
 type Msg = { id: string; role: "user" | "assistant"; content: string };
 
-const SUGGESTION_KEYS: TranslationKey[] = [
-  "assistant.suggestion.hvac",
-  "assistant.suggestion.findings",
-  "assistant.suggestion.refi",
-];
-
 export function HomeAssistantCard({ topic }: { topic?: string } = {}) {
-  const t = useT();
+  const { t, language } = useLanguage();
   const [messages, setMessages] = useState<Msg[]>([]);
   const [status, setStatus] = useState<"ready" | "submitted" | "error">("ready");
   const [error, setError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const askFn = useServerFn(askAssistant);
   const seeded = useRef(false);
+
+  // Everything the opening uses is already loaded for Home and Care (same cached
+  // reads); opening the assistant never calls the model.
+  const [who, setWho] = useState<{ id: string; firstName: string | null; address: string | null } | null>(null);
+  useEffect(() => {
+    (async () => {
+      const { data: u } = await supabase.auth.getUser();
+      if (!u.user) return;
+      const { data: p } = await supabase
+        .from("profiles")
+        .select("full_name, address, city, state, zip")
+        .eq("id", u.user.id)
+        .maybeSingle();
+      setWho({
+        id: u.user.id,
+        firstName: (p?.full_name ?? "").trim().split(/\s+/)[0] || null,
+        address: p?.address ? [p.address, p.city, p.state, p.zip].filter(Boolean).join(", ") : null,
+      });
+    })();
+  }, []);
+  const { record } = useHomeRecord(who?.address ?? null);
+  // The exact figures the Home screen shows (same cached read), never a second calculation.
+  const { intel } = useHomeIntel();
+  const fetchCloud = useServerFn(getHomePlanCloud);
+  const { data: cloud } = useQuery({
+    queryKey: ["home-plan-cloud"],
+    queryFn: () => fetchCloud(undefined),
+    staleTime: 60_000,
+    enabled: !!who,
+  });
+  const money = (n: number | null | undefined) =>
+    n == null
+      ? null
+      : new Intl.NumberFormat(language === "es" ? "es-US" : "en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
+  const saved = (cloud?.selectedKeys ?? [])
+    .filter((key) => !cloud?.state[key])
+    .map((key) => cloud?.items.find((item) => item.key === key))
+    .find((item) => !!item);
+  const intro = assistantIntro(
+    {
+      firstName: who?.firstName ?? null,
+      goals: who ? (readFirstRun(who.id)?.goals ?? []) : [],
+      priority: saved
+        ? { key: saved.key, title: saved.title, ...(saved.actionPath ? { actionPath: saved.actionPath } : {}) }
+        : null,
+      value: money(intel?.value.value),
+      equity: money(intel?.equity?.equityDollars),
+      systems: (record?.physical.timeline ?? []).filter((item) =>
+        ["roof", "hvac", "water_heater", "electrical"].includes(item.key),
+      ),
+    },
+    t,
+  );
 
 
   const send = async (text: string) => {
@@ -67,14 +121,11 @@ export function HomeAssistantCard({ topic }: { topic?: string } = {}) {
     textareaRef.current?.focus();
   }, []);
 
-  // Opened from the dashboard nudge: answer that topic straight away.
+  // Opened from a saved priority: the homeowner's own question is asked as written.
   useEffect(() => {
     if (!topic || seeded.current) return;
     seeded.current = true;
-    const q = topic.trim().endsWith("?")
-      ? topic
-      : `${topic}. In plain language: what does this mean for my home, what does it cost me if I ignore it, and what should I do next?`;
-    void send(q);
+    void send(topic);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topic]);
 
@@ -89,27 +140,36 @@ export function HomeAssistantCard({ topic }: { topic?: string } = {}) {
       </div>
 
       {messages.length === 0 && status !== "submitted" ? (
-        <>
-          <div className="mt-4 rounded-2xl gradient-brand p-5 text-white">
-            <div className="flex items-center gap-2 text-xs opacity-80">
-              <Home className="h-3.5 w-3.5" /> {t("assistant.ask_anything")}
-            </div>
-            <p className="mt-2 text-sm">{t("assistant.example")}</p>
+        <div data-testid="assistant-intro">
+          <div className="mt-4 rounded-2xl border border-surface-intelligence-border bg-surface-intelligence p-4">
+            <p className="flex items-start gap-2 text-sm font-semibold text-foreground">
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-intelligence-accent" aria-hidden /> {intro.greeting}
+            </p>
+            {intro.lines.length ? (
+              <ul className="mt-2 space-y-1 text-sm leading-relaxed text-foreground">
+                {intro.lines.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-muted-foreground">{t("assistant.intro.empty")}</p>
+            )}
           </div>
-          <div className="mt-3 space-y-2">
-            {SUGGESTION_KEYS.map((key) => (
+          <p className="mt-4 text-xs font-bold uppercase tracking-wide text-muted-foreground">{t("assistant.intro.suggested")}</p>
+          <div className="mt-2 space-y-2">
+            {intro.questions.map((question) => (
               <button
-                key={key}
-                onClick={() => send(t(key))}
-                className="w-full rounded-2xl border border-border p-3 text-left text-sm hover:bg-secondary"
+                key={question}
+                onClick={() => send(question)}
+                className="min-h-11 w-full rounded-2xl border border-border p-3 text-left text-sm hover:bg-secondary"
               >
-                {t(key)}
+                {question}
               </button>
             ))}
           </div>
-        </>
+        </div>
       ) : (
-        <div className="mt-4 flex h-[320px] flex-col overflow-hidden rounded-2xl border border-border">
+        <div className="mt-4 flex h-[min(62dvh,36rem)] min-h-[320px] flex-col overflow-hidden rounded-2xl border border-border">
           <Conversation className="flex-1">
             <ConversationContent className="!p-3">
               {messages.map((m) => (
@@ -151,8 +211,10 @@ export function HomeAssistantCard({ topic }: { topic?: string } = {}) {
             ref={textareaRef}
             placeholder={t("assistant.placeholder")}
             disabled={status === "submitted"}
+            rows={1}
+            className="min-h-11 py-2.5 pr-14"
           />
-          <PromptInputFooter className="justify-end">
+          <PromptInputFooter className="absolute bottom-1 right-1 w-auto justify-end p-0">
             <PromptInputSubmit status={status === "submitted" ? "submitted" : undefined} />
           </PromptInputFooter>
         </PromptInput>

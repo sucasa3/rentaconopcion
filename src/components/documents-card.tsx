@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { FileText, Upload, Trash2, Loader2, Eye, Sparkles, FolderOpen } from "lucide-react";
+import { FileText, Upload, Trash2, Loader2, Eye, Sparkles, FolderOpen, CheckCircle2, Circle } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -13,12 +13,17 @@ import { extractInspectionReport } from "@/lib/inspection.functions";
 import { DocumentViewerDialog } from "@/components/document-viewer-dialog";
 import { SectionHero, type HeroTone } from "@/components/section-hero";
 import { useT, type TranslationKey } from "@/lib/i18n";
+import { CATEGORY_UPLOAD_KIND, documentChecklist } from "@/lib/document-checklist";
+import { HOME_INTEL_QUERY_KEY } from "@/hooks/use-home-intel";
 
-type Kind = "inspection" | "insurance" | "warranty" | "deed" | "other";
+type Kind = "inspection" | "insurance" | "mortgage_statement" | "property_tax" | "service_record" | "warranty" | "deed" | "other";
 
 const KIND_LABEL_KEY: Record<string, TranslationKey> = {
   inspection: "docs.kind.inspection",
   insurance: "docs.kind.insurance",
+  mortgage_statement: "docs.kind.mortgage_statement",
+  property_tax: "docs.kind.property_tax",
+  service_record: "docs.kind.service_record",
   warranty: "docs.kind.warranty",
   deed: "docs.kind.deed",
   other: "docs.kind.other_label",
@@ -27,6 +32,9 @@ const KIND_LABEL_KEY: Record<string, TranslationKey> = {
 const KIND_HELP_KEY: Record<Kind, TranslationKey> = {
   inspection: "docs.help.inspection",
   insurance: "docs.help.insurance",
+  mortgage_statement: "docs.help.mortgage_statement",
+  property_tax: "docs.help.property_tax",
+  service_record: "docs.help.service_record",
   warranty: "docs.help.warranty",
   deed: "docs.help.deed",
   other: "docs.help.other",
@@ -105,6 +113,14 @@ export function DocumentsCard({ onGoToCare }: { onGoToCare?: () => void }) {
     }
   }
 
+  // The mortgage statement is left out only when the records already loaded on Home
+  // show no mortgage; this never triggers a property lookup of its own.
+  const cachedIntel = qc.getQueryData<{ ok?: boolean; equity?: { noMortgageOnRecord?: boolean } | null }>(HOME_INTEL_QUERY_KEY);
+  const checklist = documentChecklist(
+    docs as { kind: string }[],
+    cachedIntel?.ok && cachedIntel.equity?.noMortgageOnRecord ? { mortgageApplies: false } : {},
+  );
+
   const total = docs.length;
   const hasInspection = docs.some((d: any) => d.kind === "inspection");
   const analyzing = docs.some(
@@ -142,6 +158,46 @@ export function DocumentsCard({ onGoToCare }: { onGoToCare?: () => void }) {
         onConnect={onGoToCare}
       />
 
+      <section className="rounded-3xl border border-border bg-card p-4 shadow-soft sm:p-6" data-testid="document-checklist">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-base font-semibold">{t("docs.check.title")}</h2>
+          {!isLoading && (
+            <p className="shrink-0 text-xs font-semibold text-muted-foreground" data-testid="document-checklist-progress">
+              {t("docs.check.progress", { done: checklist.completed, total: checklist.total })}
+            </p>
+          )}
+        </div>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{t("docs.check.optional")}</p>
+        {!isLoading && (
+          <ul className="mt-3 divide-y divide-border">
+            {checklist.items.map((item) => (
+              <li key={item.category} className="grid min-h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-2" data-done={item.done}>
+                {item.done ? (
+                  <CheckCircle2 className="h-5 w-5 text-growth" aria-hidden />
+                ) : (
+                  <Circle className="h-5 w-5 text-muted-foreground/50" aria-hidden />
+                )}
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium">{t(`docs.cat.${item.category}` as TranslationKey)}</span>
+                  <span className="block text-xs text-muted-foreground">{t(item.done ? "docs.check.done" : "docs.check.missing")}</span>
+                </span>
+                {!item.done && (
+                  <button
+                    type="button"
+                    onClick={() => pickFile(CATEGORY_UPLOAD_KIND[item.category])}
+                    disabled={uploading}
+                    aria-label={`${t("docs.check.add")}: ${t(`docs.cat.${item.category}` as TranslationKey)}`}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-semibold hover:bg-secondary disabled:opacity-60"
+                  >
+                    <Upload className="h-3.5 w-3.5" /> {t("docs.check.add")}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       <div className="rounded-3xl border border-border bg-card p-4 shadow-soft sm:p-6">
         <p className="text-sm font-medium">{t("docs.uploading_what")}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -153,6 +209,9 @@ export function DocumentsCard({ onGoToCare }: { onGoToCare?: () => void }) {
           >
             <option value="inspection">{t("docs.kind.inspection")}</option>
             <option value="insurance">{t("docs.kind.insurance")}</option>
+            <option value="mortgage_statement">{t("docs.kind.mortgage_statement")}</option>
+            <option value="property_tax">{t("docs.kind.property_tax")}</option>
+            <option value="service_record">{t("docs.kind.service_record")}</option>
             <option value="warranty">{t("docs.kind.warranty")}</option>
             <option value="deed">{t("docs.kind.deed")}</option>
             <option value="other">{t("docs.kind.other")}</option>

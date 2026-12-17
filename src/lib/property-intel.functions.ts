@@ -6,7 +6,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { homeValueFromResult, resolveHomeValue, type ValueStatus } from "@/lib/home-value";
+import type { ValueStatus } from "@/lib/home-value";
 
 
 const GetMyHomeIntelInput = z.object({
@@ -72,7 +72,6 @@ export const getMyHomeIntel = createServerFn({ method: "POST" })
       extractSales,
       extractMortgage,
       extractPermits,
-      computeEquityRibbon,
       matchedProperty,
     } = await import("@/lib/valuation.server");
     // Call policy: the core records (profile, valuation, mortgage, permits) are
@@ -123,12 +122,16 @@ export const getMyHomeIntel = createServerFn({ method: "POST" })
     const { resolveBenchmark } = await import("@/lib/market-rate.server");
     const benchmark = await resolveBenchmark(null).catch(() => null);
 
-    const equity =
-      avm || mortgage || tax
-        ? computeEquityRibbon(avm, mortgage, sales, tax, profile.state ?? null, benchmark?.ratePct ?? null)
-        : null;
-
-
+    // One snapshot for the dashboard and SuCasa AI (see home-financials.server).
+    const { homeownerFinancials } = await import("@/lib/home-financials.server");
+    const { equity, value: resolved } = homeownerFinancials({
+      avm,
+      mortgage,
+      sales,
+      tax,
+      state: profile.state ?? null,
+      marketRatePct: benchmark?.ratePct ?? null,
+    });
 
     // Backfill any missing address pieces from the matched public record so the
     // next lookup is an exact match (a missing ZIP breaks valuation matching).
@@ -145,20 +148,6 @@ export const getMyHomeIntel = createServerFn({ method: "POST" })
     }
 
 
-    // The equity ribbon already ran the Value Engine (mortgage included), so
-    // homeowner value presentation reuses that exact result. Never recompute a
-    // second, mortgage-blind value here — the hero and the equity figures must
-    // come from one valuation.
-    const resolved = equity
-      ? homeValueFromResult(equity.valueResult)
-      : resolveHomeValue({
-          state: profile.state ?? null,
-          avm,
-          tax,
-          sales: sales?.lastSale
-            ? { lastSalePrice: sales.lastSale.amount, lastSaleDate: sales.lastSale.date }
-            : null,
-        });
     const valueStatus: ValueStatus =
       resolved.value != null
         ? "resolved"

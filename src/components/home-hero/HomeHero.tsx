@@ -25,7 +25,7 @@ export function HomeHero({ data, facts, badge }: { data: HomeHeroView; facts?: H
   ].filter(Boolean);
 
   return (
-    <section className="relative h-[250px] w-full overflow-hidden rounded-3xl bg-card shadow-elevated min-[430px]:h-[270px] sm:h-[340px] lg:h-[390px]">
+    <section className="relative h-[212px] w-full overflow-hidden rounded-3xl bg-card shadow-elevated min-[430px]:h-[230px] sm:h-[340px] lg:h-[390px]">
       <img
         src={heroPhoto.url}
         alt={data.address ? t("dash.hero.photo_alt", { address: data.address }) : t("dash.hero.your_home")}

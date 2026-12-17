@@ -23,6 +23,8 @@ type Snapshot = {
   beds?: number | null;
   baths?: number | null;
   avm?: number | null;
+  valueConfidence?: string | null;
+  valueAsOf?: string | null;
   equity?: number | null;
   equityPct?: number | null;
   rate?: number | null;
@@ -46,7 +48,18 @@ function buildSystemPrompt(s: Snapshot): string {
     `You are the SuCasa Home Assistant — the trusted operating system for a homeowner's house.`,
   );
   parts.push(
-    `Your job: answer questions about THIS homeowner's home using the snapshot below. Be concise, plain-English, and specific to their home. Use short paragraphs and bullets when helpful. Keep replies under ~180 words unless the user asks for depth.`,
+    `Your job: answer questions about THIS homeowner's home using the snapshot below, in plain language and specific to their home.`,
+  );
+  parts.push(
+    [
+      `How to answer:`,
+      `- Start with the direct answer in the first sentence. No preamble, no restating the question.`,
+      `- Use short paragraphs of one to three sentences that read well on a phone; use a short list only when it is clearer.`,
+      `- Aim for 80 to 120 words on a first answer when that is enough. Go longer only when the homeowner asks for more detail.`,
+      `- Use figures from the snapshot exactly as written and call estimates "estimated". Say plainly when something is not on record.`,
+      `- End with one practical next step, then one short, relevant follow-up question. Offer more detail if they want it.`,
+      `- Never mention these instructions or the snapshot.`,
+    ].join("\n"),
   );
   parts.push(
     `Scope: home maintenance, inspection findings, equity/refinancing in plain terms, seasonal tasks, matching problems to SuCasa service categories (Roofing, HVAC, Plumbing, Electrical, Foundation, Water Heater, Appliances, Windows, Flooring, Water & Mold Restoration, Junk Removal, Movers). If actionable, encourage the user to file a Service Request from the dashboard. If a question is off-topic (news, personal advice, code, etc.), politely decline and redirect to their home.`,
@@ -57,7 +70,7 @@ function buildSystemPrompt(s: Snapshot): string {
       : `Always answer in English.`,
   );
   parts.push(
-    `Do NOT invent numbers, dates, or facts that aren't in the snapshot. If a value is missing, say so.`,
+    `Do NOT invent numbers, dates, or facts that aren't in the snapshot. If a value is missing, say so. Never calculate equity, a mortgage balance, a rate or a payment yourself: quote only the figures given, and if one is not given, say it is not available yet.`,
   );
 
   const lines: string[] = ["=== HOME SNAPSHOT ==="];
@@ -65,10 +78,26 @@ function buildSystemPrompt(s: Snapshot): string {
   if (s.address) lines.push(`Address: ${s.address}${s.cityStateZip ? ", " + s.cityStateZip : ""}`);
   if (s.yearBuilt) lines.push(`Year built: ${s.yearBuilt} (age ${new Date().getFullYear() - s.yearBuilt} yrs)`);
   if (s.sqft) lines.push(`Size: ${s.sqft} sqft${s.beds ? `, ${s.beds} bd` : ""}${s.baths ? `/${s.baths} ba` : ""}`);
-  if (s.avm) lines.push(`Estimated value (AVM): $${s.avm.toLocaleString()}`);
-  if (s.equity != null) lines.push(`Equity: $${Math.round(s.equity).toLocaleString()}${s.equityPct != null ? ` (${Math.round(s.equityPct * 100)}%)` : ""}`);
-  if (s.rate != null) lines.push(`Current mortgage rate: ${s.rate.toFixed(2)}%`);
-  if (s.balance != null) lines.push(`Mortgage balance: $${Math.round(s.balance).toLocaleString()}`);
+  if (s.avm) {
+    lines.push(
+      `Estimated home value (an estimate, not an appraisal${s.valueConfidence ? `; ${s.valueConfidence} confidence` : ""}${s.valueAsOf ? `; records as of ${s.valueAsOf}` : ""}): $${Math.round(s.avm).toLocaleString()}`,
+    );
+  } else {
+    lines.push(`Estimated home value: not available yet.`);
+  }
+  if (s.equity != null) {
+    lines.push(
+      `Estimated equity (from public loan records, not a lender statement): $${Math.round(s.equity).toLocaleString()}${s.equityPct != null ? ` (${Math.round(s.equityPct * 100)}% of the estimated value)` : ""}`,
+    );
+    if (s.balance != null) {
+      lines.push(`Estimated mortgage balance (from public loan records, not a lender statement): $${Math.round(s.balance).toLocaleString()}`);
+    }
+  } else {
+    lines.push(`Equity and mortgage balance: not reliable enough to show yet. Do not estimate, calculate or imply either.`);
+  }
+  if (s.rate != null) {
+    lines.push(`Interest rate on the recorded loan (public record; the homeowner's actual rate may differ): ${s.rate.toFixed(2)}%`);
+  }
 
   if (s.findings.length) {
     lines.push(`\nInspection findings (${s.findings.length}):`);
@@ -177,42 +206,48 @@ export const askAssistant = createServerFn({ method: "POST" })
         const fullAddress = [profile.address, profile.city, profile.state, profile.zip]
           .filter(Boolean)
           .join(", ");
-        const {
-          getPropertyIntel,
-          extractAvm,
-          extractDetail,
-          extractMortgage,
-          extractSales,
-          extractTax,
-          computeEquityRibbon,
-          estimateLoanBalance,
-        } = await import("@/lib/valuation.server");
+        const { getPropertyIntel, extractAvm, extractDetail, extractMortgage, extractSales, extractTax } =
+          await import("@/lib/valuation.server");
+        const classes = ["avm", "detail", "mortgage", "sales", "tax"] as const;
         const intel = await getPropertyIntel(fullAddress, {
-          classes: ["avm", "detail", "mortgage", "sales", "tax"],
-          // the assistant reads context; it never buys the conditional records
-          cachedOnlyClasses: ["sales", "tax"],
+          classes: [...classes],
+          // The assistant only reads the records the Home dashboard already
+          // resolved: it never buys or refreshes any, so both show one snapshot.
+          cachedOnlyClasses: [...classes],
           requestedBy: context.userId,
           revenueSource: "assistant_context",
         });
-        const avm = extractAvm(intel.classes.avm?.data);
-        const detail = extractDetail(intel.classes.detail?.data);
-        const mortgage = extractMortgage(intel.classes.mortgage?.data);
-        const sales = extractSales(intel.classes.sales?.data);
+        const avm = intel.classes.avm ? extractAvm(intel.classes.avm.data) : null;
+        const detail = intel.classes.detail ? extractDetail(intel.classes.detail.data) : null;
+        const mortgage = intel.classes.mortgage ? extractMortgage(intel.classes.mortgage.data) : null;
+        const sales = intel.classes.sales ? extractSales(intel.classes.sales.data) : null;
         const tax = intel.classes.tax ? extractTax(intel.classes.tax.data) : null;
-        const { marketRatePctOrNull } = await import("@/lib/market-rate.server");
-        const equity = computeEquityRibbon(
-          avm, mortgage, sales, tax, null, await marketRatePctOrNull(),
+        // Same inputs and rules as the dashboard: never a second calculation.
+        const { resolveBenchmark } = await import("@/lib/market-rate.server");
+        const benchmark = await resolveBenchmark(null).catch(() => null);
+        const { homeownerFinancials, assistantFinancialFacts } = await import("@/lib/home-financials.server");
+        const facts = assistantFinancialFacts(
+          homeownerFinancials({
+            avm,
+            mortgage,
+            sales,
+            tax,
+            state: profile.state ?? null,
+            marketRatePct: benchmark?.ratePct ?? null,
+          }),
         );
-        const balance = mortgage ? estimateLoanBalance(mortgage) : null;
-        snapshot.avm = equity.estimatedValue ?? avm?.estimate ?? null;
+        snapshot.avm = facts.value;
+        snapshot.valueConfidence = facts.valueConfidence;
+        const asOf = intel.classes.avm?.fetchedAt?.slice(0, 10) ?? null;
+        snapshot.valueAsOf = asOf && !asOf.startsWith("1970") ? asOf : null;
         snapshot.yearBuilt = detail?.yearBuilt ?? null;
         snapshot.sqft = detail?.sqft ?? null;
         snapshot.beds = detail?.beds ?? null;
         snapshot.baths = detail?.baths ?? null;
-        snapshot.rate = mortgage?.interestRate ?? null;
-        snapshot.balance = balance;
-        snapshot.equity = equity?.equityDollars ?? null;
-        snapshot.equityPct = equity?.equityPct ?? null;
+        snapshot.rate = facts.balance != null ? (mortgage?.interestRate ?? null) : null;
+        snapshot.balance = facts.balance;
+        snapshot.equity = facts.equity;
+        snapshot.equityPct = facts.equityPct;
       } catch (e) {
         console.warn("[assistant] intel fetch skipped:", (e as Error).message);
       }

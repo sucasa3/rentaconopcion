@@ -64,6 +64,10 @@
   --color-surface-warm-border: var(--surface-warm-border);
   --color-ai-bar-accent: var(--ai-bar-accent);
   --color-ai-bar-surface: var(--ai-bar-surface);
+  --color-fin-card-border: var(--fin-card-border);
+  --color-fin-value: var(--fin-value);
+  --color-fin-equity: var(--fin-equity);
+  --color-health-documents: var(--health-documents);
   --color-surface-intelligence: var(--surface-intelligence);
   --color-surface-intelligence-border: var(--surface-intelligence-border);
   --color-surface-intelligence-foreground: var(--surface-intelligence-foreground);
@@ -145,6 +149,11 @@
   /* Homeowner assistant entry: exact approved accent and warm fill. */
   --ai-bar-accent: #E2552C;
   --ai-bar-surface: #FFF9F5;
+  /* Homeowner value and equity card, and the Documents ring: exact approved colours. */
+  --fin-card-border: #B8CAD9;
+  --fin-value: #173650;
+  --fin-equity: #148563;
+  --health-documents: #8955D9;
   --surface-intelligence: oklch(0.972 0.018 250);
   --surface-intelligence-border: oklch(0.9 0.035 250);
   --surface-intelligence-foreground: oklch(0.32 0.09 255);
@@ -221,6 +230,10 @@
   --surface-warm-border: oklch(0.32 0.018 60);
   --ai-bar-accent: oklch(0.72 0.16 38);
   --ai-bar-surface: oklch(0.21 0.014 60);
+  --fin-card-border: oklch(0.4 0.03 240);
+  --fin-value: oklch(0.88 0.04 240);
+  --fin-equity: oklch(0.76 0.13 165);
+  --health-documents: oklch(0.72 0.15 295);
   --surface-intelligence: oklch(0.24 0.035 255);
   --surface-intelligence-border: oklch(0.36 0.06 255);
   --surface-intelligence-foreground: oklch(0.9 0.05 250);
@@ -247,8 +260,8 @@
 }
 
 .homeowner-premium {
-  /* Exact homeowner palette: warm off-white canvas with saturated accents. */
-  --background: oklch(0.975 0.008 80);
+  /* Exact homeowner palette: clean white canvas with saturated accents. */
+  --background: oklch(1 0 0);
   --foreground: oklch(0.2494 0.0304 256.9);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.2494 0.0304 256.9);
@@ -265,7 +278,7 @@
   --border: oklch(0.9104 0.0087 247.9);
   --input: oklch(0.9104 0.0087 247.9);
   --ring: oklch(0.5663 0.1627 252.6);
-  --surface: oklch(0.975 0.008 80);
+  --surface: oklch(1 0 0);
   --surface-elevated: oklch(1 0 0);
   --sucasa-navy: oklch(0.3102 0.059 250.3);
   --sucasa-orange: oklch(0.6181 0.1755 35.5);

@@ -26,6 +26,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { hasGuide } from "@/lib/diy-guides";
 import { cn } from "@/lib/utils";
 import { isGoalActionKey } from "@/lib/first-run-actions";
+import { priorityAction } from "@/lib/priority-prompts";
 
 const HORIZONS: {
   key: PlanHorizon;
@@ -214,6 +215,7 @@ export function HomePlanSection({ mode = "rest" }: { mode?: "priorities" | "rest
   const renderItem = (item: PlanItem) => {
     const cost = formatCostBand(item.costBand);
     const slug = toCategorySlug(item.category ?? undefined);
+    const ask = item.actionPath ? priorityAction(item.key, item.actionPath) : null;
     // Actions the homeowner asked for keep their own wording (what is on file, what is missing).
     const why = isGoalActionKey(item.key) ? item.why : (aiWhy[item.key] ?? item.why);
     const showDiy = hasGuide(item.key);
@@ -249,10 +251,10 @@ export function HomePlanSection({ mode = "rest" }: { mode?: "priorities" | "rest
           {item.actionPath === "/assistant" ? (
             <Link
               to="/assistant"
-              search={{ topic: item.actionTopic ?? item.title }}
+              search={{ topic: ask?.question ? t(ask.question) : (item.actionTopic ?? item.title) }}
               className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-soft transition active:scale-[0.99]"
             >
-              {t("care.priorities.continue")}
+              {t(ask?.label ?? "care.priorities.continue")}
               <ChevronRight className="h-4 w-4" />
             </Link>
           ) : item.actionPath ? (
@@ -260,7 +262,7 @@ export function HomePlanSection({ mode = "rest" }: { mode?: "priorities" | "rest
               to={item.actionPath}
               className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-soft transition active:scale-[0.99]"
             >
-              {t("fr.plan.open_action")}
+              {t(ask?.label ?? "fr.plan.open_action")}
               <ChevronRight className="h-4 w-4" />
             </Link>
           ) : slug ? (
