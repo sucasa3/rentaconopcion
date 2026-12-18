@@ -14,6 +14,8 @@ const GetMyHomeIntelInput = z.object({
     .array(z.enum(["avm", "detail", "tax", "sales", "permits", "neighborhood", "risk", "owner", "mortgage"]))
     .min(1),
   forceRefresh: z.boolean().optional(),
+  /** re-read saved records only: never buys, used after the homeowner saves a figure */
+  cachedOnly: z.boolean().optional(),
   revenueSource: z.string().default("dashboard_view"),
 });
 
@@ -86,9 +88,9 @@ export const getMyHomeIntel = createServerFn({ method: "POST" })
       classes: requested,
       revenueSource: data.revenueSource,
       requestedBy: context.userId,
-      forceRefresh: data.forceRefresh,
+      forceRefresh: data.cachedOnly ? false : data.forceRefresh,
       // conditional classes on this first pass are free-only
-      cachedOnlyClasses: conditional,
+      cachedOnlyClasses: data.cachedOnly ? requested : conditional,
     });
 
     let avm = result.classes.avm ? extractAvm(result.classes.avm.data) : null;
@@ -102,8 +104,10 @@ export const getMyHomeIntel = createServerFn({ method: "POST" })
     //  - assessor/tax when the valuation came back empty (assessed fallback),
     //  - sale history when we have none on file (bought once, held a year).
     const followUp: typeof conditional = [];
-    if (conditional.includes("tax") && !tax && avm?.estimate == null) followUp.push("tax");
-    if (conditional.includes("sales") && !sales) followUp.push("sales");
+    if (data.cachedOnly) {
+      // saved records only
+    } else if (conditional.includes("tax") && !tax && avm?.estimate == null) followUp.push("tax");
+    if (!data.cachedOnly && conditional.includes("sales") && !sales) followUp.push("sales");
     if (followUp.length > 0) {
       const extra = await getPropertyIntel(fullAddress, {
         classes: followUp,
@@ -124,7 +128,11 @@ export const getMyHomeIntel = createServerFn({ method: "POST" })
 
     // One snapshot for the dashboard and SuCasa AI (see home-financials.server).
     const { homeownerFinancials } = await import("@/lib/home-financials.server");
-    const { equity, value: resolved } = homeownerFinancials({
+    const { profilePropertyKey, readHomeownerFacts } = await import("@/lib/homeowner-facts.server");
+    const own = await readHomeownerFacts(context.supabase, context.userId, profilePropertyKey(profile));
+    const { equity, value: resolved, money } = homeownerFinancials({
+      facts: own.facts,
+      factsAvailable: own.available,
       avm,
       mortgage,
       sales,
@@ -165,6 +173,8 @@ export const getMyHomeIntel = createServerFn({ method: "POST" })
       mortgage,
       permits,
       equity,
+      /** the homeowner's value, equity state and own figures: one snapshot for Home and SuCasa AI */
+      money,
       /** the sourced comparison rate behind any savings figure on this screen */
       benchmark,
 

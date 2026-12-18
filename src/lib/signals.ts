@@ -76,7 +76,11 @@ function money(n: number): string {
 }
 
 /** Run every rule against the record and return a ranked signal set. */
-export function evaluateHome(record: HomeRecord): SignalReport {
+export function evaluateHome(
+  record: HomeRecord,
+  /** Homeowner screens pass "neutral"; professional views keep the default. */
+  options: { assumedAges?: "penalize" | "neutral" } = {},
+): SignalReport {
   const { property, financial, physical, behavior } = record;
   const asOf = record.asOf;
   const stale = (cls: string) => record.staleClasses.includes(cls);
@@ -286,6 +290,7 @@ export function evaluateHome(record: HomeRecord): SignalReport {
           hasDocuments: physical.documentCount > 0,
           hasAddress: !!property.address,
           hasLogs: physical.serviceLogCount > 0,
+          ...(options.assumedAges ? { assumedAges: options.assumedAges } : {}),
         })
       : null;
 

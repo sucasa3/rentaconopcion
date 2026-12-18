@@ -80,8 +80,8 @@ export function HomeAssistantCard({ topic }: { topic?: string } = {}) {
       priority: saved
         ? { key: saved.key, title: saved.title, ...(saved.actionPath ? { actionPath: saved.actionPath } : {}) }
         : null,
-      value: money(intel?.value.value),
-      equity: money(intel?.equity?.equityDollars),
+      value: money(intel?.money.value),
+      equity: money(intel?.money.equity),
       systems: (record?.physical.timeline ?? []).filter((item) =>
         ["roof", "hvac", "water_heater", "electrical"].includes(item.key),
       ),
@@ -98,7 +98,7 @@ export function HomeAssistantCard({ topic }: { topic?: string } = {}) {
     const userMsg: Msg = { id: crypto.randomUUID(), role: "user", content: question };
     setMessages((prev) => [...prev, userMsg]);
     try {
-      const { answer } = await askFn({ data: { question } });
+      const { answer } = await askFn({ data: { question, goals: who ? (readFirstRun(who.id)?.goals ?? []) : [] } });
       setMessages((prev) => [
         ...prev,
         { id: crypto.randomUUID(), role: "assistant", content: answer },

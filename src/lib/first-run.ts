@@ -18,6 +18,19 @@ export const FIRST_RUN_GOALS = [
 ] as const;
 export type FirstRunGoal = (typeof FIRST_RUN_GOALS)[number];
 
+/**
+ * The six answers offered today, in order. They reuse existing identifiers, so
+ * goals saved earlier (including the two no longer offered) keep working.
+ */
+export const FIRST_RUN_GOAL_OPTIONS: readonly FirstRunGoal[] = [
+  "improve_home",
+  "reduce_expenses",
+  "prepare_to_move",
+  "build_wealth",
+  "protect_investment",
+  "explore_options",
+];
+
 export type DiscoveryId =
   | "systems_due"
   | "equity"

@@ -11,7 +11,7 @@ import type { HomeRecord } from "@/lib/home-record";
 import { buildHomePlan, type PlanItem } from "@/lib/home-plan";
 import { getHomePlanCloud, saveHomePlan } from "@/lib/home-plan.functions";
 import {
-  FIRST_RUN_GOALS,
+  FIRST_RUN_GOAL_OPTIONS,
   pickDiscoveries,
   readFirstRun,
   writeFirstRun,
@@ -194,7 +194,7 @@ export function HomeownerFirstRun({
   const keepsSaved = savedKeys.length > 0;
 
   function start() {
-    setGoals(userId ? (readFirstRun(userId)?.goals ?? []) : []);
+    setGoals((userId ? (readFirstRun(userId)?.goals ?? []) : []).filter((goal) => FIRST_RUN_GOAL_OPTIONS.includes(goal)));
     setAnswer(null);
     setStepIndex(0);
     setOpen(true);
@@ -346,7 +346,7 @@ export function HomeownerFirstRun({
                 <div>
                   <Say title={t("fr.goals.title")} body={t("fr.goals.body")} />
                   <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                    {FIRST_RUN_GOALS.map((goal) => {
+                    {FIRST_RUN_GOAL_OPTIONS.map((goal) => {
                       const active = goals.includes(goal);
                       return (
                         <button

@@ -86,5 +86,5 @@ export function useHomeRecord(profileAddress?: string | null): {
     totalRequests: reqs.length,
   });
 
-  return { record, report: evaluateHome(record), isLoading };
+  return { record, report: evaluateHome(record, { assumedAges: "neutral" }), isLoading };
 }

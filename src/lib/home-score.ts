@@ -26,8 +26,10 @@ export type HomeScoreResult = {
     overdue: number;
     dueSoon: number;
     toConfirm: number;
-    /** True when a system aged only from the build year is lowering the score. */
+    /** True when a system aged only from the build year would lower the score if assumed original. */
     assumedPenalty: boolean;
+    /** Scored systems whose age is on record (logged, confirmed or permitted). */
+    known: number;
     findings: number;
     high: number;
     medium: number;
@@ -49,7 +51,17 @@ export type HomeScoreInput = {
   hasDocuments?: boolean;
   hasAddress?: boolean;
   hasLogs?: boolean;
+  /**
+   * How a system dated only by the year the home was built is scored.
+   * "penalize" (default, professional views): as if original.
+   * "neutral" (homeowner views): never worse than "age unknown", because a
+   * build year alone is not evidence that equipment is original or failing.
+   */
+  assumedAges?: "penalize" | "neutral";
 };
+
+/** Credit for a primary system whose age is unknown: neither healthy nor failing. */
+export const UNKNOWN_AGE_CREDIT = 0.75;
 
 const COMPONENTS_MAX = 60;
 const FINDINGS_MAX = 25;
@@ -90,6 +102,7 @@ function statusZone(item: TimelineItem | undefined): ZoneStatus {
 
 export function computeHomeScore(input: HomeScoreInput): HomeScoreResult {
   const { timeline, findings = [], hasDocuments, hasAddress, hasLogs } = input;
+  const neutral = input.assumedAges === "neutral";
 
   // 1. Component condition
   // Wording only: an age taken from the build year is "to confirm", never an overdue claim.
@@ -98,7 +111,10 @@ export function computeHomeScore(input: HomeScoreInput): HomeScoreResult {
   // secondary system neither lowers nor raises the score. The four primary systems always count.
   const scored = timeline.filter((i) => PRIMARY_SYSTEMS.includes(i.key) || known(i));
   const tracked = scored.length;
-  const creditSum = scored.reduce((sum, i) => sum + componentCredit(i), 0);
+  // A young home still earns full credit: its systems cannot be older than it is.
+  const credit = (i: TimelineItem) =>
+    neutral && !known(i) ? Math.max(componentCredit(i), UNKNOWN_AGE_CREDIT) : componentCredit(i);
+  const creditSum = scored.reduce((sum, i) => sum + credit(i), 0);
   const componentsEarned = tracked > 0 ? Math.round((creditSum / tracked) * COMPONENTS_MAX) : COMPONENTS_MAX;
   const overdue = scored.filter((i) => i.status === "overdue");
   const dueSoon = scored.filter((i) => i.status === "due_soon");
@@ -198,6 +214,7 @@ export function computeHomeScore(input: HomeScoreInput): HomeScoreResult {
       dueSoon: dueSoonKnown.length,
       toConfirm,
       assumedPenalty: scored.some((i) => !known(i) && componentCredit(i) < 1),
+      known: scored.filter(known).length,
       findings: findings.length,
       high,
       medium,

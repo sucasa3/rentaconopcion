@@ -52,7 +52,15 @@ export function useHomeIntel() {
     });
   }
 
+  /** After the homeowner saves a figure: re-read saved records only, never a lookup. */
+  async function reloadSaved() {
+    const fresh = await fetchIntel({
+      data: { classes: [...HOME_INTEL_CLASSES], cachedOnly: true, revenueSource: "dashboard" },
+    });
+    qc.setQueryData(HOME_INTEL_QUERY_KEY, fresh);
+  }
+
   const ok = query.data?.ok ? query.data : null;
 
-  return { ...query, intel: ok, raw: query.data, refresh };
+  return { ...query, intel: ok, raw: query.data, refresh, reloadSaved };
 }

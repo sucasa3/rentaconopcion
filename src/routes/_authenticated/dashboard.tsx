@@ -24,6 +24,9 @@ import { getHomePlanCloud } from "@/lib/home-plan.functions";
 import { type HomeHeroView } from "@/lib/home-hero-data";
 import { useHomeRecord } from "@/hooks/use-home-record";
 import { HomeownerFirstRun } from "@/components/homeowner-first-run";
+import { HomeFinancesDialog, type FinancesStep } from "@/components/home-finances-dialog";
+import { pickInsight, type Insight } from "@/lib/home-insight";
+import { readFirstRun } from "@/lib/first-run";
 
 import { CompleteAddressCard } from "@/components/complete-address-card";
 import { useValueSnapshot } from "@/hooks/use-value-snapshot";
@@ -68,7 +71,8 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   component: Dashboard,
 });
 
-type SystemView = { key: string; status: TimelineItem["status"]; source: TimelineItem["source"] };
+type SystemView = { key: string; status: TimelineItem["status"]; source: TimelineItem["source"]; installedYear: number; confirmed: boolean };
+type Money = NonNullable<ReturnType<typeof useHomeIntel>["intel"]>["money"];
 type Priority = { key: string; title: string; why: string; selected: boolean; to?: "/money" | "/documents" | "/assistant"; topic?: string };
 
 function Dashboard() {
@@ -100,6 +104,31 @@ function Dashboard() {
   }, []);
 
   const { intel: okIntel, raw: rawIntel } = useHomeIntel();
+  // One snapshot for value, equity and the homeowner's own figures (shared with SuCasa AI).
+  const money = okIntel?.money ?? null;
+  const [financesStep, setFinancesStep] = useState<FinancesStep | null>(null);
+
+  // Insights whose button was used rest for a week on this device, so the next one appears.
+  const [seen, setSeen] = useState<Record<string, number>>({});
+  const seenKey = userId ? `sucasa.insight_seen.${userId}` : null;
+  useEffect(() => {
+    if (!seenKey) return;
+    try {
+      const stored = JSON.parse(window.localStorage.getItem(seenKey) ?? "{}") as Record<string, number>;
+      setSeen(stored && typeof stored === "object" ? stored : {});
+    } catch {
+      setSeen({});
+    }
+  }, [seenKey]);
+  const markSeen = (id: string) => {
+    const next = { ...seen, [id]: Date.now() };
+    setSeen(next);
+    try {
+      if (seenKey) window.localStorage.setItem(seenKey, JSON.stringify(next));
+    } catch {
+      /* storage unavailable: rests for this visit only */
+    }
+  };
 
   // ONE evaluation of the home record drives the score and every summary below.
   const { record, report, isLoading: recordLoading } = useHomeRecord(profileAddr);
@@ -107,7 +136,8 @@ function Dashboard() {
   const timeline = record?.physical.timeline ?? [];
 
   // Builds the value history the Home History page charts over time.
-  useValueSnapshot(okIntel?.value.value ?? null, okIntel?.address ?? profileAddr);
+  // Records estimate only: a homeowner's own estimate is never stored as a recorded value.
+  useValueSnapshot(money?.recordsValue ?? null, okIntel?.address ?? profileAddr);
 
   // Supporting reads (same query keys as the sections, so nothing is fetched twice).
   const fetchLog = useServerFn(getMyComponentServiceLog);
@@ -145,9 +175,9 @@ function Dashboard() {
 
   const heroData: HomeHeroView = {
     address: okIntel?.address || profileAddr || null,
-    value: okIntel?.value.value ?? null,
-    equity: okIntel?.equity?.equityDollars ?? null,
-    equityPct: okIntel?.equity?.equityPct ?? null,
+    value: money?.value ?? null,
+    equity: money?.equity ?? null,
+    equityPct: money?.equityPct ?? null,
     roi: null,
     homeScore: homeScore?.score ?? null,
     zones: homeScore?.zones ?? null,
@@ -162,12 +192,14 @@ function Dashboard() {
 
   const systems: SystemView[] = timeline
     .filter((item) => ["roof", "hvac", "water_heater", "electrical"].includes(item.key))
-    .map((item) => ({ key: item.key, status: item.status, source: item.source }));
+    .map((item) => ({ key: item.key, status: item.status, source: item.source, installedYear: item.installedYear, confirmed: item.confirmed === true }));
   // An age taken only from the year the home was built is still waiting on the homeowner.
   const pendingSystems = systems.filter((item) => item.source === "year_built").length;
   const preliminary = homeScore != null && (pendingSystems > 0 || systems.length === 0);
-  // Assumed ages are pulling the number down: show "Needs confirmation" instead of the number.
-  const needsConfirmation = homeScore?.explain.assumedPenalty === true;
+  // A number needs some evidence behind it: a system on record or an inspection. With
+  // neither (and an older home), the badge invites a review instead of guessing.
+  const needsConfirmation =
+    homeScore != null && homeScore.explain.assumedPenalty && homeScore.explain.known === 0 && homeScore.explain.findings === 0;
 
   // Ring shares come only from figures already on this screen; unknown stays null (never 0).
   // Maintenance: obligations that have come due, credited from the checklist or the service history.
@@ -196,10 +228,24 @@ function Dashboard() {
 
   // Documents: one credit per applicable category that has a saved document.
   const documents = docs
-    ? documentChecklist(docs, okIntel?.equity?.noMortgageOnRecord ? { mortgageApplies: false } : {})
+    ? documentChecklist(docs, money?.equityState === "paid_off" ? { mortgageApplies: false } : {})
     : null;
   // Home Care lists real upcoming maintenance, never the recommendation shown above.
   const visible = homePlan ? visibleItems(homePlan, cloud?.state ?? {}) : null;
+  const goals = userId ? (readFirstRun(userId)?.goals ?? []) : [];
+  const insight = pickInsight({
+    goals,
+    seen,
+    highFindings: homeScore?.explain.high ?? 0,
+    systems,
+    savedPriority: priority?.selected ? { key: priority.key } : null,
+    money,
+    benchmarkRate: okIntel?.benchmark?.ratePct ?? null,
+    sale: okIntel?.sales?.lastSale ? { amount: okIntel.sales.lastSale.amount ?? null, date: okIntel.sales.lastSale.date ?? null } : null,
+    tax: okIntel?.tax ?? null,
+  });
+  const reviewInsight = insight?.id === "score" || insight?.id === "systems";
+
   const upcoming = visible
     ? [...visible.next90Days, ...visible.next12Months]
         .filter((item) => item.source !== "review" && item.key !== priority?.key)
@@ -213,13 +259,13 @@ function Dashboard() {
           <HomeHero
             data={heroData}
             facts={record ? { beds: record.property.beds, baths: record.property.baths, sqft: record.property.sqft } : null}
-            badge={<ScoreBadge score={homeScore} preliminary={preliminary} needsConfirmation={needsConfirmation} />}
+            badge={<ScoreBadge score={homeScore} preliminary={preliminary} needsConfirmation={needsConfirmation} systems={systems} />}
           />
           {needsAddress ? <CompleteAddressCard compact /> : null}
 
           <AskBar />
 
-          <FinancialSnapshot value={heroData.value} equity={heroData.equity} equityPct={heroData.equityPct} />
+          <FinancialSnapshot money={money} onOpen={setFinancesStep} />
 
           <HomeHealth
             equityShare={equityShare}
@@ -228,10 +274,10 @@ function Dashboard() {
             documentsShare={documents ? documents.share : null}
           />
 
-          <RecommendedNext pendingSystems={pendingSystems} priority={priority} />
+          <RecommendedNext insight={insight} priority={priority} onUse={markSeen} onFinances={setFinancesStep} />
 
-          {/* The recommendation is already asking for the review when no priority is saved. */}
-          {pendingSystems > 0 && priority?.selected && userId ? <SystemsNotice userId={userId} /> : null}
+          {/* Not shown while the recommendation itself is asking for the review. */}
+          {pendingSystems > 0 && priority?.selected && !reviewInsight && userId ? <SystemsNotice userId={userId} /> : null}
 
           {/* Offers the quick start until onboarding is completed, then renders nothing. */}
           <HomeownerFirstRun
@@ -251,15 +297,18 @@ function Dashboard() {
           />
         </div>
       </main>
+      <HomeFinancesDialog step={financesStep} onClose={() => setFinancesStep(null)} />
     </HomeownerShell>
   );
 }
 
-type ScoreProps = { score: HomeScoreResult | null; preliminary: boolean; needsConfirmation: boolean };
+type ScoreProps = { score: HomeScoreResult | null; preliminary: boolean; needsConfirmation: boolean; systems: SystemView[] };
 
 /** The existing score explanation, opened by whichever ring is passed in. The engine is untouched. */
-function ScoreDialog({ score, preliminary, needsConfirmation, children }: ScoreProps & { children: ReactNode }) {
+function ScoreDialog({ score, preliminary, needsConfirmation, systems, children }: ScoreProps & { children: ReactNode }) {
   const { t } = useLanguage();
+  // What is already on record leads; the rest are invitations, not warnings.
+  const ordered = [...systems].sort((a, b) => Number(a.source === "year_built") - Number(b.source === "year_built"));
   return (
     <Dialog>
       <DialogTrigger asChild>{children}</DialogTrigger>
@@ -271,9 +320,27 @@ function ScoreDialog({ score, preliminary, needsConfirmation, children }: ScoreP
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{t("dash.score.confirm_explain")}</p>
           </div>
         )}
+        {preliminary && !needsConfirmation && (
+          <p className="text-sm font-semibold leading-relaxed text-sucasa-navy" data-testid="score-could-change">{t("dash.score.could_change")}</p>
+        )}
+        {(preliminary || needsConfirmation) && ordered.length > 0 && (
+          <ul className="divide-y divide-border rounded-xl border border-border" data-testid="score-systems">
+            {ordered.map((system) => (
+              <li key={system.key} className="flex min-h-11 items-center gap-3 px-3 py-2 text-sm">
+                <span className="min-w-0 flex-1 font-semibold text-sucasa-navy">{t(`care.system.${system.key}` as TranslationKey)}</span>
+                {system.source === "year_built" ? (
+                  <Link to="/home-care" search={{ review: system.key }} className="shrink-0 font-semibold text-sucasa-orange">{t("dash.score.sys_review")}</Link>
+                ) : (
+                  <span className="shrink-0 text-muted-foreground">
+                    {t(system.source === "logged" && !system.confirmed ? "dash.score.sys_replaced" : "dash.score.sys_installed", { year: system.installedYear })}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
         <p className="text-sm leading-relaxed text-muted-foreground">{t("dash.score.dialog_body")}</p>
         <div className="rounded-lg bg-secondary p-3 text-sm">{t("dash.score.dialog_missing")}</div>
-        {preliminary && !needsConfirmation && <p className="text-sm text-muted-foreground">{t("dash.score.dialog_preliminary")}</p>}
         {score && (
           <ul className="space-y-3">
             {score.breakdown.map((item) => (
@@ -313,7 +380,7 @@ function ScoreBadge(props: ScoreProps) {
         </span>
         {(needsConfirmation || preliminary) && (
           <span className="rounded-full bg-card px-2.5 py-1 text-[10px] font-bold text-sucasa-navy shadow-soft" data-testid="score-badge-label">
-            {needsConfirmation ? t("dash.score.needs_confirmation") : t("dash.score.preliminary")}
+            {needsConfirmation ? t("care.review_systems") : t("dash.score.preliminary")}
           </span>
         )}
       </button>
@@ -362,87 +429,148 @@ function scoreDetail(
   ].join(", ");
 }
 
-/** Same figures the hero always showed, now large. Unknown stays a dash, never zero. */
-function FinancialSnapshot({ value, equity, equityPct }: { value: number | null; equity: number | null; equityPct: number | null }) {
+/** Value and equity side by side. Each half opens its explanation; a missing figure is an invitation, never zero. */
+function FinancialSnapshot({ money, onOpen }: { money: Money | null; onOpen: (step: FinancesStep) => void }) {
   const { t, language } = useLanguage();
-  const money = (n: number | null) =>
+  const fmt = (n: number | null) =>
     n == null
       ? "—"
       : new Intl.NumberFormat(language === "es" ? "es-US" : "en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
   const figure = "mt-1 truncate text-[clamp(1.375rem,6.4vw,1.875rem)] font-bold leading-tight tabular-nums sm:text-4xl";
-  const label = "text-[10px] font-bold uppercase tracking-wide text-muted-foreground sm:text-xs";
+  const label = "truncate text-[10px] font-bold uppercase tracking-wide text-muted-foreground sm:text-xs";
   const note = "mt-0.5 truncate text-xs text-muted-foreground sm:text-sm";
+  const half = "min-w-0 px-4 py-3 text-left transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:p-6";
+  const state = money?.equityState ?? "unknown";
+  const value = money?.value ?? null;
   return (
-    <Link
-      to="/money"
-      aria-label={t("dash.money.open")}
-      className="grid grid-cols-2 divide-x divide-fin-card-border rounded-3xl border border-fin-card-border bg-card shadow-soft transition hover:shadow-elevated focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+    <div
+      className="grid grid-cols-2 divide-x divide-fin-card-border rounded-3xl border border-fin-card-border bg-card shadow-soft"
+      data-testid="financial-snapshot"
     >
-      <div className="min-w-0 px-4 py-3 sm:p-6">
-        <p className={label}>{t("dash.money.value")}</p>
-        <p className={`${figure} text-fin-value`}>{money(value)}</p>
-        {value == null && <p className={note}>{t("dash.money.unknown")}</p>}
-      </div>
-      <div className="min-w-0 px-4 py-3 sm:p-6">
-        <p className={label}>{t("dash.money.equity")}</p>
-        <p className={`${figure} text-fin-equity`}>{money(equity)}</p>
-        <p className={note}>
-          {equityPct != null ? t("dash.money.equity_pct", { pct: Math.round(equityPct * 100) }) : equity == null ? t("dash.money.unknown") : ""}
-        </p>
-      </div>
-    </Link>
+      <button type="button" className={`${half} rounded-l-3xl`} aria-label={t("dash.money.open_value")} onClick={() => onOpen(value == null ? "home_value" : "overview")}>
+        <p className={label}>{t(money?.valueSource === "homeowner" ? "dash.money.your_estimate" : "dash.money.value")}</p>
+        {value == null ? (
+          <p className="mt-1.5 text-sm font-bold leading-tight text-sucasa-orange sm:text-base">{t("dash.money.add_value")}</p>
+        ) : (
+          <p className={`${figure} text-fin-value`}>{fmt(value)}</p>
+        )}
+      </button>
+      <button
+        type="button"
+        className={`${half} rounded-r-3xl`}
+        aria-label={t("dash.money.open_equity")}
+        data-testid="equity-half"
+        data-equity-state={state}
+        onClick={() => onOpen(state === "if_paid_off" ? "paid_off" : state === "unknown" ? (value == null ? "home_value" : "property_debt") : "overview")}
+      >
+        <p className={label}>{t(state === "if_paid_off" ? "dash.money.equity_if_paid_off" : "dash.money.equity")}</p>
+        {state === "unknown" ? (
+          <p className="mt-1.5 text-sm font-bold leading-tight text-sucasa-orange sm:text-base">{t("dash.money.calculate")}</p>
+        ) : (
+          <>
+            <p className={`${figure} text-fin-equity`}>{fmt(state === "if_paid_off" ? (money?.conditionalEquity ?? null) : (money?.equity ?? null))}</p>
+            <p className={note}>
+              {state === "if_paid_off"
+                ? t("dash.money.confirm_paid_off")
+                : money?.equityPct != null
+                  ? t("dash.money.equity_pct", { pct: Math.round(money.equityPct * 100) })
+                  : ""}
+            </p>
+          </>
+        )}
+      </button>
+    </div>
   );
 }
 
-/** One recommendation, fixed wording from data already loaded — no model call on dashboard load. */
-function RecommendedNext({ pendingSystems, priority }: { pendingSystems: number; priority: Priority | null }) {
-  const { t } = useLanguage();
-  const confirming = pendingSystems > 0;
-  const asksReview = confirming && !priority?.selected;
-  const showPriority = !!priority && !asksReview;
-  const button = "h-auto min-h-11 w-full whitespace-normal rounded-full px-3 py-2 text-center text-sm font-semibold leading-tight";
-  // Wording specific to the saved priority; advisor priorities carry a natural question.
-  const action = priority?.selected ? priorityAction(priority.key, priority.to) : null;
-  const label = action
-    ? t(action.label, action.system ? { system: t(`care.system.${action.system}` as TranslationKey).toLowerCase() } : undefined)
-    : null;
-  const primary = `${button} bg-sucasa-orange text-sucasa-orange-foreground shadow-soft hover:bg-sucasa-orange/90`;
-  return (
-    <section className="relative overflow-hidden rounded-3xl bg-card p-4 pl-5 shadow-soft sm:p-6 sm:pl-7" data-testid="recommended-next">
-      <span className="absolute inset-y-0 left-0 w-1.5 bg-sucasa-orange" aria-hidden />
-      <p className="text-[10px] font-bold uppercase tracking-wide text-sucasa-orange sm:text-xs">{t("dash.next.label")}</p>
-      <h2 className="mt-1 text-lg font-bold leading-snug text-sucasa-navy sm:text-xl">
-        {showPriority ? priority.title : confirming ? t("dash.next.confirm_title") : t("dash.next.clear_title")}
-      </h2>
-      <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
-        {showPriority ? priority.why : confirming ? t("dash.ai.confirm_body") : t("dash.ai.clear_body")}
-      </p>
-      <div className={`mt-3 grid gap-2 sm:max-w-md ${asksReview ? "" : "grid-cols-2"}`}>
-        {priority?.selected ? (
-          <Button asChild className={primary}>
-            {priority.to === "/assistant" ? (
-              <Link to="/assistant" search={{ topic: action?.question ? t(action.question) : (priority.topic ?? priority.title) }}>{label ?? t("care.priorities.continue")}</Link>
-            ) : priority.to ? (
-              <Link to={priority.to}>{label ?? t("fr.plan.open_action")}</Link>
-            ) : (
-              <Link to="/home-care" hash="priorities">{label ?? t("dash.ai.open_priority")}</Link>
-            )}
-          </Button>
-        ) : asksReview ? (
-          <Button asChild className={primary}>
-            <Link to="/home-care" search={{ open: "systems", review: "all" }}>{t("dash.ai.review")}</Link>
-          </Button>
+/** One recommendation or discovery at a time, fixed wording from data already loaded — no model call. */
+function RecommendedNext({
+  insight,
+  priority,
+  onUse,
+  onFinances,
+}: { insight: Insight | null; priority: Priority | null; onUse: (id: string) => void; onFinances: (step: FinancesStep) => void }) {
+  const { t, language } = useLanguage();
+  const button = "h-auto min-h-11 w-full whitespace-normal rounded-full bg-sucasa-orange px-3 py-2 text-center text-sm font-semibold leading-tight text-sucasa-orange-foreground shadow-soft hover:bg-sucasa-orange/90 sm:w-auto sm:min-w-56";
+  const fmt = (n: number) =>
+    new Intl.NumberFormat(language === "es" ? "es-US" : "en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
+  const systemName = (key: string) => t(`care.system.${key}` as TranslationKey).toLowerCase();
+
+  const used = () => {
+    if (insight && insight.kind !== "attention") onUse(insight.id);
+  };
+  let kind: Insight["kind"] = "for_you";
+  let title: string;
+  let body: string;
+  let action: ReactNode;
+
+  if (insight && insight.action.type !== "priority") {
+    const vars: Record<string, string | number> = { ...insight.vars };
+    for (const name of insight.money) {
+      const raw = vars[name];
+      if (typeof raw === "number") vars[name] = fmt(raw);
+    }
+    if (insight.system) vars["system"] = systemName(insight.system);
+    if (insight.systems) vars["systems"] = insight.systems.map(systemName).join(t("insight.and"));
+    kind = insight.kind;
+    title = insight.title ? t(insight.title, vars) : "";
+    body = insight.body ? t(insight.body, vars) : "";
+    const label = insight.cta ? t(insight.cta, vars) : "";
+    const a = insight.action;
+    action =
+      a.type === "finances" ? (
+        <Button className={button} onClick={() => { used(); onFinances(a.step); }}>{label}</Button>
+      ) : (
+        <Button asChild className={button}>
+          {a.type === "assistant" ? (
+            <Link to="/assistant" search={{ topic: t(a.question) }} onClick={used}>{label}</Link>
+          ) : a.type === "money" ? (
+            <Link to="/money" onClick={used}>{label}</Link>
+          ) : a.type === "review" ? (
+            <Link to="/home-care" search={a.system === "all" ? { open: "systems", review: "all" } : { review: a.system }} onClick={used}>{label}</Link>
+          ) : (
+            <Link to="/home-care" onClick={used}>{label}</Link>
+          )}
+        </Button>
+      );
+  } else if (insight && priority) {
+    // The homeowner's saved priority, with wording specific to it.
+    const pa = priority.selected ? priorityAction(priority.key, priority.to) : null;
+    const label = pa ? t(pa.label, pa.system ? { system: systemName(pa.system) } : undefined) : null;
+    title = priority.title;
+    body = priority.why;
+    action = (
+      <Button asChild className={button}>
+        {priority.to === "/assistant" ? (
+          <Link to="/assistant" search={{ topic: pa?.question ? t(pa.question) : (priority.topic ?? priority.title) }} onClick={used}>{label ?? t("care.priorities.continue")}</Link>
+        ) : priority.to ? (
+          <Link to={priority.to} onClick={used}>{label ?? t("fr.plan.open_action")}</Link>
         ) : (
-          <Button asChild className={primary}>
-            <Link to="/home-care">{priority ? t("dash.ai.open_priority") : t("dash.ai.see_care")}</Link>
-          </Button>
+          <Link to="/home-care" hash="priorities" onClick={used}>{label ?? t("dash.ai.open_priority")}</Link>
         )}
-        {!asksReview && (
-          <Button asChild variant="outline" className={`${button} text-sucasa-navy`}>
-            <Link to="/home-care" search={{ open: "systems", review: "all" }}>{t("dash.ai.review")}</Link>
-          </Button>
-        )}
-      </div>
+      </Button>
+    );
+  } else {
+    // Nothing else to say: the next item from the home's plan, or an all-clear.
+    kind = priority ? "coming_up" : "for_you";
+    title = priority ? priority.title : t("dash.next.clear_title");
+    body = priority ? priority.why : t("dash.ai.clear_body");
+    action = (
+      <Button asChild className={button}>
+        <Link to="/home-care">{priority ? t("dash.ai.open_priority") : t("dash.ai.see_care")}</Link>
+      </Button>
+    );
+  }
+
+  return (
+    <section className="relative overflow-hidden rounded-3xl bg-card p-4 pl-5 shadow-soft sm:p-6 sm:pl-7" data-testid="recommended-next" data-insight={insight?.id ?? "none"}>
+      <span className="absolute inset-y-0 left-0 w-1.5 bg-sucasa-orange" aria-hidden />
+      <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-sucasa-orange sm:text-xs" data-testid="insight-kind">
+        <Sparkles className="h-3.5 w-3.5 shrink-0 stroke-[2.25]" aria-hidden /> {t(`dash.next.kind.${kind}` as TranslationKey)}
+      </p>
+      <h2 className="mt-1 text-lg font-bold leading-snug text-sucasa-navy sm:text-xl">{title}</h2>
+      {body && <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-muted-foreground">{body}</p>}
+      <div className="mt-3">{action}</div>
     </section>
   );
 }

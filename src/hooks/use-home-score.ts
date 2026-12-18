@@ -63,6 +63,7 @@ export function useHomeScore(hasAddress: boolean): {
     hasDocuments: (docs ?? []).length > 0,
     hasAddress,
     hasLogs: completedServiceCount(serviceLog) > 0,
+    assumedAges: "neutral",
   });
 
   return { timeline, score, isLoading: false };
