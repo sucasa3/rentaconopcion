@@ -86,5 +86,8 @@ export function useHomeRecord(profileAddress?: string | null): {
     totalRequests: reqs.length,
   });
 
+  // The homeowner's one value: the same figure Home and SuCasa AI show, never a second estimate.
+  if (intel?.value) record.financial.value = intel.value;
+
   return { record, report: evaluateHome(record, { assumedAges: "neutral" }), isLoading };
 }
