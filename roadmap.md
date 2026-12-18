@@ -151,3 +151,9 @@ Source: uploaded spec "Your findings identify the gap. Implement the mixed-list 
 - [x] Database: purchased campaigns are now named "Homeowner planning — [office]" (migration 0061, applied)
 - [ ] Package name "Client Gift" and the homeowner invitation subject "A gift for your home from …" still use the word gift — waiting on Neil's decision
 - [ ] Website changes are not published; live Stripe products are created on the first live purchase
+
+## Phase 1 — instant value and personalization — Dec 18 (preview only, paused to save credits)
+- [x] Amortized homeowner balance, equity states, optional homeowner figures panel, preliminary Home Score, dynamic recommendation card, six-goal onboarding wording, SuCasa AI snapshot (EN/ES). Rule tests pass.
+- [ ] New table `homeowner_financial_facts` awaits Neil's approval (review file in src/lib); until added, saving a figure shows "not switched on yet".
+- [ ] Phone check passed once for the three homes, headings and Spanish; re-run still needed after the onboarding value fix, plus the new-homeowner walkthrough, the build-wealth rental card and screenshots.
+- [ ] Not done: keeping extra provider fields on future lookups.
