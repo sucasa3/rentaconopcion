@@ -66,7 +66,7 @@ function ClaimPage() {
 
   const claim = useMutation({
     mutationFn: () => claimFn({ data: { token: token!, homeCorrect: homeCorrect!, ...(corrected ? { correctedAddress: corrected } : {}), ...(connect ? { connect } : {}) } }),
-    onSuccess: (r) => { if (r.ok) navigate({ to: "/home-care", search: { onboarding: r.homeConfirmed ? "claim" : "review" } }); },
+    onSuccess: (r) => { if (r.ok) { if (r.homeConfirmed) navigate({ to: "/dashboard" }); else navigate({ to: "/home-care", search: { onboarding: "review" } }); } },
   });
 
   const here = typeof window !== "undefined" ? window.location.href : "";
