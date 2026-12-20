@@ -369,9 +369,9 @@ function ScoreBadge(props: ScoreProps) {
         className="flex flex-col items-end gap-1.5 rounded-3xl transition active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="block rounded-full bg-card p-1 shadow-elevated">
-          <ProgressRing value={known ? score.score / 100 : null} stroke={8} className="w-[72px] text-growth sm:w-24">
+          <ProgressRing value={known ? score.score / 100 : null} stroke={8} className="w-[72px] text-ring-score sm:w-24">
             <span className="text-center leading-none">
-              <span className={`block text-2xl font-bold tabular-nums sm:text-3xl ${known ? "text-fin-equity" : "text-sucasa-navy"}`} data-testid="score-badge-number">
+              <span className={`block text-2xl font-bold tabular-nums sm:text-3xl ${known ? "text-fin-value" : "text-sucasa-navy"}`} data-testid="score-badge-number">
                 {known ? <RingNumber value={score.score} /> : "—"}
               </span>
               <span className="mt-0.5 block text-[8px] font-semibold text-muted-foreground sm:text-[10px]">{t("dash.score.label")}</span>
@@ -642,13 +642,13 @@ function HomeHealth({
       </div>
       <div className="grid grid-cols-4 gap-2 sm:gap-4">
         <Link to="/money" aria-label={t("dash.money.open")} className={tile}>
-          <ProgressRing value={equityShare} className={`${ring} text-status-positive`}>
+          <ProgressRing value={equityShare} className={`${ring} text-ring-equity`}>
             <span className={number}>{percent(equityShare)}</span>
           </ProgressRing>
           <span className={name}>{t("dash.health.ring.equity")}</span>
         </Link>
         <Link to="/home-care" aria-label={t("dash.health.ring.maintenance_open")} className={tile}>
-          <ProgressRing value={maintenanceShare} delay={120} className={`${ring} text-sucasa-orange`}>
+          <ProgressRing value={maintenanceShare} delay={120} className={`${ring} text-ring-maintenance`}>
             <span className={number} data-testid="maintenance-ring-value">
               {maintenance?.kind === "up_to_date" ? <Check className="h-6 w-6 text-muted-foreground" aria-hidden /> : percent(maintenanceShare)}
             </span>
@@ -663,13 +663,13 @@ function HomeHealth({
           </span>
         </Link>
         <Link to="/home-care" search={{ open: "systems", review: "all" }} aria-label={t("dash.ai.review")} className={tile}>
-          <ProgressRing value={systemsShare} delay={240} className={`${ring} text-health-teal`}>
+          <ProgressRing value={systemsShare} delay={240} className={`${ring} text-ring-systems`}>
             <span className={number}>{percent(systemsShare)}</span>
           </ProgressRing>
           <span className={name}>{t("dash.health.ring.systems")}</span>
         </Link>
         <Link to="/documents" aria-label={t("dash.health.ring.documents_open")} className={tile} data-testid="documents-ring">
-          <ProgressRing value={documentsShare} delay={360} className={`${ring} text-health-documents`}>
+          <ProgressRing value={documentsShare} delay={360} className={`${ring} text-ring-documents`}>
             <span className={number}>{percent(documentsShare)}</span>
           </ProgressRing>
           <span className={name}>{t("dash.health.ring.documents")}</span>

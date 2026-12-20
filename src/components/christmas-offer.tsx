@@ -2,8 +2,8 @@ import { Link } from "@tanstack/react-router";
 import heroAsset from "@/assets/offer-family-door.jpg.asset.json";
 import agentAsset from "@/assets/offer-agent-partners.jpg.asset.json";
 import teamAsset from "@/assets/offer-team-setup.jpg.asset.json";
-import phoneAsset from "@/assets/offer-home-profile-phone.png.asset.json";
 import logoAsset from "@/assets/sucasa-logo.png.asset.json";
+import { HomeownerDashboardPreview } from "@/components/homeowner-dashboard-preview";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { ChristmasPackages } from "@/components/christmas-packages";
 import { packageCopy } from "@/lib/christmas-package";
@@ -68,10 +68,10 @@ export function ChristmasOfferPage({ audience }: { audience: OfferAudience }) {
         <section className={`${audience === "lender" ? "border-b" : "border-y"} border-offer-line bg-background`}>
           <div className={`${WRAP} grid gap-10 py-14 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] md:items-center md:py-20`}>
             <div className="min-w-0"><h2 className={H2}>{c.receive.title}</h2><Points points={c.receive.points} /></div>
-            <figure className="rounded-3xl bg-offer-blush px-6 py-8">
-              <img src={phoneAsset.url} alt={c.receive.phoneAlt} width={490} height={980} loading="lazy" className="mx-auto h-auto w-full max-w-[240px]" />
-              <figcaption className="mt-4 text-center text-xs uppercase tracking-[0.14em] text-offer-body">{c.receive.demoNote}</figcaption>
-            </figure>
+            <div className="rounded-3xl bg-offer-blush px-4 py-8 sm:px-6">
+              <HomeownerDashboardPreview />
+              <p className="mt-4 text-center text-xs uppercase tracking-[0.14em] text-offer-body">{c.receive.demoNote}</p>
+            </div>
           </div>
         </section>
 

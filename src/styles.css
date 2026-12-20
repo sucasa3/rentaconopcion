@@ -57,6 +57,11 @@
   --color-sucasa-navy: var(--sucasa-navy);
   --color-health-teal: var(--health-teal);
   --color-ring-track: var(--ring-track);
+  --color-ring-score: var(--ring-score);
+  --color-ring-equity: var(--ring-equity);
+  --color-ring-maintenance: var(--ring-maintenance);
+  --color-ring-systems: var(--ring-systems);
+  --color-ring-documents: var(--ring-documents);
   --color-sucasa-orange: var(--sucasa-orange);
   --color-sucasa-orange-foreground: var(--sucasa-orange-foreground);
   --color-surface-base: var(--surface-base);
@@ -139,6 +144,12 @@
   /* Home Health rings: teal = systems confirmed; track = the unfilled part of any ring. */
   --health-teal: oklch(0.6 0.1 195);
   --ring-track: oklch(0.92 0.012 250);
+  /* Progress colours used only by the Home Score and Home Health rings (dashboard and its public preview). */
+  --ring-score: #4ADE80;
+  --ring-equity: #21866B;
+  --ring-maintenance: #E2552C;
+  --ring-systems: #2563EB;
+  --ring-documents: #8B5CF6;
   --sucasa-navy: oklch(0.36 0.13 255);
   /* Logo orange #DA5431. Brand anchor: bars, dots, icons, tiny markers. */
   --sucasa-orange: oklch(0.618 0.175 35.5);
