@@ -1,4 +1,5 @@
--- REVIEW ONLY — not applied. Held until the owner approves adding it.
+-- Applied Dec 20, 2026 as drizzle/migrations/0062_homeowner_financial_facts.sql (owner approved).
+-- Reference copy only: change the table with a new migration, never by editing this file.
 -- One private row per homeowner, property and field. Additive: creates one new
 -- empty table and changes no existing table, row, policy or function.
 --

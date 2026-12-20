@@ -48,7 +48,7 @@ export function HomeownerDashboardPreview({ className = "" }: { className?: stri
     { label: t("dash.health.ring.systems"), pct: SAMPLE.systems, tone: "text-ring-systems" },
     { label: t("dash.health.ring.documents"), pct: SAMPLE.documents, tone: "text-ring-documents" },
   ];
-  const label = "truncate text-[9px] font-bold uppercase tracking-wide text-muted-foreground";
+  const label = `text-[9px] font-bold uppercase leading-tight tracking-wide text-muted-foreground ${language === "es" ? "flex min-h-[2lh] items-end" : "truncate"}`;
 
   return (
     <figure
@@ -61,10 +61,10 @@ export function HomeownerDashboardPreview({ className = "" }: { className?: stri
         <img src={heroPhoto.url} alt={t("pub.home.demo_photo_alt")} width={1920} height={1200} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
         <div className="home-photo-vignette absolute inset-0" aria-hidden />
         <span className="absolute right-3 top-3 block rounded-full bg-card p-1 shadow-elevated">
-          <ProgressRing value={share(SAMPLE.score)} stroke={8} className="w-16 text-ring-score">
+          <ProgressRing value={share(SAMPLE.score)} stroke={8} className="w-[72px] text-ring-score">
             <span className="text-center leading-none">
-              <span className="block text-xl font-bold tabular-nums text-fin-value" data-testid="preview-score">{count(SAMPLE.score)}</span>
-              <span className="mt-0.5 block text-[7px] font-semibold text-muted-foreground">{t("dash.score.label")}</span>
+              <span className="block text-[22px] font-bold tabular-nums text-fin-value" data-testid="preview-score">{count(SAMPLE.score)}</span>
+              <span className="mx-auto mt-0.5 block max-w-[46px] text-balance text-[8px] font-semibold leading-[1.1] text-muted-foreground" data-testid="score-badge-caption">{t("dash.score.label")}</span>
             </span>
           </ProgressRing>
         </span>

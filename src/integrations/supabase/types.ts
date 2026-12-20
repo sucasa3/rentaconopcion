@@ -3631,6 +3631,46 @@ export type Database = {
           },
         ]
       }
+      homeowner_financial_facts: {
+        Row: {
+          confirmed_at: string
+          created_at: string
+          field: string
+          id: string
+          property_key: string
+          source: string
+          updated_at: string
+          user_id: string
+          value_bool: boolean | null
+          value_numeric: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          confirmed_at?: string
+          created_at?: string
+          field: string
+          id?: string
+          property_key: string
+          source?: string
+          updated_at?: string
+          user_id: string
+          value_bool?: boolean | null
+          value_numeric?: number | null
+        }
+        Update: {
+          confirmed_at?: string
+          created_at?: string
+          field?: string
+          id?: string
+          property_key?: string
+          source?: string
+          updated_at?: string
+          user_id?: string
+          value_bool?: boolean | null
+          value_numeric?: number | null
+        }
+        Relationships: []
+      }
       homeowner_intents: {
         Row: {
           confidence: number

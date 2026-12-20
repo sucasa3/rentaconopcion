@@ -371,10 +371,10 @@ function ScoreBadge(props: ScoreProps) {
         <span className="block rounded-full bg-card p-1 shadow-elevated">
           <ProgressRing value={known ? score.score / 100 : null} stroke={8} className="w-[72px] text-ring-score sm:w-24">
             <span className="text-center leading-none">
-              <span className={`block text-2xl font-bold tabular-nums sm:text-3xl ${known ? "text-fin-value" : "text-sucasa-navy"}`} data-testid="score-badge-number">
+              <span className={`block text-[22px] font-bold tabular-nums sm:text-3xl ${known ? "text-fin-value" : "text-sucasa-navy"}`} data-testid="score-badge-number">
                 {known ? <RingNumber value={score.score} /> : "—"}
               </span>
-              <span className="mt-0.5 block text-[8px] font-semibold text-muted-foreground sm:text-[10px]">{t("dash.score.label")}</span>
+              <span className="mx-auto mt-0.5 block max-w-[46px] text-balance text-[8px] font-semibold leading-[1.1] text-muted-foreground sm:max-w-[64px] sm:text-[10px]" data-testid="score-badge-caption">{t("dash.score.label")}</span>
             </span>
           </ProgressRing>
         </span>
@@ -437,7 +437,8 @@ function FinancialSnapshot({ money, onOpen }: { money: Money | null; onOpen: (st
       ? "—"
       : new Intl.NumberFormat(language === "es" ? "es-US" : "en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
   const figure = "mt-1 truncate text-[clamp(1.375rem,6.4vw,1.875rem)] font-bold leading-tight tabular-nums sm:text-4xl";
-  const label = "truncate text-[10px] font-bold uppercase tracking-wide text-muted-foreground sm:text-xs";
+  // Spanish labels run longer: they wrap to two lines on phones instead of being cut off.
+  const label = `text-[10px] font-bold uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs ${language === "es" ? "" : "truncate"}`;
   const note = "mt-0.5 truncate text-xs text-muted-foreground sm:text-sm";
   const half = "min-w-0 px-4 py-3 text-left transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:p-6";
   const state = money?.equityState ?? "unknown";
