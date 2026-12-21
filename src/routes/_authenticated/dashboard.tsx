@@ -26,7 +26,7 @@ import { useHomeRecord } from "@/hooks/use-home-record";
 import { HomeownerFirstRun } from "@/components/homeowner-first-run";
 import { HomeFinancesDialog, type FinancesStep } from "@/components/home-finances-dialog";
 import { pickInsight, type Insight } from "@/lib/home-insight";
-import { readFirstRun } from "@/lib/first-run";
+import { useHomeownerGoals } from "@/hooks/use-homeowner-goals";
 
 import { CompleteAddressCard } from "@/components/complete-address-card";
 import { useValueSnapshot } from "@/hooks/use-value-snapshot";
@@ -77,6 +77,7 @@ type Priority = { key: string; title: string; why: string; selected: boolean; to
 
 function Dashboard() {
   useLogOnMount("value_viewed");
+  const { t } = useLanguage();
 
   const [userId, setUserId] = useState<string | null | undefined>(undefined);
   const [profileAddr, setProfileAddr] = useState<string | null>(null);
@@ -103,13 +104,14 @@ function Dashboard() {
     })();
   }, []);
 
-  const { intel: okIntel, raw: rawIntel } = useHomeIntel();
+  const { intel: okIntel, raw: rawIntel, isPending: intelLoading, isError: intelFailed, refetch: retryIntel } = useHomeIntel();
   // One snapshot for value, equity and the homeowner's own figures (shared with SuCasa AI).
   const money = okIntel?.money ?? null;
   const [financesStep, setFinancesStep] = useState<FinancesStep | null>(null);
 
   // Insights whose button was used rest for a week on this device, so the next one appears.
   const [seen, setSeen] = useState<Record<string, number>>({});
+  const { goals: savedGoals } = useHomeownerGoals(userId);
   const seenKey = userId ? `sucasa.insight_seen.${userId}` : null;
   useEffect(() => {
     if (!seenKey) return;
@@ -232,7 +234,7 @@ function Dashboard() {
     : null;
   // Home Care lists real upcoming maintenance, never the recommendation shown above.
   const visible = homePlan ? visibleItems(homePlan, cloud?.state ?? {}) : null;
-  const goals = userId ? (readFirstRun(userId)?.goals ?? []) : [];
+  const goals = savedGoals.goals;
   const insight = pickInsight({
     goals,
     seen,
@@ -265,7 +267,13 @@ function Dashboard() {
 
           <AskBar />
 
-          <FinancialSnapshot money={money} onOpen={setFinancesStep} />
+          <FinancialSnapshot money={money} loading={intelLoading} onOpen={setFinancesStep} />
+          {intelFailed ? (
+            <p role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+              {t("dash.money.failed")}
+              <button type="button" onClick={() => void retryIntel()} className="font-semibold text-primary underline-offset-4 hover:underline">{t("dash.money.retry")}</button>
+            </p>
+          ) : null}
 
           <HomeHealth
             equityShare={equityShare}
@@ -430,7 +438,16 @@ function scoreDetail(
 }
 
 /** Value and equity side by side. Each half opens its explanation; a missing figure is an invitation, never zero. */
-function FinancialSnapshot({ money, onOpen }: { money: Money | null; onOpen: (step: FinancesStep) => void }) {
+/** Records still arriving: a quiet placeholder, never a prompt to type a figure. */
+function LoadingFigure({ label }: { label: string }) {
+  return (
+    <span className="mt-2 block h-7 w-24 animate-pulse rounded-lg bg-secondary motion-reduce:animate-none" data-testid="figure-loading">
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+function FinancialSnapshot({ money, loading, onOpen }: { money: Money | null; loading: boolean; onOpen: (step: FinancesStep) => void }) {
   const { t, language } = useLanguage();
   const fmt = (n: number | null) =>
     n == null
@@ -450,7 +467,9 @@ function FinancialSnapshot({ money, onOpen }: { money: Money | null; onOpen: (st
     >
       <button type="button" className={`${half} rounded-l-3xl`} aria-label={t("dash.money.open_value")} onClick={() => onOpen(value == null ? "home_value" : "overview")}>
         <p className={label}>{t(money?.valueSource === "homeowner" ? "dash.money.your_estimate" : "dash.money.value")}</p>
-        {value == null ? (
+        {loading ? (
+          <LoadingFigure label={t("dash.money.loading")} />
+        ) : value == null ? (
           <p className="mt-1.5 text-sm font-bold leading-tight text-sucasa-orange sm:text-base">{t("dash.money.add_value")}</p>
         ) : (
           <p className={`${figure} text-fin-value`}>{fmt(value)}</p>
@@ -465,7 +484,9 @@ function FinancialSnapshot({ money, onOpen }: { money: Money | null; onOpen: (st
         onClick={() => onOpen(state === "if_paid_off" ? "paid_off" : state === "unknown" ? (value == null ? "home_value" : "property_debt") : "overview")}
       >
         <p className={label}>{t(state === "if_paid_off" ? "dash.money.equity_if_paid_off" : "dash.money.equity")}</p>
-        {state === "unknown" ? (
+        {loading ? (
+          <LoadingFigure label={t("dash.money.loading")} />
+        ) : state === "unknown" ? (
           <p className="mt-1.5 text-sm font-bold leading-tight text-sucasa-orange sm:text-base">{t("dash.money.calculate")}</p>
         ) : (
           <>

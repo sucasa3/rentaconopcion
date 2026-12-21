@@ -36,9 +36,6 @@ export const Route = createFileRoute("/onboarding")({
 
 type Step = "address" | "account";
 
-/** How long signup waits for the first property records before opening Home anyway. */
-const RECORDS_WAIT_MS = 8000;
-
 function Onboarding() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -186,14 +183,14 @@ function Onboarding() {
       // own key, so Home reuses it instead of asking again — and nothing cached
       // for an earlier address or an address-less profile is carried over.
       queryClient.removeQueries({ queryKey: HOME_INTEL_QUERY_KEY });
-      const records = queryClient
+      // Home opens straight away and shows its own loading states meanwhile.
+      void queryClient
         .prefetchQuery({
           queryKey: HOME_INTEL_QUERY_KEY,
           queryFn: () => fetchIntel({ data: { classes: [...HOME_INTEL_CLASSES], revenueSource: "signup_enrichment" } }),
           staleTime: 10 * 60_000,
         })
         .catch(() => undefined);
-      await Promise.race([records, new Promise((resolve) => setTimeout(resolve, RECORDS_WAIT_MS))]);
     } catch (e) {
       console.log("[onboarding] submit error", e);
       setError(t("ob.err.unknown"));

@@ -6,27 +6,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { FIRST_RUN_GOALS } from "@/lib/first-run";
+import { GOALS_MEMORY_KEY, GOAL_TEXT, parseGoalsDetail } from "@/lib/homeowner-goals";
 
 const GATEWAY_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
 const MODEL = "google/gemini-3.6-flash";
 
 const AskInput = z.object({
   question: z.string().min(1).max(1000),
-  /** the goals the homeowner chose in their walkthrough (kept on their device) */
-  goals: z.array(z.enum(FIRST_RUN_GOALS)).max(8).optional(),
 });
-
-const GOAL_TEXT: Record<(typeof FIRST_RUN_GOALS)[number], string> = {
-  reduce_expenses: "reduce monthly expenses",
-  improve_home: "increase the home's value",
-  build_wealth: "build wealth",
-  buy_property: "buy another property",
-  prepare_to_move: "prepare to sell or purchase another home",
-  protect_investment: "protect and maintain the home",
-  stay_ahead_maintenance: "stay ahead of maintenance",
-  explore_options: "just exploring",
-};
 
 type Snapshot = {
   name?: string | null;
@@ -192,7 +179,7 @@ export const askAssistant = createServerFn({ method: "POST" })
     if (!apiKey) throw new Error("Home Assistant is not configured (missing LOVABLE_API_KEY).");
 
     // Fetch profile, findings, requests, and the cached Home Plan in parallel.
-    const [{ data: profile }, { data: findings }, { data: requests }, { data: planRow }, { data: systemLog }] =
+    const [{ data: profile }, { data: findings }, { data: requests }, { data: planRow }, { data: systemLog }, { data: goalsRow }] =
       await Promise.all([
         context.supabase
           .from("profiles")
@@ -222,6 +209,13 @@ export const askAssistant = createServerFn({ method: "POST" })
           .in("action", ["confirmed", "replaced"])
           .order("created_at", { ascending: false })
           .limit(30),
+        // Goals saved to the homeowner's own account: the same on every device and session.
+        context.supabase
+          .from("home_memory")
+          .select("detail")
+          .eq("user_id", context.userId)
+          .eq("memory_key", GOALS_MEMORY_KEY)
+          .maybeSingle(),
       ]);
 
     // Newest entry per system; a year the homeowner gave, never an inferred one.
@@ -257,7 +251,7 @@ export const askAssistant = createServerFn({ method: "POST" })
       rate: null,
       balance: null,
       today: new Date().toISOString().slice(0, 10),
-      goals: (data.goals ?? []).map((g) => GOAL_TEXT[g]),
+      goals: parseGoalsDetail(goalsRow?.detail).goals.map((g) => GOAL_TEXT[g]),
       systemsOnRecord,
       findings: (findings ?? []).map((f: any) => ({
         system: f.system,

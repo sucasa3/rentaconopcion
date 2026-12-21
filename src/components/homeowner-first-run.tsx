@@ -13,8 +13,6 @@ import { getHomePlanCloud, saveHomePlan } from "@/lib/home-plan.functions";
 import {
   FIRST_RUN_GOAL_OPTIONS,
   pickDiscoveries,
-  readFirstRun,
-  writeFirstRun,
   type Discovery,
   type FirstRunGoal,
 } from "@/lib/first-run";
@@ -27,6 +25,9 @@ import {
   type FirstRunActionSuggestion,
   type FirstRunIntent,
 } from "@/lib/first-run-actions";
+
+import { closeGoals, shouldInviteGoals } from "@/lib/homeowner-goals";
+import { useHomeownerGoals } from "@/hooks/use-homeowner-goals";
 
 type StepId = "welcome" | "goals" | "question" | "summary";
 type MoveAnswer = "sell" | "rent" | "exploring";
@@ -67,14 +68,14 @@ export function HomeownerFirstRun({
     enabled: !!userId,
   });
   const save = useServerFn(saveHomePlan);
+  const { goals: savedGoals, loaded: goalsLoaded, save: saveGoals } = useHomeownerGoals(userId);
 
-  // Opens by itself only for a homeowner who has never had a plan saved and
-  // has not seen this on the device. Replay is always manual thereafter.
+  // Opens by itself only for a homeowner who has never had a plan saved and has
+  // neither answered nor skipped the goals on any device. Replay is manual thereafter.
+  const invite = !!userId && !!cloud && goalsLoaded && shouldInviteGoals(savedGoals, cloud.sourceHash !== null);
   useEffect(() => {
-    if (!userId || !cloud || cloud.sourceHash !== null) return;
-    if (readFirstRun(userId)) return;
-    setOpen(true);
-  }, [userId, cloud]);
+    if (invite) setOpen(true);
+  }, [invite]);
 
   const plan = useMemo(
     () => (record ? buildHomePlan(record, new Date(), serviceLog ?? []) : null),
@@ -194,14 +195,17 @@ export function HomeownerFirstRun({
   const keepsSaved = savedKeys.length > 0;
 
   function start() {
-    setGoals((userId ? (readFirstRun(userId)?.goals ?? []) : []).filter((goal) => FIRST_RUN_GOAL_OPTIONS.includes(goal)));
+    setGoals(savedGoals.goals.filter((goal) => FIRST_RUN_GOAL_OPTIONS.includes(goal)));
     setAnswer(null);
     setStepIndex(0);
     setOpen(true);
   }
 
   function close(completed: boolean) {
-    if (userId) writeFirstRun(userId, goals, completed);
+    // Saved to the account: an answer, or a skip that is not asked again by itself.
+    if (userId && goalsLoaded) {
+      void saveGoals(closeGoals(savedGoals, goals, completed, new Date().toISOString())).catch(() => toast.error(t("fr.sum.failed")));
+    }
     setOpen(false);
     setStepIndex(0);
   }
@@ -242,8 +246,8 @@ export function HomeownerFirstRun({
     setStepIndex((index) => index + 1);
   }
 
-  // Read on each render so finishing the walkthrough hides the button at once.
-  const completed = !!userId && !!readFirstRun(userId)?.completedAt;
+  // From the account, so finishing on one device hides the button on every device.
+  const completed = !!savedGoals.completedAt;
   const p = record?.property;
   const value = record?.financial.value.value ?? null;
   const facts: { label: string; value: string }[] = p
@@ -261,7 +265,7 @@ export function HomeownerFirstRun({
   return (
     <>
       {/* Offered until onboarding is completed; after that Home stays uncluttered. */}
-      {!completed && (
+      {!completed && goalsLoaded && (
         <div className="flex justify-end">
           <button
             onClick={start}

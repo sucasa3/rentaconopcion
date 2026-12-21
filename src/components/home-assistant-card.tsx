@@ -22,7 +22,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useHomeRecord } from "@/hooks/use-home-record";
 import { useHomeIntel } from "@/hooks/use-home-intel";
 import { getHomePlanCloud } from "@/lib/home-plan.functions";
-import { readFirstRun } from "@/lib/first-run";
+import { useHomeownerGoals } from "@/hooks/use-homeowner-goals";
 import { assistantIntro } from "@/lib/assistant-intro";
 
 type Msg = { id: string; role: "user" | "assistant"; content: string };
@@ -58,6 +58,8 @@ export function HomeAssistantCard({ topic }: { topic?: string } = {}) {
   const { record } = useHomeRecord(who?.address ?? null);
   // The exact figures the Home screen shows (same cached read), never a second calculation.
   const { intel } = useHomeIntel();
+  // Saved to the account, so the opening is the same on every device.
+  const { goals: savedGoals } = useHomeownerGoals(who?.id);
   const fetchCloud = useServerFn(getHomePlanCloud);
   const { data: cloud } = useQuery({
     queryKey: ["home-plan-cloud"],
@@ -76,7 +78,7 @@ export function HomeAssistantCard({ topic }: { topic?: string } = {}) {
   const intro = assistantIntro(
     {
       firstName: who?.firstName ?? null,
-      goals: who ? (readFirstRun(who.id)?.goals ?? []) : [],
+      goals: savedGoals.goals,
       priority: saved
         ? { key: saved.key, title: saved.title, ...(saved.actionPath ? { actionPath: saved.actionPath } : {}) }
         : null,
@@ -98,7 +100,7 @@ export function HomeAssistantCard({ topic }: { topic?: string } = {}) {
     const userMsg: Msg = { id: crypto.randomUUID(), role: "user", content: question };
     setMessages((prev) => [...prev, userMsg]);
     try {
-      const { answer } = await askFn({ data: { question, goals: who ? (readFirstRun(who.id)?.goals ?? []) : [] } });
+      const { answer } = await askFn({ data: { question } });
       setMessages((prev) => [
         ...prev,
         { id: crypto.randomUUID(), role: "assistant", content: answer },
