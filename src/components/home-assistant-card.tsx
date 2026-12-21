@@ -24,6 +24,7 @@ import { useHomeIntel } from "@/hooks/use-home-intel";
 import { getHomePlanCloud } from "@/lib/home-plan.functions";
 import { useHomeownerGoals } from "@/hooks/use-homeowner-goals";
 import { assistantIntro } from "@/lib/assistant-intro";
+import { HomeownerFirstRun } from "@/components/homeowner-first-run";
 
 type Msg = { id: string; role: "user" | "assistant"; content: string };
 
@@ -55,7 +56,7 @@ export function HomeAssistantCard({ topic }: { topic?: string } = {}) {
       });
     })();
   }, []);
-  const { record } = useHomeRecord(who?.address ?? null);
+  const { record, isLoading: recordLoading } = useHomeRecord(who?.address ?? null);
   // The exact figures the Home screen shows (same cached read), never a second calculation.
   const { intel } = useHomeIntel();
   // Saved to the account, so the opening is the same on every device.
@@ -140,6 +141,15 @@ export function HomeAssistantCard({ topic }: { topic?: string } = {}) {
           {t("assistant.beta")}
         </span>
       </div>
+
+      <HomeownerFirstRun
+        userId={who?.id}
+        firstName={who?.firstName ?? null}
+        record={record}
+        recordLoading={recordLoading}
+        serviceLog={[]}
+        goalsOnly
+      />
 
       {messages.length === 0 && status !== "submitted" ? (
         <div data-testid="assistant-intro">

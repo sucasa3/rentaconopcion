@@ -43,12 +43,15 @@ export function HomeownerFirstRun({
   record,
   recordLoading,
   serviceLog,
+  goalsOnly = false,
 }: {
   userId: string | null | undefined;
   firstName: string | null;
   record: HomeRecord | null;
   recordLoading: boolean;
   serviceLog: Parameters<typeof buildHomePlan>[2];
+  /** SuCasa AI's permanent goals editor: same dialog and account storage, no plan changes. */
+  goalsOnly?: boolean;
 }) {
   const { t, language } = useLanguage();
   const navigate = useNavigate();
@@ -72,7 +75,7 @@ export function HomeownerFirstRun({
 
   // Opens by itself only for a homeowner who has never had a plan saved and has
   // neither answered nor skipped the goals on any device. Replay is manual thereafter.
-  const invite = !!userId && !!cloud && goalsLoaded && shouldInviteGoals(savedGoals, cloud.sourceHash !== null);
+  const invite = !goalsOnly && !!userId && !!cloud && goalsLoaded && shouldInviteGoals(savedGoals, cloud.sourceHash !== null);
   useEffect(() => {
     if (invite) setOpen(true);
   }, [invite]);
@@ -91,9 +94,13 @@ export function HomeownerFirstRun({
   // The goals already say what the homeowner wants; a question is asked only
   // when its answer changes which first steps are suggested.
   const followUp = firstRunFollowUp(goals);
-  const steps: StepId[] = followUp ? ["welcome", "goals", "question", "summary"] : ["welcome", "goals", "summary"];
+  const steps: StepId[] = goalsOnly
+    ? ["goals"]
+    : followUp
+      ? ["welcome", "goals", "question", "summary"]
+      : ["welcome", "goals", "summary"];
   const step = steps[Math.min(stepIndex, steps.length - 1)] ?? "welcome";
-  const isLast = step === "summary";
+  const isLast = goalsOnly || step === "summary";
 
   const intent: FirstRunIntent = followUp && (answer === "sell" || answer === "rent") ? answer : null;
   const exploring = !!followUp && answer === "exploring";
@@ -203,7 +210,8 @@ export function HomeownerFirstRun({
 
   function close(completed: boolean) {
     // Saved to the account: an answer, or a skip that is not asked again by itself.
-    if (userId && goalsLoaded) {
+    // Cancelling a goals-only edit changes nothing.
+    if (!goalsOnly && userId && goalsLoaded) {
       void saveGoals(closeGoals(savedGoals, goals, completed, new Date().toISOString())).catch(() => toast.error(t("fr.sum.failed")));
     }
     setOpen(false);
@@ -213,6 +221,13 @@ export function HomeownerFirstRun({
   async function finish() {
     setBusy(true);
     try {
+      if (goalsOnly) {
+        // Editing goals never reopens or completes the walkthrough, and never changes priorities.
+        await saveGoals(closeGoals(savedGoals, goals, false, new Date().toISOString()));
+        setOpen(false);
+        setStepIndex(0);
+        return;
+      }
       const { items, selectedKeys } = firstRunPlanSave({
         proposed: proposedItems,
         planItems: allItems,
@@ -235,7 +250,7 @@ export function HomeownerFirstRun({
       await navigate({ to: "/dashboard" });
       window.scrollTo({ top: 0 });
     } catch {
-      toast.error(t("fr.sum.failed"));
+      toast.error(t(goalsOnly ? "fr.goals.failed" : "fr.sum.failed"));
     } finally {
       setBusy(false);
     }
@@ -264,14 +279,14 @@ export function HomeownerFirstRun({
 
   return (
     <>
-      {/* Offered until onboarding is completed; after that Home stays uncluttered. */}
-      {!completed && goalsLoaded && (
+      {/* Home offers the walkthrough until completed; SuCasa AI keeps goal editing available. */}
+      {goalsLoaded && (goalsOnly || !completed) && (
         <div className="flex justify-end">
           <button
             onClick={start}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary"
           >
-            <Compass className="h-3.5 w-3.5 text-primary" /> {t("fr.trigger")}
+            <Compass className="h-3.5 w-3.5 text-primary" /> {t(goalsOnly ? "fr.goals.edit" : "fr.trigger")}
           </button>
         </div>
       )}
@@ -281,7 +296,7 @@ export function HomeownerFirstRun({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={t("fr.trigger")}
+            aria-label={t(goalsOnly ? "fr.goals.edit" : "fr.trigger")}
             className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-border bg-card shadow-elevated sm:max-w-lg sm:rounded-3xl"
           >
             <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
@@ -484,7 +499,7 @@ export function HomeownerFirstRun({
                 className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
               >
                 {stepIndex === 0 ? (
-                  t("fr.skip")
+                  goalsOnly ? t("common.cancel") : t("fr.skip")
                 ) : (
                   <>
                     <ArrowLeft className="h-4 w-4" /> {t("common.back")}
@@ -497,7 +512,9 @@ export function HomeownerFirstRun({
                 className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-action-primary px-5 text-sm font-semibold text-action-primary-foreground disabled:opacity-50"
               >
                 {isLast ? (
-                  busy ? t("fr.plan.activating") : t("fr.sum.cta")
+                  busy
+                    ? t(goalsOnly ? "common.saving" : "fr.plan.activating")
+                    : t(goalsOnly ? "fr.goals.save" : "fr.sum.cta")
                 ) : step === "question" && !answer ? (
                   t("fr.conv.skip_question")
                 ) : (
