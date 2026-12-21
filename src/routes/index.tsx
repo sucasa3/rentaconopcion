@@ -11,7 +11,7 @@ import { EMPTY_ADDRESS, parseAddressLine, readPendingHome, writePendingHome } fr
 
 const ADDRESS_INPUT_ID = "home-address";
 
-/** Brings the visitor to the hero address field, keeping whatever they already typed. */
+/** Brings the visitor to the address field, keeping whatever they already typed. */
 function focusAddressField(event: { preventDefault: () => void }) {
   const input = document.getElementById(ADDRESS_INPUT_ID);
   if (!input) return;
@@ -57,6 +57,24 @@ function Home() {
 
 function Hero() {
   const { t } = useLanguage();
+
+  return (
+    <section className="gradient-hero relative">
+      <div className="mx-auto max-w-7xl px-5 pb-8 pt-12 sm:pb-14 sm:pt-20">
+        <div className="mx-auto max-w-4xl text-center">
+          <h1 className="text-balance text-[2.5rem] font-semibold leading-[1.05] text-sucasa-navy sm:text-7xl">
+            <span className="block">{t("pub.home.v2.h1_a")}</span>
+            <span className="block text-sucasa-orange">{t("pub.home.v2.h1_b")}</span>
+          </h1>
+          <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-foreground sm:text-xl">{t("pub.home.v2.sub")}</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function HomeAddressForm() {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [address, setAddress] = useState<AddressValue>(EMPTY_ADDRESS);
   const [missing, setMissing] = useState(false);
@@ -80,36 +98,22 @@ function Hero() {
   }
 
   return (
-    <section className="gradient-hero relative">
-      <div className="mx-auto max-w-7xl px-5 pb-8 pt-12 sm:pb-14 sm:pt-20">
-        <div className="mx-auto max-w-4xl text-center">
-          <h1 className="text-balance text-[2.5rem] font-semibold leading-[1.05] text-sucasa-navy sm:text-7xl">
-            <span className="block">{t("pub.home.v2.h1_a")}</span>
-            <span className="block text-sucasa-orange">{t("pub.home.v2.h1_b")}</span>
-          </h1>
-          <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-foreground sm:text-xl">{t("pub.home.v2.sub")}</p>
-          <form onSubmit={findMyHome} noValidate className="mx-auto mt-7 grid max-w-2xl gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
-            <AddressAutocomplete
-              compact
-              inputId={ADDRESS_INPUT_ID}
-              placeholder={t("pub.home.v2.address_ph")}
-              value={address}
-              onChange={(next) => {
-                setMissing(false);
-                setAddress(next);
-              }}
-            />
-            <Button type="submit" size="lg" className="h-12 w-full rounded-full px-7 shadow-elevated sm:w-auto">
-              {t("pub.home.v2.cta_primary")} <ArrowRight />
-            </Button>
-            {missing ? <p role="alert" className="px-4 text-left text-sm text-destructive sm:col-span-2">{t("pub.home.v2.address_required")}</p> : null}
-          </form>
-          <a href="#my-home-showcase" className="mt-4 inline-block text-sm font-medium text-sucasa-navy underline-offset-4 hover:underline">
-            {t("pub.home.v2.cta_secondary")}
-          </a>
-        </div>
-      </div>
-    </section>
+    <form onSubmit={findMyHome} noValidate className="mx-auto mt-7 grid max-w-2xl gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+      <AddressAutocomplete
+        compact
+        inputId={ADDRESS_INPUT_ID}
+        placeholder={t("pub.home.v2.address_ph")}
+        value={address}
+        onChange={(next) => {
+          setMissing(false);
+          setAddress(next);
+        }}
+      />
+      <Button type="submit" size="lg" className="h-12 w-full rounded-full px-7 shadow-elevated sm:w-auto">
+        {t("pub.home.v2.cta_primary")} <ArrowRight />
+      </Button>
+      {missing ? <p role="alert" className="px-4 text-left text-sm text-destructive sm:col-span-2">{t("pub.home.v2.address_required")}</p> : null}
+    </form>
   );
 }
 
@@ -137,11 +141,9 @@ function HomeownerProduct() {
               </li>
             ))}
           </ul>
-          <Button asChild size="lg" className="mt-7 h-12 w-full rounded-full px-7 shadow-elevated sm:w-auto">
-            <a href={`#${ADDRESS_INPUT_ID}`} onClick={focusAddressField}>{t("pub.home.v2.cta_primary")} <ArrowRight /></a>
-          </Button>
         </div>
       </div>
+      <HomeAddressForm />
     </section>
   );
 }
