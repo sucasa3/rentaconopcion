@@ -26,12 +26,12 @@ export const Route = createFileRoute("/")({
       { title: "SuCasa — Know Your Home, and What to Do Next." },
       {
         name: "description",
-        content: "See what your home may be worth, what it needs, and how to take care of it, before small problems become expensive ones.",
+        content: "See what your home may be worth, what it needs, and how to care for it.",
       },
       { property: "og:title", content: "SuCasa — Know Your Home, and What to Do Next." },
       {
         property: "og:description",
-        content: "See what your home may be worth, what it needs, and how to take care of it.",
+        content: "See what your home may be worth, what it needs, and how to care for it.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -60,13 +60,13 @@ function Hero() {
 
   return (
     <section className="gradient-hero relative">
-      <div className="mx-auto max-w-7xl px-5 pb-8 pt-12 sm:pb-14 sm:pt-20">
+      <div className="mx-auto max-w-7xl px-5 pb-4 pt-6 sm:pb-14 sm:pt-20">
         <div className="mx-auto max-w-4xl text-center">
-          <h1 className="text-balance text-[2.5rem] font-semibold leading-[1.05] text-sucasa-navy sm:text-7xl">
+          <h1 className="text-balance text-[2.5rem] font-semibold leading-[1.1] text-sucasa-navy sm:text-7xl sm:leading-[1.05]">
             <span className="block">{t("pub.home.v2.h1_a")}</span>
             <span className="block text-sucasa-orange">{t("pub.home.v2.h1_b")}</span>
           </h1>
-          <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-foreground sm:text-xl">{t("pub.home.v2.sub")}</p>
+          <p className="mx-auto mt-4 max-w-2xl text-base leading-[1.45] text-foreground sm:mt-5 sm:text-xl sm:leading-relaxed">{t("pub.home.v2.sub")}</p>
         </div>
       </div>
     </section>

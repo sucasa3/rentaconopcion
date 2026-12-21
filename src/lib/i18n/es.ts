@@ -685,7 +685,7 @@ export const es: Dictionary = {
   "pub.home.cta_secondary": "Mira cómo funciona",
   "pub.home.v2.h1_a": "Conoce tu casa,",
   "pub.home.v2.h1_b": "y qué hacer después.",
-  "pub.home.v2.sub": "Descubre cuánto podría valer tu casa, qué necesita y cómo cuidarla, antes de que los pequeños problemas se vuelvan costosos.",
+  "pub.home.v2.sub": "Descubre cuánto podría valer tu casa, qué necesita y cómo cuidarla.",
   "pub.home.v2.cta_primary": "Encuentra mi casa",
   "pub.home.v2.cta_secondary": "Ver cómo funciona",
   "pub.home.v2.b1_title": "¿Cuánto vale mi casa?",

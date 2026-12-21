@@ -654,7 +654,7 @@ export const en = {
   "pub.home.cta_secondary": "See how it works",
   "pub.home.v2.h1_a": "Know your home,",
   "pub.home.v2.h1_b": "and what to do next.",
-  "pub.home.v2.sub": "See what your home may be worth, what it needs, and how to take care of it—before small problems become expensive ones.",
+  "pub.home.v2.sub": "See what your home may be worth, what it needs, and how to care for it.",
   "pub.home.v2.cta_primary": "Find My Home",
   "pub.home.v2.cta_secondary": "See How It Works",
   "pub.home.v2.b1_title": "What’s my home worth?",
