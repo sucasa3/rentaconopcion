@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { searchAddresses, type AddressSuggestion } from "@/lib/geocode.functions";
 import { Check, Loader2, MapPin, Search } from "lucide-react";
+import { useLanguage } from "@/lib/i18n";
 
 export type AddressValue = {
   street: string;
@@ -46,12 +47,20 @@ export function AddressAutocomplete({
   onChange,
   onVerifiedChange,
   autoFocus,
+  compact,
+  placeholder,
+  inputId,
 }: {
   value: AddressValue;
   onChange: (next: AddressValue) => void;
   onVerifiedChange?: (verified: AddressSuggestion | null) => void;
   autoFocus?: boolean;
+  /** One field with suggestions only (homepage); the picked city, state and ZIP show in the same line. */
+  compact?: boolean;
+  placeholder?: string;
+  inputId?: string;
 }) {
+  const { t: tr } = useLanguage();
   const lookup = useServerFn(searchAddresses);
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
   const [open, setOpen] = useState(false);
@@ -67,6 +76,8 @@ export function AddressAutocomplete({
       .join(", ")
       .trim();
     if (verified && verified.street === value.street) return;
+    // A picked or carried-over address in the single field is already complete: no lookup.
+    if (compact && (value.city || value.zip)) return;
     if (q.replace(/\s/g, "").length < 6) {
       setSuggestions([]);
       return;
@@ -79,10 +90,10 @@ export function AddressAutocomplete({
         const res = await lookup({ data: { query: q } });
         if (!alive) return;
         setSuggestions(res.suggestions);
-        setError(res.error ?? (res.suggestions.length === 0 ? "No match found — check the address or enter it manually." : null));
+        setError(res.error ?? (res.suggestions.length === 0 ? tr("addr.no_match") : null));
         setOpen(true);
       } catch {
-        if (alive) setError("Address lookup is unavailable right now.");
+        if (alive) setError(tr("addr.unavailable"));
       } finally {
         if (alive) setLoading(false);
       }
@@ -91,7 +102,7 @@ export function AddressAutocomplete({
       alive = false;
       clearTimeout(t);
     };
-  }, [value.street, value.city, value.state, value.zip, verified, lookup]);
+  }, [value.street, value.city, value.state, value.zip, verified, lookup, compact, tr]);
 
   // Close the dropdown on outside click.
   useEffect(() => {
@@ -113,6 +124,48 @@ export function AddressAutocomplete({
     setOpen(false);
     setSuggestions([]);
     setError(null);
+  }
+
+  if (compact) {
+    const line = [value.street, value.city, [value.state, value.zip].filter(Boolean).join(" ")]
+      .filter((part) => part && part.trim())
+      .join(", ");
+    return (
+      <div ref={boxRef} className="relative min-w-0 text-left">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            id={inputId}
+            className="h-12 w-full rounded-full border border-border bg-background pl-11 pr-10 text-base text-foreground outline-hidden transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+            placeholder={placeholder}
+            aria-label={placeholder}
+            autoComplete="street-address"
+            enterKeyHint="go"
+            value={value.city || value.zip ? line : value.street}
+            onChange={(e) => {
+              setVerifiedAddress(null);
+              onChange({ street: e.target.value, city: "", state: "", zip: "" });
+            }}
+            onFocus={() => suggestions.length > 0 && setOpen(true)}
+          />
+          {loading && <Loader2 className="absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+          {!loading && verified && <Check className="absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-growth" />}
+        </div>
+        {open && suggestions.length > 0 && (
+          <ul className="absolute z-30 mt-1 w-full overflow-hidden rounded-2xl border border-border bg-card shadow-lg">
+            {suggestions.map((s) => (
+              <li key={s.label}>
+                <button type="button" onClick={() => pick(s)} className="flex w-full items-start gap-2 px-3 py-2.5 text-left text-sm text-foreground hover:bg-secondary">
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <span className="min-w-0">{s.label}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {error && !verified ? <p className="mt-1.5 px-4 text-xs text-muted-foreground">{error}</p> : null}
+      </div>
+    );
   }
 
   return (

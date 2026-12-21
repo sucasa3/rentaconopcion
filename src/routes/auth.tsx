@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { getMyWorkspace } from "@/lib/business.functions";
 import { SiteHeader, SiteFooter } from "@/components/site-header";
+import { readPendingHome } from "@/lib/pending-home";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: z.object({ forgot: z.coerce.string().max(4).optional() }),
@@ -56,6 +57,9 @@ function AuthPage() {
     }
     try {
       const { home } = await getMyWorkspace();
+      // A homeowner who entered an address before signing in finishes there;
+      // /onboarding sends anyone who already has a saved home straight to Home.
+      if (home === "/dashboard" && readPendingHome()) return "/onboarding" as "/dashboard";
       return home as "/agent" | "/lender" | "/admin" | "/dashboard";
     } catch {
       return "/dashboard" as const;
