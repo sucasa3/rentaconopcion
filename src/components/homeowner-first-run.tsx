@@ -292,14 +292,14 @@ export function HomeownerFirstRun({
       )}
 
       {open && (
-        <div className="fixed inset-0 z-50 grid place-items-end bg-foreground/40 backdrop-blur-sm sm:place-items-center sm:p-4">
+        <div className="fixed inset-0 z-50 grid grid-cols-[minmax(0,1fr)] place-items-end bg-foreground/40 backdrop-blur-sm sm:place-items-center sm:p-4">
           <div
             role="dialog"
             aria-modal="true"
             aria-label={t(goalsOnly ? "fr.goals.edit" : "fr.trigger")}
-            className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-border bg-card shadow-elevated sm:max-w-lg sm:rounded-3xl"
+            className="flex max-h-[92dvh] min-w-0 w-full max-w-full flex-col overflow-hidden rounded-t-3xl border border-border bg-card shadow-elevated sm:max-w-lg sm:rounded-3xl"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
+            <div className="flex min-w-0 shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-3">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-surface-intelligence">
                   <Sparkles className="h-3.5 w-3.5 text-intelligence-accent" />
@@ -317,16 +317,16 @@ export function HomeownerFirstRun({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex gap-1.5 px-5 pt-3">
+            <div className="flex min-w-0 shrink-0 gap-1.5 px-5 pt-3">
               {steps.map((item, index) => (
                 <span
                   key={item}
-                  className={`h-1 flex-1 rounded-full ${index <= stepIndex ? "bg-action-primary" : "bg-muted"}`}
+                  className={`h-1 min-w-0 flex-1 rounded-full ${index <= stepIndex ? "bg-action-primary" : "bg-muted"}`}
                 />
               ))}
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+            <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 [overflow-wrap:anywhere]">
               {step === "welcome" && (
                 <div>
                   <Say
@@ -338,7 +338,7 @@ export function HomeownerFirstRun({
                       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sucasa-navy text-primary-foreground">
                         <Home className="h-4 w-4" />
                       </span>
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                           {t("fr.welcome.your_home")}
                         </p>
@@ -376,7 +376,7 @@ export function HomeownerFirstRun({
                               active ? current.filter((item) => item !== goal) : [...current, goal],
                             )
                           }
-                          className={`flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-left text-sm font-medium transition ${
+                          className={`flex min-h-12 min-w-0 items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-left text-sm font-medium transition ${
                             active
                               ? "border-action-primary bg-surface-intelligence text-sucasa-navy"
                               : "border-border hover:bg-secondary"
@@ -492,7 +492,7 @@ export function HomeownerFirstRun({
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="flex min-w-0 shrink-0 items-center justify-between gap-3 border-t border-border px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:pb-3">
               <button
                 onClick={() => (stepIndex === 0 ? close(false) : setStepIndex((index) => index - 1))}
                 disabled={busy}
@@ -509,7 +509,7 @@ export function HomeownerFirstRun({
               <button
                 onClick={next}
                 disabled={busy}
-                className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-action-primary px-5 text-sm font-semibold text-action-primary-foreground disabled:opacity-50"
+                className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 whitespace-normal rounded-full bg-action-primary px-5 text-sm font-semibold text-action-primary-foreground disabled:opacity-50 sm:whitespace-nowrap"
               >
                 {isLast ? (
                   busy
