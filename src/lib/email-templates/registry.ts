@@ -10,6 +10,7 @@ import { template as securityAlertTemplate } from './security-alert'
 import { template as teamInviteTemplate } from './team-invite'
 import { template as lendingConversationRequestTemplate } from './lending-conversation-request'
 import { template as packageOnboardingTemplate } from './package-onboarding'
+import { template as giftInviteTemplate } from './gift-invite'
 
 
 
@@ -43,6 +44,7 @@ export const TEMPLATES: Record<string, TemplateEntry> = {
   'lending-conversation-request': lendingConversationRequestTemplate,
   'team-invite': teamInviteTemplate,
   'package-onboarding': packageOnboardingTemplate,
+  'gift-invite': giftInviteTemplate,
 }
 
 

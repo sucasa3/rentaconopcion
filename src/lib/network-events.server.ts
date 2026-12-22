@@ -97,7 +97,10 @@ export type NetworkEventAction =
   | "daily_read_sent"
   | "daily_read_opened"
   | "daily_read_cta_clicked"
-  | "daily_read_opportunity_clicked";
+  | "daily_read_opportunity_clicked"
+  // Gift invitations: ids and delivery status only, never recipient details.
+  | "gift_invitation_created"
+  | "gift_invitation_emailed";
 
 export interface NetworkEventInput {
   action: NetworkEventAction;

@@ -172,8 +172,13 @@ async function claimGift(admin: Admin, userId: string, inv: any, address: GiftAd
     } else {
       // Book capacity still applies; a full book keeps the connection but adds no card.
       try {
-        const { assertCapacityForPortfolio } = await import("./capacity.server");
-        await assertCapacityForPortfolio(inv.portfolio_id, 1);
+        // Agent books are metered by homeowner credits, enforced by the database on insert;
+        // every other book uses the Home Profile pool.
+        const { data: org } = await admin.from("lender_orgs").select("org_type").eq("id", inv.org_id).maybeSingle();
+        if (org?.org_type !== "agent") {
+          const { assertCapacityForPortfolio } = await import("./capacity.server");
+          await assertCapacityForPortfolio(inv.portfolio_id, 1);
+        }
         const { data: row } = await admin.from("lender_portfolio_clients").insert({
           portfolio_id: inv.portfolio_id, client_name: inv.recipient_name, client_email: email || inv.email || null,
           client_phone: inv.phone ?? null, address_line1: a.street, city: a.city || null, state: a.state || null, zip: a.zip || null,

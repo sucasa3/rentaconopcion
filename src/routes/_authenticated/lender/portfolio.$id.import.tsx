@@ -158,7 +158,7 @@ function PortfolioImport() {
         </button>
       </div>
 
-      <GiftInviteCard portfolioId={id} />
+      <GiftInviteCard workspace="lender" />
 
       <div id="csv" className="scroll-mt-20" />
       <BulkClientUpload onCsv={(csv) => ingest.mutate({ csv })} busy={ingest.isPending} />

@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { BusinessShell } from "@/components/business-shell";
 import { AgentToday } from "@/components/agent-today";
 import { AgentContinuationCard } from "@/components/agent-continuation-card";
+import { GiftInviteCard } from "@/components/gift-invite-card";
 import { DailyReadPreference } from "@/components/daily-read-preference";
 
 import { getBusinessOverview } from "@/lib/business.functions";
@@ -68,6 +69,9 @@ function AgentHome() {
           <AgentContinuationCard orgId={orgId} />
         </div>
       ) : null}
+      <div className="px-4 pt-4 sm:px-5">
+        <GiftInviteCard workspace="agent" />
+      </div>
       <AgentToday />
       {orgId && (
         <div className="px-4 pb-6 sm:px-5">

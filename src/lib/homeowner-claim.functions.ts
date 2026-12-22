@@ -67,16 +67,17 @@ export const claimHomeowner = createServerFn({ method: "POST" })
 export const createGiftInvite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i: unknown) => z.object({
-    portfolioId: z.string().uuid(),
     name: z.string().trim().min(1).max(160),
     email: z.string().trim().email().max(200).optional().or(z.literal("")),
     phone: z.string().trim().max(40).optional(),
+    workspace: z.enum(["agent", "lender"]).optional(),
+    lang: z.enum(["en", "es"]).optional(),
+    sendEmail: z.boolean().optional(),
     origin: z.string().max(200).optional(),
   }).parse(i))
   .handler(async ({ data, context }) => createGiftLinkHandler({ data, context, requestUrl: getRequest().url }));
 
-/** Professional: their own gift links for one book. */
+/** Professional: their own gift links. */
 export const listGiftInvites = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { portfolioId: string }) => z.object({ portfolioId: z.string().uuid() }).parse(i))
-  .handler(async ({ data, context }) => listGiftLinksHandler({ data, context }));
+  .handler(async ({ context }) => listGiftLinksHandler({ context }));

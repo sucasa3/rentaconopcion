@@ -1,0 +1,83 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+type Row = Record<string, any>;
+const state = { tables: {} as Record<string, Row[]>, optedOut: new Set<string>(), emails: [] as { to: string; opts: Row }[], emailResult: { sent: true } as Row };
+function fake() {
+  let seq = 0;
+  return { from: (name: string) => {
+    const rows = (state.tables[name] ??= []); const f: ((r: Row) => boolean)[] = [];
+    let mode = "select", patch: Row = {}, added: Row[] = [];
+    const run = () => { if (mode === "insert") return { data: added, error: null }; const hit = rows.filter((r) => f.every((x) => x(r))); if (mode === "update") hit.forEach((r) => Object.assign(r, patch)); return { data: hit, error: null }; };
+    const q: any = {
+      select: () => q, order: () => q, limit: () => q,
+      insert: (v: Row) => { mode = "insert"; const r = { id: `${name}-${++seq}`, ...v }; rows.push(r); added = [r]; return q; },
+      update: (v: Row) => { mode = "update"; patch = v; return q; },
+      eq: (c: string, v: unknown) => { f.push((r) => r[c] === v); return q; },
+      is: (c: string, v: unknown) => { f.push((r) => (r[c] ?? null) === v); return q; },
+      in: (c: string, v: unknown[]) => { f.push((r) => v.includes(r[c])); return q; },
+      maybeSingle: async () => ({ data: run().data[0] ?? null, error: null }),
+      single: async () => { const d = run().data[0] ?? null; return { data: d, error: d ? null : { message: "none" } }; },
+      then: (ok: (v: unknown) => unknown) => Promise.resolve(run()).then(ok),
+    };
+    return q;
+  } };
+}
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: fake() }));
+vi.mock("../suppression.server", () => ({ isSuppressed: async (_a: unknown, i: { email?: string | null }) => state.optedOut.has(i.email ?? "") }));
+vi.mock("../email-templates/send-email", () => ({ sendTemplateEmail: async (_t: string, to: string, opts: Row) => { state.emails.push({ to, opts }); return state.emailResult; } }));
+process.env["INVITE_TOKEN_SECRET"] = "test-secret-for-gift-links";
+
+import { createGiftLinkHandler, listGiftLinksHandler } from "../homeowner-claim-create";
+const call = (userId: string, data: Row) => createGiftLinkHandler({ data: { name: "Ana Test", ...data } as any, context: { userId }, requestUrl: "https://sucasa.com/_serverFn/x" });
+
+describe("gift invitations from the sender's own book (mocked storage and delivery)", () => {
+  beforeEach(() => {
+    state.tables = {
+      lender_members: [{ user_id: "owner", lender_org_id: "agency" }, { user_id: "officer", lender_org_id: "agency" }],
+      lender_orgs: [{ id: "agency", org_type: "agent" }],
+      lender_portfolios: [{ id: "shared", lender_org_id: "agency", assigned_user_id: "officer" }],
+      profiles: [{ id: "owner", full_name: "Olive Owner", email: "olive@example.invalid" }],
+    };
+    state.optedOut.clear(); state.emails = []; state.emailResult = { sent: true };
+  });
+
+  it("needs only a name and a phone: the owner's own book is created, another member's book is never used, and nothing joins the book or is sent", async () => {
+    const r = await call("owner", { phone: "(404) 555-0100", workspace: "agent" });
+    expect(r.url).toContain("https://sucasa.com/claim?t=");
+    expect(r).toMatchObject({ emailed: null, phone: "4045550100" });
+    const invite = state.tables["homeowner_gift_invites"]![0]!;
+    const own = state.tables["lender_portfolios"]!.find((b) => b["assigned_user_id"] === "owner")!;
+    expect(invite).toMatchObject({ portfolio_id: own["id"], org_id: "agency", created_by: "owner", email: null });
+    expect(invite["portfolio_id"]).not.toBe("shared");
+    expect(state.tables["lender_portfolio_clients"] ?? []).toHaveLength(0);
+    expect(state.tables["property_enrichment_queue"] ?? []).toHaveLength(0);
+    expect(state.emails).toHaveLength(0);
+  });
+
+  it("sends one email through the marketing gate in the chosen language and records the delivery status", async () => {
+    const r = await call("owner", { email: "Ana@Example.invalid", lang: "es", sendEmail: true });
+    expect(r.emailed).toBe("sent");
+    expect(state.emails).toHaveLength(1);
+    expect(state.emails[0]).toMatchObject({ to: "ana@example.invalid", opts: { purpose: "marketing", replyTo: "olive@example.invalid", templateData: { lang: "es", senderName: "Olive Owner", firstName: "Ana" } } });
+    expect((await listGiftLinksHandler({ context: { userId: "owner" } }))[0]).toMatchObject({ emailed: true, inBook: false });
+    expect((await listGiftLinksHandler({ context: { userId: "officer" } }))).toHaveLength(0);
+  });
+
+  it("reports a blocked email without failing, and a newer link for the same person replaces the earlier one", async () => {
+    state.emailResult = { sent: false, reason: "contact_preference" };
+    expect((await call("owner", { email: "ana@example.invalid", sendEmail: true })).emailed).toBe("blocked");
+    await call("owner", { email: "ana@example.invalid" });
+    const rows = state.tables["homeowner_gift_invites"]!;
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!["revoked_at"]).toBeTruthy();
+    expect(rows[1]!["revoked_at"] ?? null).toBeNull();
+  });
+
+  it("creates nothing for an opted-out recipient or for an account without a workspace", async () => {
+    state.optedOut.add("ana@example.invalid");
+    await expect(call("owner", { email: "ana@example.invalid", sendEmail: true })).rejects.toThrow("opted out");
+    await expect(call("stranger", { phone: "4045550100" })).rejects.toThrow("workspace");
+    expect(state.tables["homeowner_gift_invites"] ?? []).toHaveLength(0);
+    expect(state.emails).toHaveLength(0);
+  });
+});

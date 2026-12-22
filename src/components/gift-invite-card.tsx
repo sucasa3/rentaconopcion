@@ -1,31 +1,38 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Copy, Gift } from "lucide-react";
+import { Copy, Gift, Link2, Mail, MessageSquare, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/lib/i18n";
 import { createGiftInvite, listGiftInvites } from "@/lib/homeowner-claim.functions";
 
 /**
- * Gift a Home Record with only a name plus an email or mobile number. The
- * recipient enters their own address. Nothing is sent from here.
+ * Gift a Home Profile with only a name plus an email or mobile number. The
+ * sender's own book is resolved on the server; the recipient enters their own
+ * address and is added to the book only if they choose to connect.
  */
-export function GiftInviteCard({ portfolioId }: { portfolioId: string }) {
+export function GiftInviteCard({ workspace }: { workspace: "agent" | "lender" }) {
   const { language } = useLanguage();
   const L = (en: string, es: string) => (language === "es" ? es : en);
   const qc = useQueryClient();
   const createFn = useServerFn(createGiftInvite);
   const listFn = useServerFn(listGiftInvites);
   const [form, setForm] = useState({ name: "", email: "", phone: "" });
+  const [lang, setLang] = useState<"en" | "es">(language === "es" ? "es" : "en");
   const [copied, setCopied] = useState(false);
-  const { data: gifts } = useQuery({ queryKey: ["gift-invites", portfolioId], queryFn: () => listFn({ data: { portfolioId } }) });
+  const [canShare, setCanShare] = useState(false);
+  useEffect(() => { setCanShare(typeof navigator.share === "function"); }, []);
+  const { data: gifts } = useQuery({ queryKey: ["gift-invites"], queryFn: () => listFn() });
   const create = useMutation({
-    mutationFn: () => createFn({ data: { portfolioId, name: form.name, email: form.email.trim(), phone: form.phone.trim(), origin: window.location.origin } }),
-    onSuccess: () => { setCopied(false); setForm({ name: "", email: "", phone: "" }); void qc.invalidateQueries({ queryKey: ["gift-invites", portfolioId] }); },
+    mutationFn: (sendEmail: boolean) => createFn({ data: { name: form.name, email: form.email.trim(), phone: form.phone.trim(), workspace, lang, sendEmail, origin: window.location.origin } }),
+    onSuccess: () => { setCopied(false); setForm({ name: "", email: "", phone: "" }); void qc.invalidateQueries({ queryKey: ["gift-invites"] }); },
   });
   const copy = async (text: string) => { await navigator.clipboard.writeText(text); setCopied(true); };
-  const ready = form.name.trim().length > 0 && (form.email.trim().length > 3 || form.phone.trim().length > 6);
+  const hasName = form.name.trim().length > 0;
+  const hasEmail = form.email.trim().length > 3;
+  const ready = hasName && (hasEmail || form.phone.trim().length > 6);
+  const message = create.data ? create.data.messages[lang] : "";
   const status = (g: NonNullable<typeof gifts>[number]) =>
     g.state === "claimed"
       ? g.connection === "accepted"
@@ -33,36 +40,66 @@ export function GiftInviteCard({ portfolioId }: { portfolioId: string }) {
         : g.connection === "conflict" ? L("Claimed — already linked to another account", "Reclamado — ya vinculado a otra cuenta") : L("Claimed — chose not to connect", "Reclamado — decidió no conectarse")
       : g.state === "expired" ? L("Link expired", "Enlace vencido")
       : g.state === "replaced" ? L("Replaced by a newer link", "Reemplazado por un enlace más reciente")
+      : g.emailed ? L("Email sent — not claimed yet", "Correo enviado — aún no reclamado")
       : L("Link created — not claimed yet", "Enlace creado — aún no reclamado");
 
   return (
-    <div className="rounded-3xl border border-border bg-card p-4 shadow-soft sm:p-6" data-testid="gift-invite-card">
+    <div className="rounded-3xl border border-primary/30 bg-card p-4 shadow-soft sm:p-6" data-testid="gift-invite-card">
       <div className="flex items-center gap-2">
         <Gift className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-        <h2 className="text-base font-semibold">{L("Gift a Home Record", "Regala un Registro de Hogar")}</h2>
+        <h2 className="text-base font-semibold">{L("Gift a Home Profile", "Regala un Perfil de Hogar")}</h2>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
-        {L("Just a name plus an email or mobile number. They enter their own address when they open the link.", "Solo un nombre más un correo o un celular. La persona ingresa su propia dirección al abrir el enlace.")}
+        {L("Just a name plus an email or mobile number. They enter their own address, and join your book only if they choose to connect.", "Solo un nombre más un correo o un celular. La persona ingresa su propia dirección y entra a tu cartera solo si decide conectarse.")}
       </p>
-      <form className="mt-4 grid gap-2 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); if (ready && !create.isPending) create.mutate(); }}>
+      <form className="mt-4 grid gap-2 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); if (ready && !create.isPending) create.mutate(false); }}>
         <Input aria-label={L("Full name", "Nombre completo")} placeholder={L("Full name", "Nombre completo")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <Input type="email" aria-label={L("Email", "Correo")} placeholder={L("Email", "Correo")} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
         <Input type="tel" aria-label={L("Mobile number", "Celular")} placeholder={L("Mobile number", "Celular")} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-        <Button type="submit" disabled={!ready || create.isPending} className="sm:col-span-3 sm:w-fit">
-          {create.isPending ? L("Creating…", "Creando…") : L("Create gift link", "Crear enlace de regalo")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
+          <div role="group" aria-label={L("Invitation language", "Idioma de la invitación")} className="inline-flex rounded-full border border-border p-0.5 text-xs">
+            {(["en", "es"] as const).map((l) => (
+              <button key={l} type="button" aria-pressed={lang === l} onClick={() => setLang(l)}
+                className={`min-h-9 rounded-full px-3 font-medium ${lang === l ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>
+                {l === "en" ? "English" : "Español"}
+              </button>
+            ))}
+          </div>
+          <Button type="button" disabled={!hasName || !hasEmail || create.isPending} onClick={() => create.mutate(true)}>
+            <Mail aria-hidden="true" />{L("Send email", "Enviar correo")}
+          </Button>
+          <Button type="submit" variant="outline" disabled={!ready || create.isPending}>
+            <Link2 aria-hidden="true" />{create.isPending ? L("Creating…", "Creando…") : L("Create link", "Crear enlace")}
+          </Button>
+        </div>
       </form>
       {create.error && <p role="alert" className="mt-2 text-sm text-destructive">{(create.error as Error).message}</p>}
       {create.data && (
         <div className="mt-4 space-y-2 rounded-2xl border border-border bg-secondary/50 p-3">
+          {create.data.emailed && (
+            <p role="status" className={`text-sm font-medium ${create.data.emailed === "sent" ? "text-status-positive" : "text-destructive"}`}>
+              {create.data.emailed === "sent" ? L("Email sent.", "Correo enviado.")
+                : create.data.emailed === "blocked" ? L("Email not sent: this person's contact preference prevents it.", "Correo no enviado: la preferencia de contacto de esta persona lo impide.")
+                : L("Email could not be sent. You can still share the link below.", "No se pudo enviar el correo. Aún puedes compartir el enlace.")}
+            </p>
+          )}
           <p className="break-all text-xs text-muted-foreground" data-testid="gift-link">{create.data.url}</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => copy(create.data.url)}><Copy aria-hidden="true" />{L("Copy link", "Copiar enlace")}</Button>
-            <Button size="sm" variant="outline" onClick={() => copy(create.data.messages.en)}>{L("Copy English text", "Copiar texto en inglés")}</Button>
-            <Button size="sm" variant="outline" onClick={() => copy(create.data.messages.es)}>Copiar texto en español</Button>
+            <Button size="sm" variant="outline" onClick={() => copy(message)}>{L("Copy message", "Copiar mensaje")}</Button>
+            <Button size="sm" variant="outline" asChild>
+              <a href={`sms:${create.data.phone ?? ""}?&body=${encodeURIComponent(message)}`} data-testid="gift-sms">
+                <MessageSquare aria-hidden="true" />{L("Text from my phone", "Enviar texto desde mi teléfono")}
+              </a>
+            </Button>
+            {canShare && (
+              <Button size="sm" variant="outline" onClick={() => { void navigator.share({ text: message }).catch(() => undefined); }}>
+                <Share2 aria-hidden="true" />{L("Share", "Compartir")}
+              </Button>
+            )}
           </div>
           <p className="text-xs text-muted-foreground">
-            {copied ? L("Copied. ", "Copiado. ") : ""}{L("Nothing is sent automatically — paste it into your own email or text. The link works for 14 days.", "No se envía nada automáticamente — pégalo en tu propio correo o mensaje. El enlace funciona por 14 días.")}
+            {copied ? L("Copied. ", "Copiado. ") : ""}{L("Texts go from your own phone. The link works for 14 days.", "Los textos salen de tu propio teléfono. El enlace funciona por 14 días.")}
           </p>
         </div>
       )}

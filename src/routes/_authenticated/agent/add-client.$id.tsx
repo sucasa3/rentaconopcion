@@ -169,7 +169,7 @@ function AddAgentClient() {
             </div>
           </div>
 
-          <GiftInviteCard portfolioId={id} />
+          <GiftInviteCard workspace="agent" />
 
           <div id="upload" className="scroll-mt-20" />
           <BulkClientUpload
