@@ -1534,6 +1534,11 @@ export const ingestAgentPortfolioCsv = createServerFn({ method: "POST" })
           metadata: { method: "csv_mixed", batchId: result.batchId, counts: result.counts, replayed: result.replayed },
         });
         const c = result.counts;
+        const ci = await import("./client-import.server");
+        const { parseUploadCsv } = await import("./upload-intake");
+        const lines = parseUploadCsv(data.csv).rows;
+        const saved = data.batched ? await ci.savedOutcomes(supabaseAdmin, "upload_staged_rows", result.batchId) : null;
+        if (saved) await ci.linkKeptContacts(supabaseAdmin, data.portfolioId, lines, saved);
         return {
           inserted: (c.added_cached ?? 0) + (c.added_needs_lookup ?? 0),
           skipped: c.waiting_capacity ?? 0,
@@ -1541,6 +1546,7 @@ export const ingestAgentPortfolioCsv = createServerFn({ method: "POST" })
           suppressed: c.suppressed ?? 0,
           remaining: null,
           mixed: result,
+          ...(saved ? { outcomes: ci.outcomeList(lines, saved) } : {}),
         };
       }
     }
@@ -1552,10 +1558,16 @@ export const ingestAgentPortfolioCsv = createServerFn({ method: "POST" })
       entityId: data.portfolioId,
       metadata: { method: "csv" },
     });
+    const ci = await import("./client-import.server");
+    const { parseUploadCsv } = await import("./upload-intake");
     const { parseClientCsv } = await import("./lender.server");
-    const parsedAll = parseClientCsv(data.csv);
-    if (parsedAll.length === 0)
-      return { inserted: 0, skipped: 0, suppressed: 0, remaining: null };
+    // Every non-blank data line of the file, numbered; each one ends with exactly one outcome.
+    const lines = parseUploadCsv(data.csv).rows;
+    const lineOf = new Map(lines.map((l) => [l.rowNumber, l]));
+    const outcomes = new Map<number, import("./client-import").ServerOutcome>();
+    // A list with no address column (one contact entered by hand) has no homes to read.
+    let parsedAll: import("./lender.server").ClientRow[] = [];
+    try { parsedAll = parseClientCsv(data.csv); } catch (e) { if (!data.batched) throw e; }
 
     // Never re-create someone who asked to be deleted or opted out.
     const suppression = await import("./suppression.server");
@@ -1565,8 +1577,7 @@ export const ingestAgentPortfolioCsv = createServerFn({ method: "POST" })
       parsedAll,
       (r) => ({ email: r.email ?? null, street: r.address, zip: r.zip ?? null }),
     );
-    if (parsed.length === 0)
-      return { inserted: 0, skipped: 0, suppressed: suppressedRows.length, remaining: null };
+    for (const r of suppressedRows) if (r.line) outcomes.set(r.line, "suppressed");
 
     // Import up to the remaining balance and say plainly what was held back.
     const { remainingCreditsForPortfolio } = await import("./credits-stats.server");
@@ -1575,66 +1586,71 @@ export const ingestAgentPortfolioCsv = createServerFn({ method: "POST" })
     // skipped, so a re-upload never duplicates a profile or a paid lookup.
     const { planAgentIntake, addressKey } = await import("./agent-discovery");
     // Read the whole book (not just the first page), so a large re-upload never duplicates.
-    const { readBookRows } = await import("./client-import.server");
-    const existingRows = await readBookRows(supabaseAdmin, data.portfolioId, "id, address_key, address_line1, city, state, zip", true);
-    const intake = planAgentIntake(parsed as any[], {
-      existingKeys: (existingRows ?? []).map(
-        (c: any) =>
-          c.address_key ??
-          addressKey({ address: c.address_line1 ?? "", zip: c.zip, city: c.city, state: c.state }),
-      ),
-      remaining,
-    });
+    const existingRows = parsed.length ? await ci.readBookRows(supabaseAdmin, data.portfolioId, "id, address_key, address_line1, city, state, zip", true) : [];
+    const existingKeys = new Set<string>((existingRows ?? []).map(
+      (c: any) =>
+        c.address_key ??
+        addressKey({ address: c.address_line1 ?? "", zip: c.zip, city: c.city, state: c.state }),
+    ));
+    const intake = planAgentIntake(parsed as any[], { existingKeys, remaining });
     const rows = intake.toImport;
     const skipped = intake.overAllowance.length;
     const duplicates = intake.duplicateProperties;
-    if (rows.length === 0 && skipped === 0) {
-      return { inserted: 0, skipped: 0, duplicates, suppressed: suppressedRows.length, remaining };
-    }
-    if (rows.length === 0 && data.batched) {
-      return { inserted: 0, skipped, duplicates, suppressed: suppressedRows.length, remaining };
-    }
-    if (rows.length === 0) {
+    const planned = new Set<number>([...rows, ...intake.overAllowance].map((r: any) => r.line as number));
+    for (const r of intake.overAllowance as any[]) if (r.line) outcomes.set(r.line, "held");
+    for (const r of parsed) if (r.line && !planned.has(r.line)) outcomes.set(r.line, existingKeys.has(addressKey(r as any)) ? "existing" : "duplicate_in_file");
+    if (rows.length === 0 && skipped > 0 && !data.batched) {
       throw new Error(
         `You're out of homeowner credits, so none of these ${parsed.length} rows were imported. Unlock more homeowner connections to continue.`,
       );
     }
 
-    const payload = rows.map((r) => ({
-      portfolio_id: data.portfolioId,
-      client_name: r.full_name,
-      client_email: r.email ?? null,
-      address_line1: r.address,
-      city: r.city ?? null,
-      state: r.state ?? null,
-      zip: r.zip ?? null,
-      notes: r.note ?? null,
-      address_key: r.address_key,
-    }));
-    const { error } = await context.supabase.from("lender_portfolio_clients").insert(payload);
-    if (error) throw new Error(error.message);
-    await logNetworkEvent(supabaseAdmin, {
-      action: "agent_import_completed",
-      actorUserId: context.userId,
-      orgId,
-      entityType: "agent_portfolio",
-      entityId: data.portfolioId,
-      metadata: { method: "csv", inserted: rows.length, skipped },
-    });
-    await logNetworkEventOnce(supabaseAdmin, {
-      action: "agent_first_profile_created",
-      actorUserId: context.userId,
-      orgId,
-      entityType: "agent_organization",
-      entityId: orgId,
-      metadata: { method: "csv" },
-    });
+    if (rows.length > 0) {
+      const payload = rows.map((r: any) => ({
+        portfolio_id: data.portfolioId,
+        client_name: r.full_name,
+        client_email: r.email ?? null,
+        client_phone: lineOf.get(r.line)?.phone ?? null,
+        address_line1: r.address,
+        city: r.city ?? null,
+        state: r.state ?? null,
+        zip: r.zip ?? null,
+        notes: r.note ?? null,
+        address_key: r.address_key,
+      }));
+      const { error } = await context.supabase.from("lender_portfolio_clients").insert(payload);
+      if (error) throw new Error(error.message);
+      for (const r of rows as any[]) if (r.line) outcomes.set(r.line, "added");
+      await logNetworkEvent(supabaseAdmin, {
+        action: "agent_import_completed",
+        actorUserId: context.userId,
+        orgId,
+        entityType: "agent_portfolio",
+        entityId: data.portfolioId,
+        metadata: { method: "csv", inserted: rows.length, skipped },
+      });
+      await logNetworkEventOnce(supabaseAdmin, {
+        action: "agent_first_profile_created",
+        actorUserId: context.userId,
+        orgId,
+        entityType: "agent_organization",
+        entityId: orgId,
+        metadata: { method: "csv" },
+      });
+    }
+    // Named rows with only a phone or email are kept as contacts; the list importer asks for row outcomes.
+    let contactOnly = 0;
+    if (data.batched) {
+      await ci.linkKeptContacts(supabaseAdmin, data.portfolioId, lines, outcomes);
+      contactOnly = (await ci.keepContactRows({ admin: supabaseAdmin, portfolioId: data.portfolioId, userId: context.userId, flow: "agent", csv: data.csv, lines, outcomes })).saved;
+    }
     return {
       inserted: rows.length,
       skipped,
       duplicates,
       suppressed: suppressedRows.length,
       remaining: remaining == null ? null : Math.max(0, remaining - rows.length),
+      ...(data.batched ? { contactOnly, outcomes: ci.outcomeList(lines, outcomes) } : {}),
     };
   });
 

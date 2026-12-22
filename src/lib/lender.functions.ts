@@ -349,7 +349,13 @@ export const ingestPortfolioCsv = createServerFn({ method: "POST" })
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const result = await mixed.runMixedUpload({ admin: supabaseAdmin, portfolioId: data.portfolioId, actorId: context.userId, role: "lender", csv: data.csv });
         const c = result.counts;
+        const ci = await import("./client-import.server");
+        const { parseUploadCsv } = await import("./upload-intake");
+        const lines = parseUploadCsv(data.csv).rows;
+        const saved = data.batched ? await ci.savedOutcomes(supabaseAdmin, "upload_staged_rows", result.batchId) : null;
+        if (saved) await ci.linkKeptContacts(supabaseAdmin, data.portfolioId, lines, saved);
         return {
+          ...(saved ? { outcomes: ci.outcomeList(lines, saved) } : {}),
           inserted: (c.added_cached ?? 0) + (c.added_needs_lookup ?? 0),
           suppressed: c.suppressed ?? 0,
           existing: c.already_uploaded ?? 0,
@@ -363,11 +369,23 @@ export const ingestPortfolioCsv = createServerFn({ method: "POST" })
         };
       }
     }
-    const parsedRows = parseClientCsv(data.csv);
-    if (parsedRows.length === 0) return { inserted: 0, suppressed: 0, existing: 0 };
+    // A list with no address column (one contact entered by hand) has no homes to read.
+    let parsedRows: ReturnType<typeof parseClientCsv> = [];
+    try { parsedRows = parseClientCsv(data.csv); } catch (e) { if (!data.batched) throw e; }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // The list importer gets one outcome per sent row; named rows with only a phone or email are kept as contacts.
+    const ci = await import("./client-import.server");
+    const lines = data.batched ? (await import("./upload-intake")).parseUploadCsv(data.csv).rows : [];
+    const outcomes = new Map<number, import("./client-import").ServerOutcome>();
+    const finish = async () => {
+      if (!data.batched) return {};
+      await ci.linkKeptContacts(supabaseAdmin, data.portfolioId, lines, outcomes);
+      const kept = await ci.keepContactRows({ admin: supabaseAdmin, portfolioId: data.portfolioId, userId: context.userId, flow: "lender", csv: data.csv, lines, outcomes });
+      return { contactOnly: kept.saved, outcomes: ci.outcomeList(lines, outcomes) };
+    };
+    if (parsedRows.length === 0) return { inserted: 0, suppressed: 0, existing: 0, ...(await finish()) };
 
     // Never re-create someone who asked to be deleted or opted out.
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const suppression = await import("./suppression.server");
     const partitionSuppressed = data.batched ? suppression.partitionSuppressedBatch : suppression.partitionSuppressed;
     const { allowed: rows, suppressed } = await partitionSuppressed(supabaseAdmin, parsedRows, (r) => ({
@@ -389,7 +407,12 @@ export const ingestPortfolioCsv = createServerFn({ method: "POST" })
           suppressedRowNumbers: new Set(parsedRows.flatMap((r, i) => (suppressedSet.has(r) ? [i + 1] : []))),
         });
         const c = (result.counts ?? {}) as Record<string, number>;
+        if (data.batched && result.batch_id) {
+          const saved = await ci.savedOutcomes(supabaseAdmin, "contact_import_rows", result.batch_id as string);
+          parsedRows.forEach((r, i) => { const o = saved.get(i + 1); if (o && r.line) outcomes.set(r.line, o); });
+        }
         return {
+          ...(await finish()),
           inserted: result.inserted ?? 0,
           suppressed: c.suppressed ?? 0,
           existing: (c.existing_property ?? 0) + (c.additional_contact ?? 0),

@@ -9,6 +9,8 @@ export type ClientRow = {
   loan_balance_cents?: number | null;
   interest_rate_bps?: number | null;
   note?: string | null;
+  /** 1-based data line in the file (header excluded, blank lines not counted). */
+  line?: number;
 };
 
 /** Split a CSV line honoring quoted fields. */
@@ -151,6 +153,7 @@ export function parseClientCsv(
       loan_balance_cents: loan != null ? Math.round(loan * 100) : null,
       interest_rate_bps: rate != null ? Math.round(rate * 100) : null,
       note: cNote >= 0 ? cells[cNote] || null : null,
+      line: i - headerIdx,
     };
     if (row.full_name && row.address) out.push(row);
     else if (sink && row.full_name && !row.address) sink.addressless.push(row);

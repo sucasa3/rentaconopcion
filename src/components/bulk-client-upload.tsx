@@ -6,7 +6,7 @@ import { fileToGrid, templateWorkbook } from "@/lib/spreadsheet-import";
 import { useT, useLanguage } from "@/lib/i18n";
 import {
   IMPORT_FIELDS, TEMPLATE_EXAMPLE, TEMPLATE_HEADERS, applyPreflight, applyRun, buildRecords, classifyLocal, countByStatus,
-  exceptionsCsv, findHeaderRow, runImportBatches, suggestClientMapping, toCsvBatches,
+  exceptionsCsv, findHeaderRow, isSaved, runImportBatches, suggestClientMapping, toCsvBatches,
   type BatchRun, type ColumnFlag, type ImportField, type ImportMapping, type ImportRecord,
 } from "@/lib/client-import";
 import { previewClientImport } from "@/lib/client-import.functions";
@@ -25,12 +25,14 @@ type Props = {
   busy?: boolean;
   title?: string;
   hint?: string;
+  /** Screens with a fixed allowance (Discovery): said plainly before anything is sent. */
+  limit?: number;
   /** When set, detailed column requirements sit in a disclosure beside the template. */
   columnsLabel?: string;
   footer?: ReactNode;
 };
 
-type BatchResult = { added: number; existing: number; suppressed: number; held: number; review: number; invalid: number; batchId: string | null };
+type BatchResult = { added: number; outcomes: string[] | null; batchId: string | null };
 type Stage = "idle" | "mapping" | "checking" | "summary" | "importing" | "done";
 const PREVIEW_CHUNK = 2000;
 const SINGLE_REQUEST_LIMIT = 1_900_000;
@@ -49,7 +51,7 @@ function download(name: string, data: BlobPart, type: string) {
   URL.revokeObjectURL(url);
 }
 
-export function BulkClientUpload({ onCsv, importTo, onStart, onImported, onDone, busy, title, hint, columnsLabel, footer }: Props) {
+export function BulkClientUpload({ onCsv, importTo, onStart, onImported, onDone, busy, title, hint, limit, columnsLabel, footer }: Props) {
   const t = useT();
   const { language } = useLanguage();
   const es = language === "es";
@@ -117,7 +119,7 @@ export function BulkClientUpload({ onCsv, importTo, onStart, onImported, onDone,
     if (!importTo) { setRecords(recs); setStage("summary"); return; }
     setStage("checking"); setChecked(0);
     try {
-      const ready = recs.filter((r) => r.status === "ready");
+      const ready = recs.filter((r) => r.status === "ready" || r.status === "contact_only");
       const existing: number[] = [], suppressed: number[] = [];
       let capacityRemaining: number | null = null, keepsContacts = false;
       for (let i = 0; i === 0 || i < ready.length; i += PREVIEW_CHUNK) {
@@ -133,16 +135,12 @@ export function BulkClientUpload({ onCsv, importTo, onStart, onImported, onDone,
   }
 
   const sendable = (r: ImportRecord) =>
-    r.status === "ready" || (r.status === "held" && (workspace === "lender" || !!check?.keepsContacts)) || (r.status === "contact_only" && (!importTo || !!check?.keepsContacts));
+    r.status === "ready" || r.status === "contact_only" || (r.status === "held" && (workspace === "lender" || !!check?.keepsContacts));
 
   async function send(batch: { csv: string }): Promise<BatchResult> {
     const data = { portfolioId: importTo!.portfolioId, csv: batch.csv, batched: true };
     const r: any = workspace === "agent" ? await agentFn({ data }) : await lenderFn({ data });
-    return {
-      added: r.inserted ?? 0, suppressed: r.suppressed ?? 0, review: r.review ?? 0, invalid: r.invalid ?? 0,
-      existing: (r.existing ?? 0) + (r.duplicates ?? 0), held: (r.skipped ?? 0) + (r.waitingForCapacity ?? 0),
-      batchId: r.mixed?.batchId ?? r.batchId ?? null,
-    };
+    return { added: r.inserted ?? 0, outcomes: Array.isArray(r.outcomes) ? r.outcomes : null, batchId: r.mixed?.batchId ?? r.batchId ?? null };
   }
 
   async function runImport(from?: BatchRun<BatchResult>) {
@@ -159,7 +157,7 @@ export function BulkClientUpload({ onCsv, importTo, onStart, onImported, onDone,
     const result = await runImportBatches(start, send, setRun);
     setRun(result);
     if (result.error) return;
-    setRecords((rs) => applyRun(rs, result, (r) => r.added));
+    setRecords((rs) => applyRun(rs, result, (r) => r.added, (r) => r.outcomes));
     setStage("done");
     onImported?.({ added: result.done.reduce((s, d) => s + d.result.added, 0), batchIds: result.done.flatMap((d) => (d.result.batchId ? [d.result.batchId] : [])) });
   }
@@ -170,9 +168,11 @@ export function BulkClientUpload({ onCsv, importTo, onStart, onImported, onDone,
   const willSend = records.filter(sendable).length;
   const sentRows = run.done.reduce((s, d) => s + d.batch.rows.length, 0);
   const totalRows = sentRows + run.pending.reduce((s, b) => s + b.rows.length, 0);
-  const sum = (k: keyof Omit<BatchResult, "batchId">) => run.done.reduce((s, d) => s + d.result[k], 0);
-  const unconfirmed = sentRows - sum("added") - sum("existing") - sum("suppressed") - sum("held") - sum("review") - sum("invalid");
-  const exceptions = records.filter((r) => r.status !== "added" && r.status !== "ready").length;
+  const addedSoFar = run.done.reduce((s, d) => s + d.result.added, 0);
+  const pendingSave = stage !== "done";
+  const exceptions = records.filter((r) => !isSaved(r.status) && r.status !== "ready" && !(pendingSave && sendable(r))).length;
+  const withAddress = records.filter((r) => r.address && (r.status === "ready" || r.status === "existing" || r.status === "held" || r.status === "suppressed")).length;
+  const overLimit = !importTo && limit != null && records.filter((r) => r.status === "ready").length > limit;
   const flagged = Object.entries(flags).filter(([i]) => !mapping || !Object.values(mapping).includes(Number(i)));
   const btn = "inline-flex items-center gap-1.5 rounded-full border border-border px-5 py-2.5 text-sm font-medium hover:bg-secondary disabled:opacity-60";
   const primary = "inline-flex items-center gap-1.5 rounded-full gradient-brand px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60";
@@ -212,10 +212,11 @@ export function BulkClientUpload({ onCsv, importTo, onStart, onImported, onDone,
               <Download className="h-3.5 w-3.5" /> {L("Excel template", "Plantilla Excel")}
             </button>
           </div>
+          {limit != null && <p className="mt-3 break-words text-xs font-medium" data-testid="upload-limit">{L(`This step covers up to ${limit} homes. If your list has more, only ${limit} are used and the rest are listed as not included — nothing else is charged or sent.`, `Este paso cubre hasta ${limit} casas. Si tu lista tiene más, solo se usan ${limit} y el resto aparece como no incluido — no se cobra ni se envía nada más.`)}</p>}
           {columnsLabel && (
             <details className="mt-3 text-xs text-muted-foreground">
               <summary className="cursor-pointer font-medium text-foreground">{columnsLabel}</summary>
-              <p className="mt-1 break-words">{L("Each row needs a name and a property address. Email, phone, original loan amount, rate and a note are optional. The example row in the template is never imported.", "Cada fila necesita un nombre y la dirección de la propiedad. Correo, teléfono, monto original del préstamo, tasa y nota son opcionales. La fila de ejemplo de la plantilla nunca se importa.")}</p>
+              <p className="mt-1 break-words">{L("Each row needs a name, plus a property address, a phone or an email. A row with an address becomes a Home Profile; a row with only a phone or email is saved as a contact and uses no capacity. Original loan amount, rate and a note are optional. The example row in the template is never imported.", "Cada fila necesita un nombre, más la dirección de la propiedad, un teléfono o un correo. Una fila con dirección se convierte en un Perfil del Hogar; una fila con solo teléfono o correo se guarda como contacto y no usa capacidad. Monto original del préstamo, tasa y nota son opcionales. La fila de ejemplo de la plantilla nunca se importa.")}</p>
             </details>
           )}
         </>
@@ -278,8 +279,8 @@ export function BulkClientUpload({ onCsv, importTo, onStart, onImported, onDone,
           <p className="text-sm font-medium">{L("Step 2 of 2 — Confirm before anything is saved", "Paso 2 de 2 — Confirma antes de guardar")}</p>
           <div className="mt-2">
             <Row label={L("Total records in the file", "Registros totales en el archivo")} value={fmt(records.length)} />
-            <Row label={L("With a property address", "Con dirección de la propiedad")} value={fmt(counts.ready + counts.existing + counts.held + counts.suppressed)} />
-            <Row label={L("Contact only (no address)", "Solo contacto (sin dirección)")} value={fmt(counts.contact_only)} note={importTo && !check?.keepsContacts ? L("Not imported — a Home Profile needs an address.", "No se importan — un Perfil del Hogar necesita una dirección.") : L("Kept as contacts; no Home Profile is used.", "Se guardan como contactos; no se usa ningún Perfil del Hogar.")} />
+            <Row label={L("With a property address", "Con dirección de la propiedad")} value={fmt(withAddress)} />
+            <Row label={L("Contact only (no address)", "Solo contacto (sin dirección)")} value={fmt(counts.contact_only)} note={L("Saved as contacts with their phone or email. They use no capacity and start no search.", "Se guardan como contactos con su teléfono o correo. No usan capacidad ni inician ninguna búsqueda.")} />
             <Row label={L("Duplicates inside this file", "Duplicados dentro de este archivo")} value={fmt(counts.duplicate_in_file)} />
             {importTo && <Row label={L("Already in your client book", "Ya están en tu cartera")} value={fmt(counts.existing)} note={L("Left exactly as they are — never overwritten.", "Se dejan tal como están — nunca se sobrescriben.")} />}
             <Row label={L("Incomplete", "Incompletos")} value={fmt(counts.incomplete)} />
@@ -289,13 +290,14 @@ export function BulkClientUpload({ onCsv, importTo, onStart, onImported, onDone,
             {importTo && <Row label={L("Expected to be added now", "Se espera agregar ahora")} value={fmt(counts.ready)} note={L(`Uses ${fmt(counts.ready)} of your capacity.`, `Usa ${fmt(counts.ready)} de tu capacidad.`)} />}
             {importTo && counts.held > 0 && <Row label={L("Over your capacity", "Por encima de tu capacidad")} value={fmt(counts.held)} note={workspace === "lender" ? L("Kept waiting; they use no capacity until there is room.", "Quedan en espera; no usan capacidad hasta que haya espacio.") : L("Not added until you have more capacity.", "No se agregan hasta que tengas más capacidad.")} />}
           </div>
+          {overLimit && <p role="alert" className="mt-3 break-words text-sm font-medium text-destructive">{L(`This list has ${fmt(counts.ready)} homes and this step covers up to ${limit}. Only ${limit} will be used; the others are reported as not included.`, `Esta lista tiene ${fmt(counts.ready)} casas y este paso cubre hasta ${limit}. Solo se usarán ${limit}; las demás se reportan como no incluidas.`)}</p>}
           <p className="mt-3 break-words text-xs text-muted-foreground">{L("Importing only adds these records to your own client book. It does not send invitations, emails or texts, and it does not start any paid property or owner search.", "Importar solo agrega estos registros a tu propia cartera. No envía invitaciones, correos ni mensajes de texto, y no inicia ninguna búsqueda pagada de propiedades o propietarios.")}</p>
           {problem && <p role="alert" className="mt-3 text-sm text-destructive">{problem}</p>}
           <div className="mt-4 flex flex-wrap gap-2">
             <button onClick={() => void runImport()} disabled={willSend === 0 || busy} className={primary}>{L(`Confirm and import ${fmt(willSend)}`, `Confirmar e importar ${fmt(willSend)}`)}</button>
             <button onClick={() => setStage("mapping")} className={btn}>{L("Back to columns", "Volver a columnas")}</button>
             <button onClick={reset} className={btn}>{L("Cancel", "Cancelar")}</button>
-            {exceptions > 0 && <button onClick={() => download("sucasa-not-imported.csv", exceptionsCsv(records, es), "text/csv")} className={btn}><Download className="h-3.5 w-3.5" /> {L("Download rows not being imported", "Descargar filas que no se importan")}</button>}
+            {exceptions > 0 && <button onClick={() => download("sucasa-not-imported.csv", exceptionsCsv(records, es, sendable), "text/csv")} className={btn}><Download className="h-3.5 w-3.5" /> {L("Download rows not being imported", "Descargar filas que no se importan")}</button>}
           </div>
         </div>
       )}
@@ -313,7 +315,7 @@ export function BulkClientUpload({ onCsv, importTo, onStart, onImported, onDone,
               <p className="mt-1 text-xs text-muted-foreground">{L(`${fmt(sentRows)} records are saved. ${fmt(totalRows - sentRows)} are still waiting.`, `${fmt(sentRows)} registros están guardados. ${fmt(totalRows - sentRows)} siguen pendientes.`)}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button onClick={() => void runImport(run)} className={primary}>{L("Retry", "Reintentar")}</button>
-                <button onClick={() => { setRecords((rs) => applyRun(rs, run, (r) => r.added)); setStage("done"); onImported?.({ added: sum("added"), batchIds: run.done.flatMap((d) => (d.result.batchId ? [d.result.batchId] : [])) }); }} className={btn}>{L("Stop here", "Detener aquí")}</button>
+                <button onClick={() => { setRecords((rs) => applyRun(rs, run, (r) => r.added, (r) => r.outcomes)); setStage("done"); onImported?.({ added: addedSoFar, batchIds: run.done.flatMap((d) => (d.result.batchId ? [d.result.batchId] : [])) }); }} className={btn}>{L("Stop here", "Detener aquí")}</button>
               </div>
             </div>
           ) : <p className="mt-2 text-xs text-muted-foreground">{L("Keep this page open until it finishes.", "Mantén esta página abierta hasta que termine.")}</p>}
@@ -324,14 +326,17 @@ export function BulkClientUpload({ onCsv, importTo, onStart, onImported, onDone,
         <div className="mt-3">
           <p className="flex items-center gap-2 text-sm font-medium"><CheckCircle2 className="h-4 w-4 text-primary" /> {L("Import finished", "Importación terminada")}</p>
           <div className="mt-2">
-            <Row label={L("Added", "Agregados")} value={fmt(sum("added"))} />
+            <Row label={L("Added with an address", "Agregados con dirección")} value={fmt(counts.added)} />
+            <Row label={L("Saved as contacts (no address)", "Guardados como contactos (sin dirección)")} value={fmt(counts.contact_saved)} note={L("They use no capacity and start no search.", "No usan capacidad ni inician ninguna búsqueda.")} />
             <Row label={L("Updated", "Actualizados")} value="0" note={L("Existing records are never overwritten by an upload.", "Una carga nunca sobrescribe registros existentes.")} />
-            <Row label={L("Skipped", "Omitidos")} value={fmt(counts.existing + sum("existing") + counts.duplicate_in_file + counts.incomplete + counts.contact_only + counts.example)} note={L("Already in your book, repeated in the file, incomplete or without an address.", "Ya estaban en tu cartera, repetidos en el archivo, incompletos o sin dirección.")} />
-            <Row label={L("Opted out or removed", "Pidieron no ser contactados")} value={fmt(counts.suppressed + sum("suppressed"))} />
-            <Row label={L("Held for capacity", "En espera de capacidad")} value={fmt(counts.held + sum("held"))} />
-            {sum("review") > 0 && <Row label={L("Need your review", "Necesitan tu revisión")} value={fmt(sum("review"))} />}
-            <Row label={L("Not saved", "No guardados")} value={fmt(counts.rejected + sum("invalid"))} />
-            {unconfirmed !== 0 && <Row label={L("Sent but not confirmed", "Enviados sin confirmar")} value={fmt(unconfirmed)} note={L("The saved total did not match what was sent. Check your client list.", "El total guardado no coincide con lo enviado. Revisa tu lista de clientes.")} />}
+            <Row label={L("Already in your client book", "Ya estaban en tu cartera")} value={fmt(counts.existing)} />
+            <Row label={L("Duplicates inside this file", "Duplicados dentro de este archivo")} value={fmt(counts.duplicate_in_file)} />
+            <Row label={L("Opted out or removed", "Pidieron no ser contactados")} value={fmt(counts.suppressed)} />
+            <Row label={L("Held for capacity", "En espera de capacidad")} value={fmt(counts.held)} />
+            <Row label={L("Incomplete", "Incompletos")} value={fmt(counts.incomplete)} />
+            {counts.example > 0 && <Row label={L("Template example rows ignored", "Filas de ejemplo ignoradas")} value={fmt(counts.example)} />}
+            {counts.review > 0 && <Row label={L("Need your review", "Necesitan tu revisión")} value={fmt(counts.review)} />}
+            <Row label={L("Not saved", "No guardados")} value={fmt(counts.failed + counts.rejected + counts.partial + counts.ready + counts.contact_only)} />
             <Row label={L("Total records in the file", "Registros totales en el archivo")} value={fmt(records.length)} />
           </div>
           <div className="mt-4 flex flex-wrap gap-2">

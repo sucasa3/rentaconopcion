@@ -3,6 +3,7 @@
 // file row and build small canonical batches for the existing importers.
 // Nothing here saves, sends or looks anything up; the original file is only read.
 import { addressKey } from "./agent-discovery";
+import { normalizeEmail, normalizePhone } from "./upload-intake";
 
 export const IMPORT_FIELDS = ["name", "first", "last", "address", "city", "state", "zip", "email", "phone", "loan", "rate", "note"] as const;
 export type ImportField = (typeof IMPORT_FIELDS)[number];
@@ -106,7 +107,11 @@ export function suggestClientMapping(headers: string[]): { mapping: ImportMappin
 
 export type RowStatus =
   | "ready" | "contact_only" | "incomplete" | "duplicate_in_file" | "example"
-  | "existing" | "suppressed" | "held" | "added" | "partial" | "rejected";
+  | "existing" | "suppressed" | "held" | "added" | "contact_saved" | "review" | "failed" | "partial" | "rejected";
+
+/** What the server reports for one sent row, in the order the rows were sent. */
+export const SERVER_OUTCOMES = ["added", "contact_saved", "existing", "duplicate_in_file", "suppressed", "held", "incomplete", "review", "failed"] as const;
+export type ServerOutcome = (typeof SERVER_OUTCOMES)[number];
 
 export interface ImportRecord {
   /** Row number in the original file (1 = first line), as a spreadsheet shows it. */
@@ -161,7 +166,7 @@ export function buildRecords(grid: string[][], headerRow: number, m: ImportMappi
 
 /**
  * First pass, in the browser. A row needs a name and an address to become a
- * Home Profile; a named row with only a phone or email is contact-only; the
+ * Home Profile; a named row with only a valid phone or email is contact-only; the
  * same home (or, for lenders, the same email) later in the file is a duplicate.
  */
 export function classifyLocal(records: ImportRecord[], workspace: "agent" | "lender"): ImportRecord[] {
@@ -169,12 +174,13 @@ export function classifyLocal(records: ImportRecord[], workspace: "agent" | "len
   return records.map((r) => {
     let status: RowStatus = "ready";
     if (isExample(r.name)) status = "example";
-    else if (!r.name || (!r.address && !r.email && !r.phone)) status = "incomplete";
+    // Without an address, a row is kept only with a valid email or 10-digit phone.
+    else if (!r.name || (!r.address && !normalizeEmail(r.email) && !normalizePhone(r.phone))) status = "incomplete";
     else {
-      const email = r.email.toLowerCase();
+      const email = r.email.trim().toLowerCase(), vEmail = normalizeEmail(r.email), vPhone = normalizePhone(r.phone);
       const keys = r.address
         ? [`a:${addressKey(r)}`, ...(workspace === "lender" && email ? [`e:${email}`] : [])]
-        : [email ? `e:${email}` : `p:${r.phone.replace(/\D/g, "")}`];
+        : [...(vEmail ? [`e:${vEmail}`] : []), ...(vPhone ? [`p:${vPhone}`] : [])];
       if (keys.some((k) => seen.has(k))) status = "duplicate_in_file";
       else { keys.forEach((k) => seen.add(k)); if (!r.address) status = "contact_only"; }
     }
@@ -189,9 +195,11 @@ export function applyPreflight(
   const existing = new Set(check.existing), suppressed = new Set(check.suppressed);
   let left = check.capacityRemaining == null ? Infinity : Math.max(0, check.capacityRemaining);
   return records.map((r) => {
-    if (r.status !== "ready") return r;
+    if (r.status !== "ready" && r.status !== "contact_only") return r;
     if (suppressed.has(r.row)) return { ...r, status: "suppressed" as const };
     if (existing.has(r.row)) return { ...r, status: "existing" as const };
+    // A contact without an address never uses Home Profile capacity.
+    if (r.status === "contact_only") return r;
     if (left <= 0) return { ...r, status: "held" as const };
     left -= 1;
     return r;
@@ -199,7 +207,7 @@ export function applyPreflight(
 }
 
 export function countByStatus(records: ImportRecord[]): Record<RowStatus, number> {
-  const out = { ready: 0, contact_only: 0, incomplete: 0, duplicate_in_file: 0, example: 0, existing: 0, suppressed: 0, held: 0, added: 0, partial: 0, rejected: 0 };
+  const out = { ready: 0, contact_only: 0, incomplete: 0, duplicate_in_file: 0, example: 0, existing: 0, suppressed: 0, held: 0, added: 0, contact_saved: 0, review: 0, failed: 0, partial: 0, rejected: 0 };
   for (const r of records) out[r.status] += 1;
   return out;
 }
@@ -266,20 +274,34 @@ export async function runImportBatches<R>(
 }
 
 /**
- * Rows of a finished batch are added when the server added every one of them;
- * otherwise the whole batch is marked "partial" (the server reports counts, not
- * rows). Rows of batches that never finished are rejected.
+ * Each sent row takes the exact outcome the server reported for it (same order
+ * as the batch). Only a reply without row outcomes falls back to counts: all
+ * added, or the whole batch "partial". Rows of batches that never finished are rejected.
  */
-export function applyRun<R>(records: ImportRecord[], run: BatchRun<R>, addedOf: (r: R) => number): ImportRecord[] {
+export function applyRun<R>(
+  records: ImportRecord[], run: BatchRun<R>, addedOf: (r: R) => number, outcomesOf?: (r: R) => readonly string[] | null | undefined,
+): ImportRecord[] {
   const sent = new Map<number, RowStatus>();
-  for (const d of run.done) for (const n of d.batch.rows) sent.set(n, addedOf(d.result) >= d.batch.rows.length ? "added" : "partial");
+  for (const d of run.done) {
+    const outcomes = outcomesOf?.(d.result);
+    const whole: RowStatus = addedOf(d.result) >= d.batch.rows.length ? "added" : "partial";
+    d.batch.rows.forEach((n, i) => {
+      const o = outcomes?.[i];
+      sent.set(n, outcomes ? ((SERVER_OUTCOMES as readonly string[]).includes(o ?? "") ? (o as RowStatus) : "failed") : whole);
+    });
+  }
   for (const b of run.pending) for (const n of b.rows) sent.set(n, "rejected");
   return records.map((r) => (sent.has(r.row) ? { ...r, status: sent.get(r.row)! } : r));
 }
 
-const REASONS: Record<Exclude<RowStatus, "ready" | "added">, [string, string]> = {
-  contact_only: ["No property address — a Home Profile needs one. Add the address and upload again.", "Sin dirección de la propiedad — un Perfil del Hogar la necesita. Agrega la dirección y vuelve a subirlo."],
-  incomplete: ["Missing a name, or no address, phone or email.", "Falta el nombre, o no tiene dirección, teléfono ni correo."],
+/** Rows that ended up saved. Everything else is an exception with a reason. */
+export const isSaved = (s: RowStatus) => s === "added" || s === "contact_saved";
+
+const REASONS: Record<Exclude<RowStatus, "ready" | "added" | "contact_saved">, [string, string]> = {
+  contact_only: ["Contact without an address — not sent. Upload it again to save it as a contact.", "Contacto sin dirección — no se envió. Súbelo de nuevo para guardarlo como contacto."],
+  incomplete: ["Missing a name, or no address and no valid phone or email.", "Falta el nombre, o no tiene dirección ni un teléfono o correo válido."],
+  review: ["Not added — it matches a record in your book under a different name or address and needs your review.", "No se agregó — coincide con un registro de tu cartera con otro nombre o dirección y necesita tu revisión."],
+  failed: ["Could not be saved. Nothing was changed — upload this row again.", "No se pudo guardar. No se cambió nada — sube esta fila otra vez."],
   duplicate_in_file: ["Same home or contact appears earlier in this file.", "La misma casa o contacto aparece antes en este archivo."],
   example: ["Template example row — never imported.", "Fila de ejemplo de la plantilla — nunca se importa."],
   existing: ["Already in your client book — not added again and not changed.", "Ya está en tu cartera — no se agregó de nuevo ni se modificó."],
@@ -288,15 +310,18 @@ const REASONS: Record<Exclude<RowStatus, "ready" | "added">, [string, string]> =
   partial: ["Sent, but not every record in this batch was added (some were already in your book, held or need review). See your upload results.", "Enviado, pero no todos los registros de este lote se agregaron (algunos ya estaban en tu cartera, quedaron en espera o necesitan revisión). Mira los resultados de tu carga."],
   rejected: ["Not saved — this batch did not finish. Use Retry to send it again.", "No se guardó — este lote no terminó. Usa Reintentar para enviarlo otra vez."],
 };
-export const statusReason = (s: RowStatus, es: boolean) => (s === "ready" || s === "added" ? "" : REASONS[s][es ? 1 : 0]);
+export const statusReason = (s: RowStatus, es: boolean) => (s === "ready" || isSaved(s) ? "" : REASONS[s][es ? 1 : 0]);
 
 // A cell that a spreadsheet would run as a formula is written as plain text.
 const safe = (v: string) => csvCell(/^[=+\-@]/.test(v) ? `'${v}` : v);
 
-/** Every row that was not added, with its original row number and a plain reason. */
-export function exceptionsCsv(records: ImportRecord[], es: boolean): string {
+/**
+ * Only rows that were not saved, with the original row number and a plain reason.
+ * Before saving, `willSend` leaves out the rows that are about to be imported.
+ */
+export function exceptionsCsv(records: ImportRecord[], es: boolean, willSend?: (r: ImportRecord) => boolean): string {
   const head = es ? ["fila_original", "motivo", "nombre", "direccion", "ciudad", "estado", "codigo_postal", "correo", "telefono"] : ["original_row", "reason", "name", "address", "city", "state", "zip", "email", "phone"];
-  const lines = records.filter((r) => r.status !== "added" && r.status !== "ready").map((r) =>
+  const lines = records.filter((r) => !isSaved(r.status) && r.status !== "ready" && !willSend?.(r)).map((r) =>
     [String(r.row), statusReason(r.status, es), r.name, r.address, r.city, r.state, r.zip, r.email, r.phone].map(safe).join(","));
   return "\uFEFF" + [head.join(","), ...lines].join("\r\n");
 }
