@@ -42,7 +42,7 @@ function LenderHome() {
   return (
     <BusinessShell kind="lender" bookId={data?.personalBookId ?? null} isManager={data?.isManager}>
       <div className="px-4 pt-4 sm:px-5">
-        <GiftInviteCard workspace="lender" />
+        <GiftInviteCard workspace="lender" orgId={orgId} />
       </div>
       <LenderToday />
       <LenderBook />

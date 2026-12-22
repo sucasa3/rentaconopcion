@@ -58,7 +58,7 @@ const GIFTS = "homeowner_gift_invites";
  * sender asks, through the marketing gate (opt-outs and suppression apply).
  */
 export async function createGiftLinkHandler({ data, context, requestUrl }: {
-  data: { name: string; email?: string | undefined; phone?: string | undefined; workspace?: "agent" | "lender" | undefined; lang?: "en" | "es" | undefined; sendEmail?: boolean | undefined; origin?: string | undefined };
+  data: { name: string; email?: string | undefined; phone?: string | undefined; workspace?: "agent" | "lender" | undefined; orgId?: string | undefined; lang?: "en" | "es" | undefined; sendEmail?: boolean | undefined; origin?: string | undefined };
   context: { userId: string };
   requestUrl: string;
 }) {
@@ -70,7 +70,7 @@ export async function createGiftLinkHandler({ data, context, requestUrl }: {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const admin = supabaseAdmin as any;
   const { resolvePersonalBook } = await import("./personal-book");
-  const book = await resolvePersonalBook(admin, context.userId, data.workspace);
+  const book = await resolvePersonalBook(admin, context.userId, { orgId: data.orgId, workspace: data.workspace });
   const { isSuppressed } = await import("./suppression.server");
   if (await isSuppressed(admin, { email, phone, street: null, zip: null }))
     throw new Error("This person opted out. An invitation can't be created.");

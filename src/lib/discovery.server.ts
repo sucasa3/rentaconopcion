@@ -67,6 +67,7 @@ export async function ensureDiscoveryWorkspace(
     .from("lender_portfolios")
     .select("lender_org_id")
     .eq("assigned_user_id", userId)
+    .in("lender_org_id", mine.length ? mine.map((m: any) => m.lender_org_id) : ["00000000-0000-0000-0000-000000000000"])
     .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
@@ -116,9 +117,9 @@ export async function ensureDiscoveryWorkspace(
     () => undefined,
   );
 
-  // Discovery book. A loan officer may hold at most one assigned portfolio
-  // (partial unique index uniq_lender_portfolio_per_officer), so an already
-  // assigned book is always reused instead of inserting a second one.
+  // Discovery book. A loan officer holds at most one assigned portfolio per
+  // organization (unique index uniq_lender_portfolio_per_officer_org), so an
+  // already assigned book here is always reused instead of inserting a second.
   const { data: books } = await db
     .from("lender_portfolios")
     .select("id, name")

@@ -71,6 +71,7 @@ export const createGiftInvite = createServerFn({ method: "POST" })
     email: z.string().trim().email().max(200).optional().or(z.literal("")),
     phone: z.string().trim().max(40).optional(),
     workspace: z.enum(["agent", "lender"]).optional(),
+    orgId: z.string().uuid().optional(),
     lang: z.enum(["en", "es"]).optional(),
     sendEmail: z.boolean().optional(),
     origin: z.string().max(200).optional(),

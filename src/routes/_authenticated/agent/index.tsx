@@ -70,7 +70,7 @@ function AgentHome() {
         </div>
       ) : null}
       <div className="px-4 pt-4 sm:px-5">
-        <GiftInviteCard workspace="agent" />
+        <GiftInviteCard workspace="agent" orgId={orgId} />
       </div>
       <AgentToday />
       {orgId && (

@@ -12,7 +12,7 @@ import { createGiftInvite, listGiftInvites } from "@/lib/homeowner-claim.functio
  * sender's own book is resolved on the server; the recipient enters their own
  * address and is added to the book only if they choose to connect.
  */
-export function GiftInviteCard({ workspace }: { workspace: "agent" | "lender" }) {
+export function GiftInviteCard({ workspace, orgId }: { workspace: "agent" | "lender"; orgId?: string | null }) {
   const { language } = useLanguage();
   const L = (en: string, es: string) => (language === "es" ? es : en);
   const qc = useQueryClient();
@@ -25,7 +25,7 @@ export function GiftInviteCard({ workspace }: { workspace: "agent" | "lender" })
   useEffect(() => { setCanShare(typeof navigator.share === "function"); }, []);
   const { data: gifts } = useQuery({ queryKey: ["gift-invites"], queryFn: () => listFn() });
   const create = useMutation({
-    mutationFn: (sendEmail: boolean) => createFn({ data: { name: form.name, email: form.email.trim(), phone: form.phone.trim(), workspace, lang, sendEmail, origin: window.location.origin } }),
+    mutationFn: (sendEmail: boolean) => createFn({ data: { name: form.name, email: form.email.trim(), phone: form.phone.trim(), workspace, orgId: orgId ?? undefined, lang, sendEmail, origin: window.location.origin } }),
     onSuccess: () => { setCopied(false); setForm({ name: "", email: "", phone: "" }); void qc.invalidateQueries({ queryKey: ["gift-invites"] }); },
   });
   const copy = async (text: string) => { await navigator.clipboard.writeText(text); setCopied(true); };
