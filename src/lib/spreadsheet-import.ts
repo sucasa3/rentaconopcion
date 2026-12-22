@@ -36,3 +36,36 @@ export async function fileToCsv(file: FileLike): Promise<string> {
   if (!csv.trim()) throw new Error("That file looks empty");
   return csv;
 }
+
+/** Reads the first worksheet (or a CSV file) into a grid of text cells, exactly as displayed. Blank rows are kept so row numbers match the file. */
+export async function fileToGrid(file: FileLike): Promise<string[][]> {
+  const { parseCsvGrid, decodeText } = await import("./client-import");
+  const buf = await file.arrayBuffer();
+  let grid: string[][];
+  if (isSpreadsheetName(file.name)) {
+    const XLSX = (await import("@/vendor/xlsx/xlsx.mjs")) as any;
+    const wb = XLSX.read(buf, { type: "array" });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    if (!sheet) throw new Error("That workbook has no sheets");
+    const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: "", blankrows: true }) as unknown[][];
+    grid = rows.map((r) => r.map((c) => String(c ?? "").trim()));
+  } else grid = parseCsvGrid(decodeText(buf));
+  if (!grid.some((r) => r.some((c) => c !== ""))) throw new Error("That file looks empty");
+  return grid;
+}
+
+/** Excel template: a Contacts sheet with one clearly marked example row, and bilingual instructions on a second sheet. */
+export async function templateWorkbook(): Promise<ArrayBuffer> {
+  const { TEMPLATE_HEADERS, TEMPLATE_EXAMPLE, TEMPLATE_INSTRUCTIONS } = await import("./client-import");
+  const XLSX = (await import("@/vendor/xlsx/xlsx.mjs")) as any;
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([TEMPLATE_HEADERS, TEMPLATE_EXAMPLE]);
+  // Text cells keep leading zeros in ZIP codes and phone numbers.
+  for (const k of Object.keys(ws)) if (!k.startsWith("!")) { ws[k].t = "s"; ws[k].z = "@"; ws[k].v = String(ws[k].v ?? ""); }
+  ws["!cols"] = TEMPLATE_HEADERS.map(() => ({ wch: 24 }));
+  XLSX.utils.book_append_sheet(wb, ws, "Contacts");
+  const info = XLSX.utils.aoa_to_sheet(TEMPLATE_INSTRUCTIONS);
+  info["!cols"] = [{ wch: 90 }, { wch: 90 }];
+  XLSX.utils.book_append_sheet(wb, info, "Instructions - Instrucciones");
+  return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+}

@@ -173,7 +173,14 @@ function AddAgentClient() {
 
           <div id="upload" className="scroll-mt-20" />
           <BulkClientUpload
-            onCsv={(csv) => ingest.mutate({ csv })}
+            importTo={{ portfolioId: id, workspace: "agent" }}
+            onImported={(r) => {
+              qc.invalidateQueries({ queryKey: ["agent-portfolio", id] });
+              qc.invalidateQueries({ queryKey: ["agent-credits"] });
+              const last = r.batchIds[r.batchIds.length - 1];
+              if (last) setBatchId(last);
+            }}
+            onDone={() => navigate({ to: "/agent/reveal/$id", params: { id } })}
             busy={ingest.isPending}
             title="Add many at once"
           />

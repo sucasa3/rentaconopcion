@@ -1512,6 +1512,8 @@ export const ingestAgentPortfolioCsv = createServerFn({ method: "POST" })
       .object({
         portfolioId: z.string().uuid(),
         csv: z.string().min(1).max(2_000_000),
+        /** Sent by the batched list importer: an exhausted allowance is reported, not thrown. */
+        batched: z.boolean().optional(),
       })
       .parse(i),
   )
@@ -1556,7 +1558,8 @@ export const ingestAgentPortfolioCsv = createServerFn({ method: "POST" })
       return { inserted: 0, skipped: 0, suppressed: 0, remaining: null };
 
     // Never re-create someone who asked to be deleted or opted out.
-    const { partitionSuppressed } = await import("./suppression.server");
+    const suppression = await import("./suppression.server");
+    const partitionSuppressed = data.batched ? suppression.partitionSuppressedBatch : suppression.partitionSuppressed;
     const { allowed: parsed, suppressed: suppressedRows } = await partitionSuppressed(
       supabaseAdmin,
       parsedAll,
@@ -1571,11 +1574,9 @@ export const ingestAgentPortfolioCsv = createServerFn({ method: "POST" })
     // Same property already in this book (full address incl. unit + ZIP) is
     // skipped, so a re-upload never duplicates a profile or a paid lookup.
     const { planAgentIntake, addressKey } = await import("./agent-discovery");
-    const { data: existingRows } = await supabaseAdmin
-      .from("lender_portfolio_clients")
-      .select("address_key, address_line1, city, state, zip")
-      .eq("portfolio_id", data.portfolioId)
-      .is("archived_at", null);
+    // Read the whole book (not just the first page), so a large re-upload never duplicates.
+    const { readBookRows } = await import("./client-import.server");
+    const existingRows = await readBookRows(supabaseAdmin, data.portfolioId, "id, address_key, address_line1, city, state, zip", true);
     const intake = planAgentIntake(parsed as any[], {
       existingKeys: (existingRows ?? []).map(
         (c: any) =>
@@ -1589,6 +1590,9 @@ export const ingestAgentPortfolioCsv = createServerFn({ method: "POST" })
     const duplicates = intake.duplicateProperties;
     if (rows.length === 0 && skipped === 0) {
       return { inserted: 0, skipped: 0, duplicates, suppressed: suppressedRows.length, remaining };
+    }
+    if (rows.length === 0 && data.batched) {
+      return { inserted: 0, skipped, duplicates, suppressed: suppressedRows.length, remaining };
     }
     if (rows.length === 0) {
       throw new Error(

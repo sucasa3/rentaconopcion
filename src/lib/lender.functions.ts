@@ -334,6 +334,8 @@ function maskName(name: string): string {
 const IngestSchema = z.object({
   portfolioId: z.string().uuid(),
   csv: z.string().min(1).max(2_000_000),
+  /** Sent by the batched list importer: opt-outs are checked with grouped lookups. */
+  batched: z.boolean().optional(),
 });
 export const ingestPortfolioCsv = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -366,7 +368,8 @@ export const ingestPortfolioCsv = createServerFn({ method: "POST" })
 
     // Never re-create someone who asked to be deleted or opted out.
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { partitionSuppressed } = await import("./suppression.server");
+    const suppression = await import("./suppression.server");
+    const partitionSuppressed = data.batched ? suppression.partitionSuppressedBatch : suppression.partitionSuppressed;
     const { allowed: rows, suppressed } = await partitionSuppressed(supabaseAdmin, parsedRows, (r) => ({
       email: r.email ?? null,
       street: r.address,

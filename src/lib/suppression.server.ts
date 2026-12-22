@@ -119,6 +119,41 @@ export async function partitionSuppressed<T>(
   return { allowed, suppressed };
 }
 
+/**
+ * Same decision as partitionSuppressed, made with a few grouped lookups instead
+ * of one per row, for batched list imports. Any failed lookup throws, so a row
+ * is never let through unchecked.
+ */
+export async function partitionSuppressedBatch<T>(
+  admin: any,
+  rows: ReadonlyArray<T>,
+  read: (row: T) => SuppressionInput,
+): Promise<{ allowed: T[]; suppressed: T[] }> {
+  const candidates = rows.map((r) => candidateFor(read(r)));
+  const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
+  const lookup = async (col: "email_hmac" | "phone_hmac", values: string[]) => {
+    const hits: any[] = [];
+    for (let i = 0; i < values.length; i += 100) {
+      // eslint-disable-next-line no-await-in-loop
+      const { data, error } = await admin.from("deletion_suppressions")
+        .select("email_hmac, phone_hmac, address_hmac, scope").in(col, values.slice(i, i + 100)).limit(1000);
+      if (error) throw new Error("Suppression lookup failed");
+      hits.push(...(data ?? []));
+    }
+    return hits;
+  };
+  const [byEmail, byPhone] = await Promise.all([
+    lookup("email_hmac", uniq(candidates.map((c) => c.emailHmac))),
+    lookup("phone_hmac", uniq(candidates.map((c) => c.phoneHmac))),
+  ]);
+  // Email-scoped entries block only email sends, never imports (same rule as isSuppressed).
+  const hits = [...byEmail, ...byPhone].filter((r) => (r.scope ?? "all") !== "email");
+  const allowed: T[] = [];
+  const suppressed: T[] = [];
+  rows.forEach((row, i) => (suppressionMatches(hits, candidates[i]!) ? suppressed : allowed).push(row));
+  return { allowed, suppressed };
+}
+
 /** Record a suppression entry. Idempotent on either primary identifier. */
 export async function recordSuppression(
   admin: any,

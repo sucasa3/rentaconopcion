@@ -161,7 +161,18 @@ function PortfolioImport() {
       <GiftInviteCard workspace="lender" />
 
       <div id="csv" className="scroll-mt-20" />
-      <BulkClientUpload onCsv={(csv) => ingest.mutate({ csv })} busy={ingest.isPending} />
+      <BulkClientUpload
+        importTo={{ portfolioId: id, workspace: "lender" }}
+        onStart={() => void track({ data: { action: "lender_full_upload_started" } }).catch(() => undefined)}
+        onImported={(r) => {
+          void track({ data: { action: "lender_full_upload_completed" } }).catch(() => undefined);
+          qc.invalidateQueries({ queryKey: ["lender-portfolio", id] });
+          const last = r.batchIds[r.batchIds.length - 1];
+          if (last) setBatchId(last);
+        }}
+        onDone={() => navigate({ to: "/lender/portfolio/$id", params: { id } })}
+        busy={ingest.isPending}
+      />
       <UploadResultsHistory bookId={id} onSelect={setBatchId} />
       {batchId && <UploadResultsPanel batchId={batchId} onDone={() => navigate({ to: "/lender/portfolio/$id", params: { id } })} />}
     </div>
