@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { addPortfolioClient, ingestPortfolioCsv } from "@/lib/lender.functions";
 import { UserPlus } from "lucide-react";
 import { BulkClientUpload } from "@/components/bulk-client-upload";
+import { GiftInviteCard } from "@/components/gift-invite-card";
 import { recordAuthenticatedAgentEvent } from "@/lib/agent-funnel.functions";
 import { useLanguage } from "@/lib/i18n";
 import { getBusinessOverview } from "@/lib/business.functions";
@@ -156,6 +157,8 @@ function PortfolioImport() {
           <UserPlus className="h-3 w-3" /> {add.isPending || ingest.isPending ? L("Adding…", "Agregando…") : mode === "contact_only" ? L("Save contact", "Guardar contacto") : L("Add client", "Agregar cliente")}
         </button>
       </div>
+
+      <GiftInviteCard portfolioId={id} />
 
       <div id="csv" className="scroll-mt-20" />
       <BulkClientUpload onCsv={(csv) => ingest.mutate({ csv })} busy={ingest.isPending} />

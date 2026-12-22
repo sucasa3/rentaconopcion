@@ -3,7 +3,7 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { claimStatus } from "./homeowner-claim";
-import { createClaimLinkHandler } from "./homeowner-claim-create";
+import { createClaimLinkHandler, createGiftLinkHandler, listGiftLinksHandler } from "./homeowner-claim-create";
 
 /** Agent: create (or reuse) a claim link for a client in a book they can see. Never sends anything. */
 export const createClaimLink = createServerFn({ method: "POST" })
@@ -52,9 +52,31 @@ export const claimHomeowner = createServerFn({ method: "POST" })
     homeCorrect: z.boolean(),
     correctedAddress: z.string().trim().max(300).optional(),
     connect: z.enum(["accept", "decline"]).optional(),
+    address: z.object({
+      street: z.string().trim().max(240), city: z.string().trim().max(120),
+      state: z.string().trim().max(40), zip: z.string().trim().max(20),
+    }).optional(),
   }).parse(i))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { claimHome } = await import("./homeowner-claim.server");
     return claimHome(supabaseAdmin, context.userId, data);
   });
+
+/** Professional: gift link from a name plus an email or mobile number. Never sends anything. */
+export const createGiftInvite = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({
+    portfolioId: z.string().uuid(),
+    name: z.string().trim().min(1).max(160),
+    email: z.string().trim().email().max(200).optional().or(z.literal("")),
+    phone: z.string().trim().max(40).optional(),
+    origin: z.string().max(200).optional(),
+  }).parse(i))
+  .handler(async ({ data, context }) => createGiftLinkHandler({ data, context, requestUrl: getRequest().url }));
+
+/** Professional: their own gift links for one book. */
+export const listGiftInvites = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: { portfolioId: string }) => z.object({ portfolioId: z.string().uuid() }).parse(i))
+  .handler(async ({ data, context }) => listGiftLinksHandler({ data, context }));

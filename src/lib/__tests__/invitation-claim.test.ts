@@ -6,10 +6,13 @@ process.env["SITE_URL"] = "https://sucasa.com";
 const optedOut = new Set<string>();
 vi.mock("../suppression.server", () => ({ isSuppressed: async (_a: unknown, i: { email?: string }) => optedOut.has(i.email ?? "") }));
 vi.mock("../campaigns-run.server", () => ({ MONTHLY_CAP: 2 }));
+const bookFull = { value: false };
+vi.mock("../capacity.server", () => ({ assertCapacityForPortfolio: async () => { if (bookFull.value) throw new Error("full"); } }));
 
 import { createCampaignClaimLink, invitationStepFor } from "../invitation-campaign.server";
 import { claimAddress, claimHome, claimPreview } from "../homeowner-claim.server";
 import { signTypedInviteToken } from "../invite-token.server";
+import { giftTokenSubject, normalizeGiftPhone } from "../homeowner-claim";
 
 type Row = Record<string, any>;
 function fakeAdmin(tables: Record<string, Row[]>, users: Record<string, { email: string; confirmed: boolean }>) {
@@ -198,5 +201,78 @@ describe("send eligibility (mocked storage, decides only)", () => {
     db.tables["invitation_households"]![0]!["claimed_at"] = recent(1);
     expect((await invitationStepFor(db, "h-ana")).reason).toBe("claimed");
     expect(db.writes).toEqual([]);
+  });
+});
+
+describe("gift links: name plus email or phone, address on arrival (mocked storage)", () => {
+  const HOME = { street: "5 Gift Ct", city: "Atlanta", state: "ga", zip: "30303" };
+  const gift = (o: { email?: string; phone?: string }) => {
+    const row = { id: `gift-${db.tables["homeowner_gift_invites"]?.length ?? 0}`, portfolio_id: "book-1", org_id: AGENT_ORG, created_by: "sender", recipient_name: "Ana Test", email: o.email ?? null, phone: o.phone ?? null, nonce: "n1", expires_at: new Date(Date.now() + 864e5).toISOString(), revoked_at: null, claimed_at: null, claimed_by: null, connection_outcome: null, client_id: null };
+    (db.tables["homeowner_gift_invites"] ??= []).push(row);
+    db.tables["profiles"]!.push({ id: "sender", full_name: "Neil Terc" }, { id: "ana", address: null }, { id: "stranger", address: null });
+    return signTypedInviteToken({ invitationId: row.id, context: "gift_claim", email: giftTokenSubject(row), nonce: "n1" });
+  };
+  beforeEach(() => { bookFull.value = false; });
+
+  it("accepts a 10-digit mobile number and rejects anything else", () => {
+    expect(normalizeGiftPhone("(404) 555-0100")).toBe("4045550100");
+    expect(normalizeGiftPhone("+1 404 555 0100")).toBe("4045550100");
+    expect(normalizeGiftPhone("555-0100")).toBeNull();
+  });
+
+  it("a phone-only link shows no email, asks for an address and is claimed once by one verified account", async () => {
+    const t = gift({ phone: "4045550100" });
+    expect(await claimPreview(db, t)).toMatchObject({ ok: true, firstName: "Ana", agentName: "Neil Terc", email: null, maskedEmail: null, needsAddress: true, connectable: true });
+    expect(await claimHome(db, "unverified", { token: t, homeCorrect: true, address: HOME, connect: "accept" })).toEqual({ ok: false, reason: "email_mismatch" });
+    expect(await claimHome(db, "ana", { token: t, homeCorrect: true, connect: "accept" })).toEqual({ ok: false, reason: "need_address" });
+    expect(await claimHome(db, "ana", { token: t, homeCorrect: true, address: { ...HOME, city: "", state: "", zip: "" }, connect: "accept" })).toEqual({ ok: false, reason: "need_address" });
+    expect(db.tables["homeowner_gift_invites"]![0]!["claimed_at"]).toBeNull();
+    expect(await claimHome(db, "ana", { token: t, homeCorrect: true, address: HOME, connect: "accept" })).toEqual({ ok: true, outcome: "accepted", homeConfirmed: true });
+    expect(await claimHome(db, "stranger", { token: t, homeCorrect: true, address: HOME, connect: "accept" })).toEqual({ ok: false, reason: "already_claimed" });
+    expect(db.tables["lender_portfolio_clients"]!.filter((c) => c["portfolio_id"] === "book-1")).toHaveLength(1);
+  });
+
+  it("connecting saves the address to the homeowner and adds one contact card with it to the sender's book", async () => {
+    const t = gift({ phone: "4045550100" });
+    await claimHome(db, "ana", { token: t, homeCorrect: true, address: HOME, connect: "accept" });
+    expect(db.tables["profiles"]!.find((p) => p["id"] === "ana")).toMatchObject({ address: "5 Gift Ct", city: "Atlanta", state: "GA", zip: "30303" });
+    expect(db.tables["home_profiles"]![0]).toMatchObject({ user_id: "ana", address: "5 Gift Ct, Atlanta, GA 30303" });
+    const card = db.tables["lender_portfolio_clients"]!.find((c) => c["portfolio_id"] === "book-1")!;
+    expect(card).toMatchObject({ client_name: "Ana Test", client_email: "ana@example.invalid", client_phone: "4045550100", address_line1: "5 Gift Ct", zip: "30303", homeowner_id: "ana" });
+    expect(db.tables["homeowner_gift_invites"]![0]).toMatchObject({ claimed_by: "ana", connection_outcome: "accepted", client_id: card["id"] });
+  });
+
+  it("declining keeps the address out of the sender's book", async () => {
+    const t = gift({ phone: "4045550100" });
+    expect(await claimHome(db, "ana", { token: t, homeCorrect: true, address: HOME, connect: "decline" })).toEqual({ ok: true, outcome: "declined", homeConfirmed: true });
+    expect(db.tables["lender_portfolio_clients"]!.filter((c) => c["portfolio_id"] === "book-1")).toHaveLength(0);
+    expect(db.tables["homeowner_gift_invites"]![0]).toMatchObject({ connection_outcome: "declined", client_id: null });
+    expect(db.tables["profiles"]!.find((p) => p["id"] === "ana")!["address"]).toBe("5 Gift Ct");
+  });
+
+  it("an email gift link works only for that verified email", async () => {
+    const t = gift({ email: "ana@example.invalid" });
+    expect(await claimPreview(db, t)).toMatchObject({ ok: true, email: "ana@example.invalid", needsAddress: true });
+    expect(await claimHome(db, "stranger", { token: t, homeCorrect: true, address: HOME, connect: "accept" })).toEqual({ ok: false, reason: "email_mismatch" });
+    expect(await claimHome(db, "ana", { token: t, homeCorrect: true, address: HOME, connect: "accept" })).toMatchObject({ ok: true, outcome: "accepted" });
+  });
+
+  it("a full book keeps the connection but adds no card, and an existing home is never replaced", async () => {
+    const t = gift({ phone: "4045550100" });
+    bookFull.value = true;
+    db.tables["profiles"]!.find((p) => p["id"] === "ana")!["address"] = "1 Existing Home";
+    expect(await claimHome(db, "ana", { token: t, homeCorrect: true, address: HOME, connect: "accept" })).toMatchObject({ ok: true, outcome: "accepted" });
+    expect(db.tables["lender_portfolio_clients"]!.filter((c) => c["portfolio_id"] === "book-1")).toHaveLength(0);
+    expect(db.tables["homeowner_gift_invites"]![0]).toMatchObject({ connection_outcome: "accepted", client_id: null });
+    expect(db.tables["profiles"]!.find((p) => p["id"] === "ana")!["address"]).toBe("1 Existing Home");
+  });
+
+  it("a gift link cannot be replayed as another kind of link, and a replaced link stops working", async () => {
+    const t = gift({ phone: "4045550100" });
+    const row = db.tables["homeowner_gift_invites"]![0]!;
+    const forged = signTypedInviteToken({ invitationId: row["id"], context: "homeowner_claim", email: giftTokenSubject(row as any), nonce: "n1" });
+    expect(await claimPreview(db, forged)).toEqual({ ok: false, reason: "invalid" });
+    row["revoked_at"] = new Date().toISOString();
+    expect(await claimPreview(db, t)).toEqual({ ok: false, reason: "replaced" });
   });
 });

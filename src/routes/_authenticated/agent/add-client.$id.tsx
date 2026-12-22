@@ -7,6 +7,7 @@ import { ArrowLeft, UserPlus } from "lucide-react";
 import { BusinessShell } from "@/components/business-shell";
 import { addAgentPortfolioClient, ingestAgentPortfolioCsv } from "@/lib/agent.functions";
 import { BulkClientUpload } from "@/components/bulk-client-upload";
+import { GiftInviteCard } from "@/components/gift-invite-card";
 import { UploadResultsPanel } from "@/components/upload-results-panel";
 import { UploadResultsHistory } from "@/components/upload-results-history";
 import { singleContactCsv, singleContactMode } from "@/lib/single-contact";
@@ -167,6 +168,8 @@ function AddAgentClient() {
               </button>
             </div>
           </div>
+
+          <GiftInviteCard portfolioId={id} />
 
           <div id="upload" className="scroll-mt-20" />
           <BulkClientUpload

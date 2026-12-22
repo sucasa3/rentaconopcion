@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { Loader2 } from "lucide-react";
@@ -10,6 +10,9 @@ import { SiteHeader, SiteFooter } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { claimHomeowner, getClaimAddress, getClaimPreview } from "@/lib/homeowner-claim.functions";
+import { AddressAutocomplete, type AddressValue } from "@/components/address-autocomplete";
+import { EMPTY_ADDRESS, isCompleteAddress, parseAddressLine } from "@/lib/pending-home";
+import { HOME_INTEL_QUERY_KEY } from "@/hooks/use-home-intel";
 
 export const Route = createFileRoute("/claim")({
   validateSearch: z.object({ t: z.string().optional() }),
@@ -33,7 +36,7 @@ const REASONS: Record<string, string> = {
   invalid: "This link isn't valid.",
   email_mismatch: "You're signed in with a different email than this invitation. Sign out and use the invited email.",
   already_claimed: "This home record was already claimed by another account.",
-  need_address: "Please enter the correct address.",
+  need_address: "Please enter your street address with a city and state, or a ZIP code.",
 };
 
 function ClaimPage() {
@@ -46,6 +49,12 @@ function ClaimPage() {
   const [corrected, setCorrected] = useState("");
   const [connect, setConnect] = useState<"accept" | "decline" | null>(null);
   const [sent, setSent] = useState(false);
+  const [home, setHome] = useState<AddressValue>(EMPTY_ADDRESS);
+  const [signInEmail, setSignInEmail] = useState("");
+  const queryClient = useQueryClient();
+  // A full line pasted into the street field is split; otherwise the explicit fields win.
+  const typedHome = parseAddressLine(home.street);
+  const giftHome = home.city || home.zip || !typedHome.city ? home : typedHome;
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setUserEmail(data.user?.email ?? null));
@@ -65,8 +74,12 @@ function ClaimPage() {
   });
 
   const claim = useMutation({
-    mutationFn: () => claimFn({ data: { token: token!, homeCorrect: homeCorrect!, ...(corrected ? { correctedAddress: corrected } : {}), ...(connect ? { connect } : {}) } }),
-    onSuccess: (r) => { if (r.ok) { if (r.homeConfirmed) navigate({ to: "/dashboard" }); else navigate({ to: "/home-care", search: { onboarding: "review" } }); } },
+    mutationFn: () => claimFn({ data: data?.ok && data.needsAddress
+      ? { token: token!, homeCorrect: true, address: giftHome, ...(connect ? { connect } : {}) }
+      : { token: token!, homeCorrect: homeCorrect!, ...(corrected ? { correctedAddress: corrected } : {}), ...(connect ? { connect } : {}) } }),
+    onSuccess: (r) => { if (r.ok) {
+      // Home asks for records for the address just saved, never an earlier answer.
+      queryClient.removeQueries({ queryKey: HOME_INTEL_QUERY_KEY }); if (r.homeConfirmed) navigate({ to: "/dashboard" }); else navigate({ to: "/home-care", search: { onboarding: "review" } }); } },
   });
 
   const here = typeof window !== "undefined" ? window.location.href : "";
@@ -84,16 +97,49 @@ function ClaimPage() {
     body = (
       <div className="space-y-4">
         <h1 className="text-2xl font-semibold">Hi {data.firstName}, claim your Home Record</h1>
-        <p className="text-muted-foreground">{data.agentName} prepared a free Home Record for you. Sign in with {data.maskedEmail} to continue.</p>
-        {sent ? <p className="text-sm">Check your email for a sign-in link.</p> : (
-          <Button className="w-full" onClick={() => sendLink(data.email)}>Email me a sign-in link</Button>
+        {data.email ? (
+          <p className="text-muted-foreground">{data.agentName} prepared a free Home Record for you. Sign in with {data.maskedEmail} to continue.</p>
+        ) : (
+          <p className="text-muted-foreground">{data.agentName} prepared a free SuCasa Home Record for you. Enter your email to get a sign-in link and continue.</p>
+        )}
+        {sent ? <p className="text-sm">Check your email for a sign-in link.</p> : data.email ? (
+          <Button className="w-full" onClick={() => sendLink(data.email!)}>Email me a sign-in link</Button>
+        ) : (
+          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (/^\S+@\S+\.\S+$/.test(signInEmail.trim())) void sendLink(signInEmail.trim()); }}>
+            <Input type="email" autoComplete="email" aria-label="Your email" placeholder="Your email" value={signInEmail} onChange={(e) => setSignInEmail(e.target.value)} />
+            <Button type="submit" className="w-full">Email me a sign-in link</Button>
+          </form>
         )}
         <Button variant="outline" className="w-full" onClick={() => { sessionStorage.setItem("sucasa.claim_return", here); lovable.auth.signInWithOAuth("google", { redirect_uri: here }); }}>Continue with Google</Button>
       </div>
     );
   } else if (!addr) body = <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />;
   else if (!addr.ok) body = <p>{REASONS[addr.reason ?? "invalid"] ?? REASONS.invalid}</p>;
-  else {
+  else if (data.needsAddress) {
+    const ready = isCompleteAddress(giftHome) && connect !== null;
+    body = (
+      <div className="space-y-6 text-left">
+        <div className="space-y-2">
+          <h1 className="text-2xl font-semibold">Hi {data.firstName}, {data.agentName} prepared a free SuCasa Home Record for you</h1>
+          <p className="text-muted-foreground">Enter your home address to unlock your Home Record.</p>
+        </div>
+        <AddressAutocomplete value={home} onChange={setHome} autoFocus />
+        <div className="space-y-2">
+          <p className="font-medium">Connect with {data.agentName}?</p>
+          <p className="text-sm text-muted-foreground">Connecting lets {data.agentName} see your Home Record, including this address. You can choose not to.</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant={connect === "accept" ? "default" : "outline"} onClick={() => setConnect("accept")}>Connect</Button>
+            <Button variant={connect === "decline" ? "default" : "outline"} onClick={() => setConnect("decline")}>Not now</Button>
+          </div>
+        </div>
+        {claim.data && !claim.data.ok && <p role="alert" className="text-sm text-destructive">{REASONS[claim.data.reason ?? "invalid"] ?? REASONS.invalid}</p>}
+        <Button className="w-full" disabled={!ready || claim.isPending} onClick={() => claim.mutate()}>
+          {claim.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Unlock my Home Record"}
+        </Button>
+        <p className="text-xs text-muted-foreground">Signed in as {userEmail}</p>
+      </div>
+    );
+  } else {
     const ready = homeCorrect !== null && (connect !== null || !data.connectable) && (homeCorrect || corrected.trim().length > 4);
     body = (
       <div className="space-y-6">

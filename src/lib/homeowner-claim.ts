@@ -31,3 +31,15 @@ export function claimStatus(r: ClaimRow, now = Date.now()) {
     claimedAt: r.claimed_at,
   };
 }
+
+/** Ten-digit US mobile number, or null when it is not one. */
+export function normalizeGiftPhone(raw: string | null | undefined): string | null {
+  let d = (raw ?? "").replace(/\D/g, "");
+  if (d.length === 11 && d.startsWith("1")) d = d.slice(1);
+  return d.length === 10 ? d : null;
+}
+
+/** What a gift link's signature is bound to: the invited email, else the phone. */
+export function giftTokenSubject(i: { email: string | null; phone: string | null }): string {
+  return (i.email ?? `tel:${i.phone ?? ""}`).trim().toLowerCase();
+}

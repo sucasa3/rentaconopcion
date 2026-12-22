@@ -3671,6 +3671,76 @@ export type Database = {
         }
         Relationships: []
       }
+      homeowner_gift_invites: {
+        Row: {
+          claimed_at: string | null
+          claimed_by: string | null
+          client_id: string | null
+          connection_outcome: string | null
+          created_at: string
+          created_by: string
+          email: string | null
+          expires_at: string
+          id: string
+          nonce: string
+          org_id: string
+          phone: string | null
+          portfolio_id: string
+          recipient_name: string
+          revoked_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_at?: string | null
+          claimed_by?: string | null
+          client_id?: string | null
+          connection_outcome?: string | null
+          created_at?: string
+          created_by: string
+          email?: string | null
+          expires_at: string
+          id?: string
+          nonce: string
+          org_id: string
+          phone?: string | null
+          portfolio_id: string
+          recipient_name: string
+          revoked_at?: string | null
+        }
+        Update: {
+          claimed_at?: string | null
+          claimed_by?: string | null
+          client_id?: string | null
+          connection_outcome?: string | null
+          created_at?: string
+          created_by?: string
+          email?: string | null
+          expires_at?: string
+          id?: string
+          nonce?: string
+          org_id?: string
+          phone?: string | null
+          portfolio_id?: string
+          recipient_name?: string
+          revoked_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "homeowner_gift_invites_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "lender_portfolio_clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "homeowner_gift_invites_portfolio_id_fkey"
+            columns: ["portfolio_id"]
+            isOneToOne: false
+            referencedRelation: "lender_portfolios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       homeowner_intents: {
         Row: {
           confidence: number

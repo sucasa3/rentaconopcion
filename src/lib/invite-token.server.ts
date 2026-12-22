@@ -115,13 +115,15 @@ export type InvitationContext =
   | "agent_invites_professional"
   | "homeowner_introduction"
   | "homeowner_claim"
-  | "campaign_claim";
+  | "campaign_claim"
+  | "gift_claim";
 
 const SUPPORTED_CONTEXTS = new Set<string>([
   "agent_invites_professional",
   "homeowner_introduction",
   "homeowner_claim",
   "campaign_claim",
+  "gift_claim",
 ]);
 
 export interface TypedInviteClaims {
