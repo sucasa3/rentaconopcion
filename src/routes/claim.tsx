@@ -13,6 +13,7 @@ import { claimHomeowner, getClaimAddress, getClaimPreview } from "@/lib/homeowne
 import { AddressAutocomplete, type AddressValue } from "@/components/address-autocomplete";
 import { EMPTY_ADDRESS, isCompleteAddress, parseAddressLine } from "@/lib/pending-home";
 import { HOME_INTEL_QUERY_KEY } from "@/hooks/use-home-intel";
+import { HomeownerDashboardPreview } from "@/components/homeowner-dashboard-preview";
 
 export const Route = createFileRoute("/claim")({
   validateSearch: z.object({ t: z.string().optional() }),
@@ -102,6 +103,7 @@ function ClaimPage() {
         ) : (
           <p className="text-muted-foreground">{data.agentName} prepared a free SuCasa Home Record for you. Enter your email to get a sign-in link and continue.</p>
         )}
+        <HomeownerDashboardPreview eager />
         {sent ? <p className="text-sm">Check your email for a sign-in link.</p> : data.email ? (
           <Button className="w-full" onClick={() => sendLink(data.email!)}>Email me a sign-in link</Button>
         ) : (

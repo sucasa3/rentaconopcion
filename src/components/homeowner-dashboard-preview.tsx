@@ -17,7 +17,7 @@ const EQUITY_PCT = Math.round((EQUITY / SAMPLE.value) * 100);
  * ring component as the real dashboard, with fixed fictional figures. It reads
  * no account, makes no request and links nowhere.
  */
-export function HomeownerDashboardPreview({ className = "" }: { className?: string }) {
+export function HomeownerDashboardPreview({ className = "", eager = false }: { className?: string; eager?: boolean }) {
   const { t, language } = useLanguage();
   const ref = useRef<HTMLElement>(null);
   const [seen, setSeen] = useState(false);
@@ -58,7 +58,7 @@ export function HomeownerDashboardPreview({ className = "" }: { className?: stri
       className={`mx-auto w-full max-w-[340px] overflow-hidden rounded-[2rem] border border-border bg-card text-left shadow-elevated ${className}`}
     >
       <div className="relative h-40 overflow-hidden">
-        <img src={heroPhoto.url} alt={t("pub.home.demo_photo_alt")} width={1920} height={1200} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+        <img src={heroPhoto.url} alt={t("pub.home.demo_photo_alt")} width={1920} height={1200} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : "auto"} className="absolute inset-0 h-full w-full object-cover" />
         <div className="home-photo-vignette absolute inset-0" aria-hidden />
         <span className="absolute right-3 top-3 block rounded-full bg-card p-1 shadow-elevated">
           <ProgressRing value={share(SAMPLE.score)} stroke={8} className="w-[72px] text-ring-score">
