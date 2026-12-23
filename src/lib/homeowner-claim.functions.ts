@@ -82,3 +82,11 @@ export const createGiftInvite = createServerFn({ method: "POST" })
 export const listGiftInvites = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => listGiftLinksHandler({ context }));
+
+/** Public: turn a short /g/<code> gift link into the claim token it opens. */
+export const resolveGiftLink = createServerFn({ method: "POST" })
+  .inputValidator((i: unknown) => z.object({ code: z.string().trim().min(4).max(24) }).parse(i))
+  .handler(async ({ data }) => {
+    const { resolveGiftCodeHandler } = await import("./gift-link.server");
+    return resolveGiftCodeHandler(data);
+  });

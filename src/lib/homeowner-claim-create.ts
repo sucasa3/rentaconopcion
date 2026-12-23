@@ -1,10 +1,16 @@
 import { resolveInviteOrigin } from "./invite-origin";
-import { claimMessages, claimStatus, giftTokenSubject, normalizeGiftPhone } from "./homeowner-claim";
+import { claimMessages, claimStatus, normalizeGiftPhone } from "./homeowner-claim";
 
 const TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
 function origin(requestUrl: string, clientOrigin?: string): string {
   return resolveInviteOrigin(requestUrl, clientOrigin, process.env["SITE_URL"] ?? "https://sucasa.com");
+}
+
+/** URL-safe short code for /g/<code> gift links: no look-alike characters. */
+const CODE_ALPHABET = Array.from("abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789");
+function makeShortCode(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => CODE_ALPHABET[b % CODE_ALPHABET.length] ?? "x").join("");
 }
 
 /** Create or replace a homeowner claim link. Never sends anything. */
@@ -74,21 +80,28 @@ export async function createGiftLinkHandler({ data, context, requestUrl }: {
   const { isSuppressed } = await import("./suppression.server");
   if (await isSuppressed(admin, { email, phone, street: null, zip: null }))
     throw new Error("This person opted out. An invitation can't be created.");
-  const { signTypedInviteToken } = await import("./invite-token.server");
-  const { randomUUID } = await import("crypto");
+  const { randomUUID, randomBytes } = await import("crypto");
   // Only the newest unclaimed link for the same person works.
   const earlier = admin.from(GIFTS).update({ revoked_at: new Date().toISOString() })
     .eq("created_by", context.userId).is("claimed_at", null).is("revoked_at", null);
   await (email ? earlier.eq("email", email) : earlier.eq("phone", phone));
   const nonce = randomUUID();
   const expires = new Date(Date.now() + TTL_MS);
-  const { data: row, error } = await admin.from(GIFTS).insert({
-    portfolio_id: book.id, org_id: book.lender_org_id, created_by: context.userId,
-    recipient_name: data.name.trim(), email, phone, nonce, expires_at: expires.toISOString(),
-  }).select("id").single();
-  if (error || !row) throw new Error("Couldn't create the link.");
-  const token = signTypedInviteToken({ invitationId: row.id, context: "gift_claim", email: giftTokenSubject({ email, phone }), nonce, ttlMs: TTL_MS });
-  const url = `${origin(requestUrl, data.origin)}/claim?t=${encodeURIComponent(token)}`;
+  // The link is just a short code: the claim screen re-reads the invitation, so
+  // a revoked, replaced, claimed or expired gift still opens nothing.
+  let code = makeShortCode(randomBytes(10));
+  let row: { id: string } | null = null;
+  for (let attempt = 0; attempt < 3 && !row; attempt++) {
+    if (attempt > 0) code = makeShortCode(randomBytes(10));
+    const { data: inserted, error } = await admin.from(GIFTS).insert({
+      portfolio_id: book.id, org_id: book.lender_org_id, created_by: context.userId,
+      recipient_name: data.name.trim(), email, phone, nonce, expires_at: expires.toISOString(),
+      short_code: code,
+    }).select("id").single();
+    if (!error && inserted) row = inserted;
+  }
+  if (!row) throw new Error("Couldn't create the link.");
+  const url = `${origin(requestUrl, data.origin)}/g/${code}`;
   const { data: prof } = await admin.from("profiles").select("full_name, email").eq("id", context.userId).maybeSingle();
   const senderName = (prof?.full_name ?? "").toString();
   const firstName = data.name.trim().split(" ")[0] ?? "";

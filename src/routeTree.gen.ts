@@ -50,6 +50,7 @@ import { Route as AgentsDeckRouteImport } from './routes/agents.deck'
 import { Route as AgentsPricingRouteImport } from './routes/agents.pricing'
 import { Route as AuthContinueRouteImport } from './routes/auth_.continue'
 import { Route as ChristmasGiftThankYouRouteImport } from './routes/christmas-gift_.thank-you'
+import { Route as GCodeRouteImport } from './routes/g.$code'
 import { Route as LendersIndexRouteImport } from './routes/lenders.index'
 import { Route as LendersDeckRouteImport } from './routes/lenders.deck'
 import { Route as LendersOfferRouteImport } from './routes/lenders.offer'
@@ -307,6 +308,11 @@ const AuthContinueRoute = AuthContinueRouteImport.update({
 const ChristmasGiftThankYouRoute = ChristmasGiftThankYouRouteImport.update({
   id: '/christmas-gift_/thank-you',
   path: '/christmas-gift/thank-you',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GCodeRoute = GCodeRouteImport.update({
+  id: '/g/$code',
+  path: '/g/$code',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LendersIndexRoute = LendersIndexRouteImport.update({
@@ -627,6 +633,7 @@ export interface FileRoutesByFullPath {
   '/agents/pricing': typeof AgentsPricingRoute
   '/auth/continue': typeof AuthContinueRoute
   '/christmas-gift/thank-you': typeof ChristmasGiftThankYouRoute
+  '/g/$code': typeof GCodeRoute
   '/lenders/deck': typeof LendersDeckRoute
   '/lenders/offer': typeof LendersOfferRoute
   '/lenders/pricing': typeof LendersPricingRoute
@@ -715,6 +722,7 @@ export interface FileRoutesByTo {
   '/agents/pricing': typeof AgentsPricingRoute
   '/auth/continue': typeof AuthContinueRoute
   '/christmas-gift/thank-you': typeof ChristmasGiftThankYouRoute
+  '/g/$code': typeof GCodeRoute
   '/lenders/deck': typeof LendersDeckRoute
   '/lenders/offer': typeof LendersOfferRoute
   '/lenders/pricing': typeof LendersPricingRoute
@@ -808,6 +816,7 @@ export interface FileRoutesById {
   '/agents/pricing': typeof AgentsPricingRoute
   '/auth_/continue': typeof AuthContinueRoute
   '/christmas-gift_/thank-you': typeof ChristmasGiftThankYouRoute
+  '/g/$code': typeof GCodeRoute
   '/lenders/deck': typeof LendersDeckRoute
   '/lenders/offer': typeof LendersOfferRoute
   '/lenders/pricing': typeof LendersPricingRoute
@@ -902,6 +911,7 @@ export interface FileRouteTypes {
     | '/agents/pricing'
     | '/auth/continue'
     | '/christmas-gift/thank-you'
+    | '/g/$code'
     | '/lenders/deck'
     | '/lenders/offer'
     | '/lenders/pricing'
@@ -990,6 +1000,7 @@ export interface FileRouteTypes {
     | '/agents/pricing'
     | '/auth/continue'
     | '/christmas-gift/thank-you'
+    | '/g/$code'
     | '/lenders/deck'
     | '/lenders/offer'
     | '/lenders/pricing'
@@ -1082,6 +1093,7 @@ export interface FileRouteTypes {
     | '/agents/pricing'
     | '/auth_/continue'
     | '/christmas-gift_/thank-you'
+    | '/g/$code'
     | '/lenders/deck'
     | '/lenders/offer'
     | '/lenders/pricing'
@@ -1160,6 +1172,7 @@ export interface RootRouteChildren {
   TeamInviteRoute: typeof TeamInviteRoute
   AuthContinueRoute: typeof AuthContinueRoute
   ChristmasGiftThankYouRoute: typeof ChristmasGiftThankYouRoute
+  GCodeRoute: typeof GCodeRoute
   ApiPostCallTranscribeRoute: typeof ApiPostCallTranscribeRoute
   ApiPublicUnsubscribeRoute: typeof ApiPublicUnsubscribeRoute
   ApiPublicCampaignsTickRoute: typeof ApiPublicCampaignsTickRoute
@@ -1466,6 +1479,13 @@ declare module '@tanstack/react-router' {
       path: '/christmas-gift/thank-you'
       fullPath: '/christmas-gift/thank-you'
       preLoaderRoute: typeof ChristmasGiftThankYouRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/g/$code': {
+      id: '/g/$code'
+      path: '/g/$code'
+      fullPath: '/g/$code'
+      preLoaderRoute: typeof GCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/lenders/': {
@@ -2015,6 +2035,7 @@ const rootRouteChildren: RootRouteChildren = {
   TeamInviteRoute: TeamInviteRoute,
   AuthContinueRoute: AuthContinueRoute,
   ChristmasGiftThankYouRoute: ChristmasGiftThankYouRoute,
+  GCodeRoute: GCodeRoute,
   ApiPostCallTranscribeRoute: ApiPostCallTranscribeRoute,
   ApiPublicUnsubscribeRoute: ApiPublicUnsubscribeRoute,
   ApiPublicCampaignsTickRoute: ApiPublicCampaignsTickRoute,

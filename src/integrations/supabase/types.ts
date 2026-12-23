@@ -3688,6 +3688,7 @@ export type Database = {
           portfolio_id: string
           recipient_name: string
           revoked_at: string | null
+          short_code: string | null
         }
         ComputedFields: never
         Insert: {
@@ -3706,6 +3707,7 @@ export type Database = {
           portfolio_id: string
           recipient_name: string
           revoked_at?: string | null
+          short_code?: string | null
         }
         Update: {
           claimed_at?: string | null
@@ -3723,6 +3725,7 @@ export type Database = {
           portfolio_id?: string
           recipient_name?: string
           revoked_at?: string | null
+          short_code?: string | null
         }
         Relationships: [
           {

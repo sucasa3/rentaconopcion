@@ -28,6 +28,8 @@ vi.mock("../email-templates/send-email", () => ({ sendTemplateEmail: async (_t: 
 process.env["INVITE_TOKEN_SECRET"] = "test-secret-for-gift-links";
 
 import { createGiftLinkHandler, listGiftLinksHandler } from "../homeowner-claim-create";
+import { verifyTypedInviteToken } from "../invite-token.server";
+import { resolveGiftCodeHandler } from "../gift-link.server";
 const call = (userId: string, data: Row) => createGiftLinkHandler({ data: { name: "Ana Test", ...data } as any, context: { userId }, requestUrl: "https://sucasa.com/_serverFn/x" });
 
 describe("gift invitations from the sender's own book (mocked storage and delivery)", () => {
@@ -43,7 +45,8 @@ describe("gift invitations from the sender's own book (mocked storage and delive
 
   it("needs only a name and a phone: the owner's own book is created, another member's book is never used, and nothing joins the book or is sent", async () => {
     const r = await call("owner", { phone: "(404) 555-0100", workspace: "agent" });
-    expect(r.url).toContain("https://sucasa.com/claim?t=");
+    expect(r.url).toMatch(/^https:\/\/sucasa\.com\/g\/[A-Za-z0-9]{10}$/);
+    expect(state.tables["homeowner_gift_invites"]![0]!["short_code"]).toBe(r.url.slice("https://sucasa.com/g/".length));
     expect(r).toMatchObject({ emailed: null, phone: "4045550100" });
     const invite = state.tables["homeowner_gift_invites"]![0]!;
     const own = state.tables["lender_portfolios"]!.find((b) => b["assigned_user_id"] === "owner")!;
@@ -73,8 +76,7 @@ describe("gift invitations from the sender's own book (mocked storage and delive
     expect(rows[1]!["revoked_at"] ?? null).toBeNull();
   });
 
-  it("creates nothing for an opted-out recipient or for an account without a workspace", async () => {
-    state.optedOut.add("ana@example.invalid");
+  it("creates nothing for an opted-out recipient or for an account without a workspace", async () => {    state.optedOut.add("ana@example.invalid");
     await expect(call("owner", { email: "ana@example.invalid", sendEmail: true })).rejects.toThrow("opted out");
     await expect(call("stranger", { phone: "4045550100" })).rejects.toThrow("workspace");
     expect(state.tables["homeowner_gift_invites"] ?? []).toHaveLength(0);
