@@ -12,6 +12,7 @@ import { classifyLienStatus, type LienStatus } from "./mortgage-position";
 export interface MortgageRecord {
   lender: string | null;
   amount: number | null;
+  currentEstimatedBalance?: number | null;
   loanType: string | null;
   termYears: number | null;
   recordingDate: string | null;
@@ -135,6 +136,7 @@ export interface NormalizedBatchdataProperty {
     /** Shared mortgage-position classification (see mortgage-position.ts). */
     lienStatus: LienStatus;
     ltv: number | null;
+    ltvSource?: "valuation" | null;
     equityPercent: number | null;
     estimatedPayment: number | null;
     maturityDate: string | null;
@@ -265,6 +267,8 @@ export function normalizeBatchdataProperty(raw: unknown): NormalizedBatchdataPro
   // --- Valuation & mortgage ----------------------------------------------
   const estimate = num(pick(p, "valuation.estimatedValue", "valuation.value", "avm.value", "estimatedValue"));
 
+  // Only this property-level percentage pairs with totalOpenLienBalance.
+  const propertyLtv = num(pick(p, "valuation.ltv"));
   const openLien = (pick(p, "openLien") as AnyRec | null) ?? null;
   const openLienRows: AnyRec[] = (pick(openLien, "mortgages") as AnyRec[]) ?? [];
   const ownershipStart = str(pick(p, "owner.ownershipStartDate"));
@@ -276,6 +280,7 @@ export function normalizeBatchdataProperty(raw: unknown): NormalizedBatchdataPro
   const toRecord = (m: AnyRec): MortgageRecord => ({
     lender: str(pick(m, "lenderName", "assignedLenderName")),
     amount: num(pick(m, "loanAmount")),
+    currentEstimatedBalance: num(pick(m, "currentEstimatedBalance")),
     loanType: str(pick(m, "loanType")),
     termYears: (() => {
       const months = num(pick(m, "loanTermMonths"));
@@ -373,7 +378,8 @@ export function normalizeBatchdataProperty(raw: unknown): NormalizedBatchdataPro
       totalOpenLienBalance,
       currentBalance,
       lienStatus,
-      ltv: num(pick(p, "valuation.ltv")) ?? primary?.ltv ?? null,
+      ltv: propertyLtv,
+      ltvSource: propertyLtv == null ? null : "valuation",
       equityPercent: num(pick(p, "valuation.equityPercent")),
       estimatedPayment: primary?.estimatedPayment ?? null,
       maturityDate: primary?.maturityDate ?? null,

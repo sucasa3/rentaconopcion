@@ -436,7 +436,15 @@ export interface MortgageSummary {
   /** shared mortgage-position classification (see mortgage-position.ts) */
   lienStatus?: LienStatus | null;
   ltv?: number | null;
-  liens?: Array<{ balance?: number | null; lender?: string | null; position?: number | null }> | null;
+  ltvSource?: "valuation" | null;
+  liens?: Array<{
+    balance?: number | null;
+    currentEstimatedBalance?: number | null;
+    loanType?: string | null;
+    ltv?: number | null;
+    lender?: string | null;
+    position?: number | null;
+  }> | null;
   /** historical mortgage records — evidence only, never a current lien */
   history?: Array<{
     lender?: string | null;
@@ -665,6 +673,8 @@ export function computeEquityRibbon(
           currentBalance: mortgage.currentBalance ?? null,
           loanAmount: mortgage.loanAmount,
           ltv: mortgage.ltv ?? null,
+          ltvSource: mortgage.ltvSource ?? null,
+          liens: mortgage.liens,
         }
       : null,
   });
@@ -725,7 +735,7 @@ export function computeEquityRibbon(
   return {
     estimatedValue: resolved.value,
     valueSource,
-    loanBalanceEstimate: equity.balance ?? balanceEstimate,
+    loanBalanceEstimate: equity.suppression === "balance_unknown" ? null : equity.balance ?? balanceEstimate,
     equityDollars: equity.equityDollars,
     equityPct: equity.equityPct,
     cashOutHeadroom80: equityOffersAllowed(equity) ? equity.cashOutHeadroom : null,

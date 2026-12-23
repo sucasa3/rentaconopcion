@@ -96,8 +96,13 @@ export function batchdataToSummaries(
       currentBalance: m.currentBalance,
       lienStatus: m.lienStatus,
       ltv: m.ltv,
+      ltvSource: m.ltvSource ?? null,
       liens: m.liens.map((l, i) => ({
+        // Preserve raw individual fields without treating a partial list as total debt.
         balance: singleLien ? m.currentBalance : null,
+        currentEstimatedBalance: l.currentEstimatedBalance ?? null,
+        ltv: l.ltv,
+        loanType: l.loanType,
         lender: l.lender,
         position: i + 1,
       })),

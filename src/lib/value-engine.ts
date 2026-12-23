@@ -17,7 +17,7 @@ import {
   annualDrift,
   assessmentRatio,
 } from "@/lib/data/market-factors";
-import { ltvFraction, mortgageImpliedValue } from "@/lib/mortgage-position";
+import { reconstructMortgageValue, type OpenLoanEstimate } from "@/lib/mortgage-position";
 
 export type ValueCandidateKind =
   | "provider_avm"
@@ -65,6 +65,8 @@ export interface ValueEngineInput {
     /** original/historical loan amount — never used for implied value */
     loanAmount?: number | null;
     ltv?: number | null;
+    ltvSource?: "valuation" | null;
+    liens?: OpenLoanEstimate[] | null;
   } | null;
   /** legacy pre-computed equity block, used only as a last resort */
   equity?: { estimatedValue?: number | null } | null;
@@ -144,30 +146,21 @@ export function buildValueCandidates(input: ValueEngineInput): ValueCandidate[] 
     });
   }
 
-  // 3. Mortgage-implied: CURRENT open balance divided by the reported LTV.
-  // Strict by design — exactly one current open lien, a current balance and a
-  // valid LTV. Historical loan amounts are never used here.
-  const currentBalance =
-    pos(input.mortgage?.currentBalance) ?? pos(input.mortgage?.totalOpenLienBalance);
-  const implied = mortgageImpliedValue({
-    openLienCount: input.mortgage?.openLienCount ?? null,
-    currentBalance,
-    ltv: input.mortgage?.ltv ?? null,
-  });
-  if (implied != null && currentBalance != null) {
-    const f = ltvFraction(input.mortgage?.ltv)!;
+  // 3. Reconstruct the valuation only from matched balances and ratios.
+  const currentBalance = pos(input.mortgage?.totalOpenLienBalance);
+  const implied = input.mortgage ? reconstructMortgageValue(input.mortgage) : null;
+  if (implied && currentBalance != null) {
+    const paired = implied.source === "matched_loans";
     out.push({
       kind: "mortgage_implied",
-      value: implied,
-      // The provider's reported loan-to-value is calculated against its own
-      // internal valuation, so this reconstructs that valuation directly.
-      // Backtest (n=30 records with both an estimate and loan data): median
-      // error 0.1%, all within 10%. Ranked ahead of sale and assessor.
-      weight: 96,
-      confidence: "high",
+      value: implied.value,
+      weight: paired ? 90 : 96,
+      confidence: paired ? "medium" : "high",
       label: "Estimated from recorded loan data",
       asOf: null,
-      reason: `Current recorded loan balance of $${Math.round(currentBalance).toLocaleString()} at a reported ${(f * 100).toFixed(1)}% loan-to-value.`,
+      reason: paired
+        ? "Individual loan balances and loan-to-value ratios imply a consistent estimate. This is not an appraisal."
+        : `Current recorded loan balance of ${Math.round(currentBalance).toLocaleString()} at a reported ${(implied.fraction * 100).toFixed(1)}% loan-to-value.`,
     });
   }
 
@@ -260,13 +253,15 @@ export function estimateHomeValue(input: ValueEngineInput): ValueEngineResult {
 
   // Does an independent candidate agree with the primary?
   const agreeing = others.filter(
-    (c) => Math.abs(c.value - primary.value) / primary.value <= AGREEMENT_TOLERANCE,
+    (c) => !(primary.kind === "provider_avm" && c.kind === "mortgage_implied") &&
+      Math.abs(c.value - primary.value) / primary.value <= AGREEMENT_TOLERANCE,
   );
   const corroborated = agreeing.length > 0;
 
   // Blend lightly with any agreeing candidate; keep the primary dominant.
   let value = primary.value;
-  if (corroborated) {
+  // Other values can confirm or downgrade the reconstruction, never change the quotient.
+  if (corroborated && primary.kind !== "mortgage_implied") {
     const weights = [primary, ...agreeing];
     const total = weights.reduce((s, c) => s + c.weight, 0);
     value = Math.round(weights.reduce((s, c) => s + c.value * c.weight, 0) / total);
@@ -277,7 +272,7 @@ export function estimateHomeValue(input: ValueEngineInput): ValueEngineResult {
 
   // Range: tight when corroborated, wide when candidates disagree.
   const spread = corroborated ? 0.06 : others.length > 0 ? 0.15 : 0.12;
-  const disagreeing = others.filter((c) => !agreeing.includes(c));
+  const disagreeing = others.filter((c) => Math.abs(c.value - primary.value) / primary.value > AGREEMENT_TOLERANCE);
   const pool = [value, ...(disagreeing.length > 0 ? disagreeing.map((c) => c.value) : [])];
   const low = Math.round(Math.min(value * (1 - spread), ...pool.map((v) => Math.min(v, value))));
   const high = Math.round(Math.max(value * (1 + spread), ...pool.map((v) => Math.max(v, value))));

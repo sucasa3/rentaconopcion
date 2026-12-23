@@ -11,9 +11,10 @@
  */
 
 import { isOfferGrade, type ValueEngineResult, type ValueConfidence } from "@/lib/value-engine";
-import { SALE_LAG_DAYS, type LienStatus } from "@/lib/mortgage-position";
+import { hasRevolvingCredit, SALE_LAG_DAYS, type LienStatus } from "@/lib/mortgage-position";
 
 export interface LienInput {
+  loanType?: string | null;
   /** balance if known — never inferred from an LTV */
   balance?: number | null;
   originalAmount?: number | null;
@@ -144,6 +145,14 @@ export function resolveEquity(input: EquityResolverInput): ResolvedEquity {
       suppression: "value_confidence_too_low",
       suppressionReason:
         "The home value is too uncertain to quote equity from. The underlying records are kept for review.",
+    };
+  }
+
+  if (hasRevolvingCredit(liens)) {
+    return {
+      ...base,
+      suppression: "balance_unknown",
+      suppressionReason: "Confirm the outstanding balance on the credit line before estimating equity.",
     };
   }
 
