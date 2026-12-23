@@ -115,7 +115,7 @@ describe("BatchData property LTV", () => {
     expect(assistantFinancialFacts(result)).toMatchObject({ value: 1_095_000, equity: 876_000 });
   });
 
-  it("never substitutes a loan-specific or unmarked ratio, even on a single mortgage", () => {
+  it("rejects an unmarked top-level ratio even on a single mortgage", () => {
     for (const count of [1, 2]) {
       const mortgage = snapshot(null, count);
       expect(mortgage.ltv).toBeNull();
@@ -189,5 +189,50 @@ describe("consistent loan-level ratios without valuation data", () => {
     ]) {
       expect(estimateHomeValue({ mortgage: { ...mortgage, ...patch } }).value).toBeNull();
     }
+  });
+});
+
+describe("one current loan with no valuation object", () => {
+  function single(balance: number | null = 219_000, ltv: number | null = 20) {
+    const property = {
+      openLien: {
+        totalOpenLienCount: 1, totalOpenLienBalance: 219_000,
+        mortgages: [{ loanAmount: 310_000, currentEstimatedBalance: balance, ltv }],
+      },
+    };
+    const n = normalizeBatchdataProperty({ results: { properties: [property] } })!;
+    return extractMortgage(batchdataToSummaries(n).mortgage);
+  }
+
+  it("reconstructs the single-loan estimate and keeps AI aligned with the dashboard", () => {
+    const f = homeownerFinancials({
+      mortgage: single(), tax: null, avm: null, sales: null, marketRatePct: null, state: "GA", now: NOW,
+    });
+    expect(f.value).toMatchObject({ source: "mortgage", confidence: "medium", value: 1_095_000 });
+    expect(f.money).toMatchObject({ balance: 219_000, equity: 876_000 });
+    expect(assistantFinancialFacts(f)).toMatchObject({ value: 1_095_000, equity: 876_000 });
+  });
+
+  it("uses the individual balance and permits at most one dollar of rounding", () => {
+    expect(estimateHomeValue({ mortgage: single(218_999) }).value).toBe(1_094_995);
+    for (const balance of [null, 0, 219_002, 218_998]) {
+      expect(estimateHomeValue({ mortgage: single(balance) }).value).toBeNull();
+    }
+  });
+
+  it("enforces percentage point boundaries without guessing the units", () => {
+    for (const rate of [null, 0, 0.8, 1.96, 3.16, 4.99, 125.01]) {
+      expect(estimateHomeValue({ mortgage: single(219_000, rate) }).value).toBeNull();
+    }
+    for (const rate of [5, 125]) {
+      expect(estimateHomeValue({ mortgage: single(219_000, rate) }).kind).toBe("mortgage_implied");
+    }
+  });
+
+  it("prefers a sourced property LTV and refuses an ambiguous legacy ratio", () => {
+    const mortgage = single();
+    expect(estimateHomeValue({ mortgage: { ...mortgage, ltvSource: "valuation", ltv: 50 } }).value).toBe(438_000);
+    expect(estimateHomeValue({ mortgage: { ...mortgage, ltv: 50 } }).value).toBeNull();
+    expect(estimateHomeValue({ mortgage: { ...mortgage, openLienCount: 2 } }).value).toBeNull();
   });
 });

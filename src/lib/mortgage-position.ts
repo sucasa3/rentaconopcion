@@ -92,8 +92,8 @@ export interface MortgageImpliedInput {
 }
 
 /**
- * Prefer the verified property ratio. When it is absent, require multiple
- * distinct loan ratios that independently imply the same property value.
+ * Prefer the property ratio. Otherwise reconcile the individual current
+ * balances with the total and require all loans to imply the same value.
  * Older cache entries with a merged LTV cannot establish its provenance.
  */
 export function reconstructMortgageValue(input: MortgageImpliedInput) {
@@ -108,7 +108,17 @@ export function reconstructMortgageValue(input: MortgageImpliedInput) {
   }
 
   const loans = input.liens;
-  if (input.ltv != null || count < 2 || !loans || loans.length !== count) return null;
+  if (input.ltv != null || !loans || loans.length !== count) return null;
+  if (count === 1) {
+    const balance = pos(loans[0]?.currentEstimatedBalance);
+    const percent = pos(loans[0]?.ltv);
+    // Mortgage rows use percentage points. Never interpret 0.8% as 80%.
+    if (balance == null || Math.abs(balance - total) > 1) return null;
+    if (percent == null || percent < 5 || percent > 125) return null;
+    const fraction = percent / 100;
+    return { value: Math.round(balance / fraction), fraction, source: "single_loan" as const };
+  }
+
   let sum = 0;
   let percent = 0;
   const pairs = new Map<number, number>();
