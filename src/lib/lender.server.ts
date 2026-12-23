@@ -46,7 +46,7 @@ const norm = (s: string) =>
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_|_$/g, "");
 
-const ALIASES: Record<keyof ClientRow | "first_name" | "last_name", string[]> = {
+const ALIASES: Record<Exclude<keyof ClientRow, "line"> | "first_name" | "last_name", string[]> = {
   full_name: ["full_name", "fullname", "name", "client", "client_name", "owner", "owner_name", "homeowner", "contact", "contact_name", "borrower", "borrower_name"],
   first_name: ["first_name", "firstname", "first", "contact_first_name", "owner_first_name", "borrower_first_name"],
   last_name: ["last_name", "lastname", "last", "surname", "contact_last_name", "owner_last_name", "borrower_last_name"],
