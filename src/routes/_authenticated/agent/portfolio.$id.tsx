@@ -14,8 +14,7 @@ import { ContactOnlyList, RosterResultCount } from "@/components/contact-only-li
 import { rosterResults } from "@/lib/staged-contacts";
 import { useUserId } from "@/hooks/use-user-id";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { readOnboarding } from "@/lib/onboarding";
-import { useT } from "@/lib/i18n";
+import { useLanguage, useT } from "@/lib/i18n";
 import type { TranslationKey } from "@/lib/i18n/en";
 import { cn } from "@/lib/utils";
 
@@ -176,13 +175,14 @@ function ReadinessInfo() {
 
 /** Tap-to-open explainer for the four move-intent bands. */
 function IntentInfo() {
-  const t = useT();
+  const { t, language } = useLanguage();
+  const es = language === "es";
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={t("biz.apd.in_aria")}
+          aria-label={es ? "¿Cómo se calcula la prioridad?" : "How is priority calculated?"}
           className="rounded-full p-0.5 text-muted-foreground transition hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <Info className="h-3.5 w-3.5" />
@@ -194,18 +194,16 @@ function IntentInfo() {
         className="w-72 rounded-xl border border-border bg-popover p-4 text-xs shadow-soft"
       >
         <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          {t("biz.apd.in_title")}
+          {es ? "Prioridad según registros" : "Property record priority"}
         </p>
-        <p className="mt-1 text-muted-foreground">{t("biz.apd.in_body")}</p>
-        <p className="mt-2 text-muted-foreground">{t("biz.apd.in_note")}</p>
+        <p className="mt-1 text-muted-foreground">{es ? "La prioridad usa datos de la propiedad, como la antigüedad de la compra y el capital estimado." : "Priority uses property records such as ownership length and estimated equity."}</p>
+        <p className="mt-2 text-muted-foreground">{es ? "No indica que el propietario quiera vender." : "This score does not establish that someone wants to sell."}</p>
         <ul className="mt-3 space-y-1.5">
-          {(["high", "hot", "warm", "nurture", "hold"] as const).map((k) => (
+          {(["hot", "warm", "nurture", "hold"] as const).map((k) => (
             <li key={k} className="flex items-start gap-2">
               <span
                 className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${
-                  k === "high"
-                    ? "bg-sucasa-orange"
-                    : k === "hot"
+                  k === "hot"
                     ? "bg-sucasa-orange/70"
                     : k === "warm"
                       ? "bg-status-attention"
@@ -309,7 +307,8 @@ const STATUSES = ["off_market", "active", "pending", "sold", "expired", "withdra
 const PAGE_SIZE = 25;
 
 function AgentPortfolio() {
-  const t = useT();
+  const { t, language } = useLanguage();
+  const es = language === "es";
   const { id } = Route.useParams();
   const { client: clientParam, status: statusParam } = Route.useSearch();
   const getFn = useServerFn(getAgentPortfolio);
@@ -399,26 +398,13 @@ function AgentPortfolio() {
   // --- Client activity: new markers + manual review -------------------------
   const [activityTab, setActivityTab] = useState("recommendations");
   const userId = useUserId();
-  const focusApplied = useRef(false);
-  useEffect(() => {
-    if (focusApplied.current || userId === undefined) return;
-    focusApplied.current = true;
-    const saved = readOnboarding("agent", userId);
-    if (saved && ["high_intent", "recommendations", "referrals"].includes(saved.focus)) {
-      setActivityTab(saved.focus);
-    }
-  }, [userId]);
   const [showReviewed, setShowReviewed] = useState(false);
   const seenSent = useRef<Set<string>>(new Set());
 
   const recFeedAll = ((data as any)?.recommendation_feed ?? []) as any[];
-  const refFeed = ((data as any)?.referral_feed ?? []) as any[];
-  const highIntentFeed = ((data as any)?.high_intent_feed ?? []) as any[];
   const recFeed = showReviewed ? recFeedAll : recFeedAll.filter((r) => !r.reviewed_at);
   const reviewedCount = recFeedAll.filter((r) => r.reviewed_at).length;
   const newRecCount = recFeedAll.filter((r) => r.is_new && !r.reviewed_at).length;
-  const newRefCount = refFeed.filter((r) => r.is_new).length;
-
   const markSeen = useMutation({
     mutationFn: (items: { itemKey: string; kind: "recommendation" | "referral" }[]) =>
       markSeenFn({ data: { portfolioId: id, items } }),
@@ -429,8 +415,6 @@ function AgentPortfolio() {
     const rows =
       activityTab === "recommendations"
         ? recFeedAll.map((r) => ({ key: r.item_key, kind: "recommendation" as const }))
-        : activityTab === "referrals"
-          ? refFeed.map((r) => ({ key: r.item_key, kind: "referral" as const }))
           : [];
     const pending = rows.filter((r) => r.key && !seenSent.current.has(r.key));
     if (!pending.length) return;
@@ -474,24 +458,6 @@ function AgentPortfolio() {
   // Surface the single most actionable homeowner at the top of the view.
   const priority = useMemo(() => {
     if (!data) return null;
-    const topHigh = (data.high_intent_feed ?? [])[0];
-    if (topHigh) {
-      return {
-        kind: "high_intent" as const,
-        client: data.clients?.find((c: any) => c.id === topHigh.client_id),
-        title: t("biz.apd.pri_high_intent", {
-          name: topHigh.client_name ?? t("biz.apd.pri_anon"),
-        }),
-        subtitle: topHigh.reason,
-        next: (data.high_intent_feed ?? []).slice(1, 4).map((h: any) => ({
-          client: data.clients?.find((c: any) => c.id === h.client_id),
-          label: t("biz.apd.pri_next", {
-            name: h.client_name ?? t("biz.apd.pri_household"),
-            reason: h.reason,
-          }),
-        })),
-      };
-    }
     const topListing = data.top_listing_opportunities?.[0];
     if (topListing) {
       return {
@@ -573,10 +539,10 @@ function AgentPortfolio() {
                       userId={userId}
                       signals={{
                         clientCount: (data as any)?.clients?.length ?? 0,
-                        highIntentCount: highIntentFeed.length,
+                        highIntentCount: 0,
                         recommendationsDue: (data as any)?.summary?.recommendations_due ?? 0,
                       }}
-                      onFocusChange={(f) => setActivityTab(f)}
+                      onFocusChange={() => setActivityTab("recommendations")}
                     />
                   </div>
                 </div>
@@ -619,7 +585,7 @@ function AgentPortfolio() {
                       setPage(0);
                     }}
                   />
-                  {(["high", "hot", "warm", "nurture", "hold"] as const).map((b) => (
+                  {(["hot", "warm", "nurture", "hold"] as const).map((b) => (
                     <SegChip
                       key={b}
                       label={`${t(BAND_META[b].labelKey)} ${data.summary.bands[b] ?? 0}`}
@@ -679,7 +645,7 @@ function AgentPortfolio() {
                         metrics={[
                           { label: t("biz.apd.th_est_value"), value: moneyCompact(c.estimated_value) },
                           {
-                            label: t("biz.apd.th_intent"),
+                            label: es ? "Prioridad" : "Priority",
                             value: c.move_score
                               ? `${c.move_score} · ${BAND_META[c.band] ? t(BAND_META[c.band].labelKey) : c.band}`
                               : "—",
@@ -702,7 +668,7 @@ function AgentPortfolio() {
                         <th className="py-2 pr-3 font-medium">{t("biz.apd.th_household")}</th>
                         <th className="py-2 pr-3 font-medium">
                           <span className="inline-flex items-center gap-1">
-                            {t("biz.apd.th_intent")}
+                            {es ? "Prioridad" : "Priority"}
                             <IntentInfo />
                           </span>
                         </th>
@@ -722,7 +688,6 @@ function AgentPortfolio() {
                         </th>
                         <th className="py-2 pr-3 font-medium">{t("biz.apd.th_tenure")}</th>
                         <th className="py-2 pr-3 font-medium">{t("biz.apd.th_listing")}</th>
-                        <th className="py-2 pr-3 font-medium">{t("biz.apd.th_referrals")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -768,14 +733,11 @@ function AgentPortfolio() {
                               ? t(`biz.apd.ls.${c.listing.status}` as TranslationKey)
                               : t("biz.apd.off_market")}
                           </td>
-                          <td className="py-2.5 pr-3 text-xs text-muted-foreground">
-                            {c.referral_count || "—"}
-                          </td>
                         </tr>
                       ))}
                       {pageRows.length === 0 && results.showNoMatch && (
                         <tr>
-                          <td colSpan={9} className="py-8 text-center text-muted-foreground">
+                          <td colSpan={8} className="py-8 text-center text-muted-foreground">
                             {t("biz.apd.no_match")}
                           </td>
                         </tr>
@@ -840,7 +802,7 @@ function AgentPortfolio() {
                       ? t("biz.apd.pull_property_records")
                       : t("biz.at.view_homeowner")
                   }
-                  tone={priority.kind === "high_intent" ? "attention" : "opportunity"}
+                  tone="opportunity"
                   secondaryActions={priority.next?.map((n: any) => ({
                     label: n.label,
                     onClick: () => {
@@ -878,7 +840,7 @@ function AgentPortfolio() {
                   </label>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {t("biz.apd.opps_note")}
+                  {es ? "Estos datos de la propiedad no confirman que el propietario quiera vender." : "Property signals are reasons to review a home. They do not confirm plans to sell."}
                 </p>
 
                 <div className="mt-4 space-y-3 md:hidden">
@@ -923,7 +885,7 @@ function AgentPortfolio() {
                         <th className="py-2 pr-3 font-medium">{t("biz.apd.th_household")}</th>
                         <th className="py-2 pr-3 font-medium">
                           <span className="inline-flex items-center gap-1">
-                            {t("biz.apd.th_intent")}
+                            {es ? "Prioridad" : "Priority"}
                             <IntentInfo />
                           </span>
                         </th>
@@ -1034,72 +996,21 @@ function AgentPortfolio() {
                       <Wrench className="h-4 w-4 shrink-0 text-primary" />
                       <h3 className="truncate text-sm font-semibold">{t("biz.apd.act_title")}</h3>
                     </div>
-                    <span className="text-xs text-muted-foreground">
-                      {t("biz.apd.act_counts", {
-                        open: data.summary.active_referrals,
-                        due: data.summary.recommendations_due ?? 0,
-                        touches: data.summary.touches_30d ?? 0,
-                      })}
-                    </span>
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">{t("biz.apd.act_note")}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{es ? "Recomendaciones basadas en registros de la propiedad y comunicaciones de tu equipo." : "Recommendations use property records and your team’s communications."}</p>
                   <Tabs
                     value={activityTab}
                     onValueChange={setActivityTab}
                     className="mt-4 min-w-0"
                   >
                     <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:inline-flex sm:h-9 sm:w-auto sm:grid-cols-none">
-                      <TabsTrigger value="high_intent" className="gap-1.5">
-                        {t("biz.apd.tab_high_intent")}
-                        {highIntentFeed.length > 0 && <NewPill count={highIntentFeed.length} />}
-                      </TabsTrigger>
                       <TabsTrigger value="recommendations" className="gap-1.5">
                         <span className="truncate">{t("biz.apd.tab_recs")}</span>
                         {newRecCount > 0 && <NewPill count={newRecCount} />}
                       </TabsTrigger>
                       <TabsTrigger value="communicated">{t("biz.apd.tab_communicated")}</TabsTrigger>
-                      <TabsTrigger value="referrals" className="gap-1.5">
-                        {t("biz.apd.tab_referrals")}
-                        {newRefCount > 0 && <NewPill count={newRefCount} />}
-                      </TabsTrigger>
                     </TabsList>
 
-
-                    <TabsContent value="high_intent" className="mt-4 space-y-2">
-                      {highIntentFeed.length === 0 ? (
-                        <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground">
-                          {t("biz.apd.hi_empty")}
-                        </p>
-                      ) : (
-                        highIntentFeed.map((h: any) => (
-                          <button
-                            key={h.client_id}
-                            onClick={() =>
-                              setSelected(
-                                (data.clients ?? []).find((c: any) => c.id === h.client_id) ?? null,
-                              )
-                            }
-                            className="flex w-full items-start justify-between gap-3 rounded-2xl border border-destructive/40 bg-destructive/5 px-4 py-2.5 text-left transition hover:border-destructive"
-                          >
-                            <div className="min-w-0">
-                              <p className="flex items-center gap-1.5 text-sm font-medium">
-                                <Flame className="h-3.5 w-3.5 text-destructive" />
-                                {h.client_name ?? h.address ?? t("biz.apd.client")}
-                              </p>
-                              <p className="text-xs text-muted-foreground">{h.reason}</p>
-                              {h.detail && (
-                                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                                  {h.detail}
-                                </p>
-                              )}
-                            </div>
-                            <span className="shrink-0 rounded-full border border-destructive/40 bg-background px-2 py-0.5 text-[10px] font-semibold text-destructive">
-                              {h.score} · {t("biz.apd.hi_high")}
-                            </span>
-                          </button>
-                        ))
-                      )}
-                    </TabsContent>
 
                     <TabsContent value="recommendations" className="mt-4 space-y-2">
                       {reviewedCount > 0 && (
@@ -1170,39 +1081,6 @@ function AgentPortfolio() {
                         ))
                       )}
                     </TabsContent>
-
-                    <TabsContent value="referrals" className="mt-4 space-y-2">
-                      {refFeed.length === 0 ? (
-                        <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground">
-                          {t("biz.apd.ref_empty")}
-                        </p>
-                      ) : (
-                        refFeed.map((r: any) => (
-                          <div
-                            key={r.id}
-                            className={`flex items-center justify-between rounded-2xl border px-4 py-2.5 ${
-                              r.is_new ? "border-primary/40 bg-primary/5" : "border-border bg-background"
-                            }`}
-                          >
-                            <div>
-                              <p className="flex items-center gap-1.5 text-sm font-medium capitalize">
-                                {String(r.category).replace(/_/g, " ")}
-                                {r.is_new && <NewPill />}
-                              </p>
-                              <p className="text-xs text-muted-foreground">
-                                {r.client_name}
-                                {r.city ? ` · ${r.city}` : ""} ·{" "}
-                                {new Date(r.created_at).toLocaleDateString()}
-                              </p>
-                            </div>
-                            <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium capitalize text-muted-foreground">
-                              {String(r.status).replace(/_/g, " ")}
-                            </span>
-                          </div>
-                        ))
-                      )}
-                    </TabsContent>
-
 
                     <TabsContent value="communicated" className="mt-4 space-y-2">
                       {(data.touch_feed ?? []).length === 0 ? (
@@ -1599,14 +1477,8 @@ function ClientDrawer({
           </div>
         </DetailSection>
 
-        {(client.referrals?.length > 0 || client.touches?.length > 0) && (
+        {client.touches?.length > 0 && (
           <DetailSection title={t("biz.apd.supporting")}>
-            {client.referrals?.map((r: any) => (
-              <div key={r.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                <span className="font-medium capitalize text-sucasa-navy">{String(r.category).replace(/_/g, " ")}</span>
-                <span className="text-xs capitalize text-text-secondary">{String(r.status).replace(/_/g, " ")}</span>
-              </div>
-            ))}
             {client.touches?.map((t: any) => (
               <div key={t.id} className="flex items-center justify-between gap-3 py-3 text-sm">
                 <span className="font-medium text-sucasa-navy">{t.campaign_name}</span>

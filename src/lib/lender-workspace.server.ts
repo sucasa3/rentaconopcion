@@ -287,9 +287,10 @@ async function readWorkspace(
         .catch((e) => ({ data: [] as any[], error: e }))
     : { data: [], error: null };
   if (inboundError) throw new Error(inboundError.message);
+  const grantedConsentIds = new Set((consents ?? []).map((c: any) => c.id));
   const inboundByClient = new Map<string, any>();
   for (const r of inboundRequests ?? []) {
-    if (r.lender_client_id && !inboundByClient.has(r.lender_client_id)) inboundByClient.set(r.lender_client_id, r);
+    if (r.status === "open" && grantedConsentIds.has(r.consent_record_id) && r.lender_client_id && !inboundByClient.has(r.lender_client_id)) inboundByClient.set(r.lender_client_id, r);
   }
   const rows = ((clients ?? []) as any[]).filter((c) => !c.archived_at || (c.archived_reason === "inbound_capacity_pending" && inboundByClient.has(c.id)));
   const archivedCount = ((clients ?? []) as any[]).length - rows.length;
@@ -297,7 +298,6 @@ async function readWorkspace(
 
   // Consent, sponsorship and agent-relationship lookups.
   const requestByHomeowner = new Map<string, any>();
-  const grantedConsentIds = new Set((consents ?? []).map((c: any) => c.id));
   const intelByHomeowner = new Map<string, any>();
   for (const c of (consents ?? []) as any[]) {
     if (c.consent_type === "connection_request" && !requestByHomeowner.has(c.homeowner_id))
@@ -389,7 +389,7 @@ async function readWorkspace(
   }
   const engagement = new Map<string, string>();
   for (const e of (events ?? []) as any[]) {
-    if (!["open", "click", "reply", "app_activity"].includes(e.event)) continue;
+    if (!["open", "click", "reply"].includes(e.event)) continue;
     if (Date.now() - new Date(e.occurred_at).getTime() > 14 * DAY) continue;
     if (!engagement.has(e.portfolio_client_id)) {
       engagement.set(
@@ -398,9 +398,7 @@ async function readWorkspace(
           ? "Replied to your last message"
           : e.event === "click"
             ? "Opened and clicked their last update"
-            : e.event === "open"
-              ? "Opened their monthly Home Intelligence report"
-              : "Active in their Home Profile",
+            : "Opened their monthly Home Intelligence report",
       );
     }
   }
@@ -598,10 +596,10 @@ async function readWorkspace(
         ? [c.address_line1, c.city, c.state].filter(Boolean).join(", ") || null
         : null,
       homeownerId: c.homeowner_id ?? null,
-      inquirySnapshot: inbound?.shared_fields?.includes("value_equity") && grantedConsentIds.has(inbound.consent_record_id) && inbound.shared_value_equity ? {
-        estimatedValue: inbound.shared_value_equity.estimated_value ?? null,
-        estimatedEquity: inbound.shared_value_equity.estimated_equity ?? null,
-        capturedAt: inbound.shared_value_equity.captured_at ?? null,
+      inquirySnapshot: activeInbound?.shared_fields?.includes("value_equity") && activeInbound.shared_value_equity ? {
+        estimatedValue: activeInbound.shared_value_equity.estimated_value ?? null,
+        estimatedEquity: activeInbound.shared_value_equity.estimated_equity ?? null,
+        capturedAt: activeInbound.shared_value_equity.captured_at ?? null,
       } : null,
       access,
       permissions: perm,

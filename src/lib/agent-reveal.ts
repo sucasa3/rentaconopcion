@@ -26,7 +26,7 @@ export const AGENT_REVEAL_GROUPS = [
 export type AgentRevealGroup = (typeof AGENT_REVEAL_GROUPS)[number];
 
 export const AGENT_GROUP_LABEL: Record<AgentRevealGroup, string> = {
-  move_signals: "May be thinking about a move",
+  move_signals: "Property signals worth reviewing",
   engagement: "Active on their home right now",
   property_change: "Something changed at the property",
   lifecycle: "Anniversary or long tenure",
@@ -35,7 +35,7 @@ export const AGENT_GROUP_LABEL: Record<AgentRevealGroup, string> = {
 
 export const AGENT_GROUP_BLURB: Record<AgentRevealGroup, string> = {
   move_signals:
-    "Property-record and behavior signals worth a closer look. Signals are reasons to reconnect, not predictions.",
+    "These property records may give you a reason to reconnect. They do not establish plans to sell.",
   engagement: "They've been looking at their own home information lately.",
   property_change: "A permit, a tax change or a listing change shows up on the record.",
   lifecycle: "A purchase anniversary this month, or many years in the same home.",

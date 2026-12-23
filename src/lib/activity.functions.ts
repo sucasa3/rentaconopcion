@@ -35,29 +35,6 @@ export const logHomeownerActivity = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Explicit seller-intent capture: value request or "thinking of selling". */
-export const submitSellerIntent = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((i: unknown) =>
-    z
-      .object({
-        kind: z.enum(["value_request", "selling_interest"]),
-        timeframe: z.enum(["now", "3_6_months", "12_months", "curious"]).optional(),
-        note: z.string().max(2000).optional(),
-      })
-      .parse(i),
-  )
-  .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.from("seller_intent_submissions").insert({
-      homeowner_id: context.userId,
-      kind: data.kind,
-      timeframe: data.timeframe ?? null,
-      note: data.note?.trim() || null,
-    });
-    if (error) throw new Error(error.message);
-    return { ok: true };
-  });
-
 /** What the homeowner themselves can see about their own recent activity. */
 export const getMyActivitySummary = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -66,6 +43,7 @@ export const getMyActivitySummary = createServerFn({ method: "GET" })
     const { data: events } = await context.supabase
       .from("homeowner_activity_events")
       .select("event_type, occurred_at")
+      .eq("homeowner_id", context.userId)
       .gte("occurred_at", since)
       .order("occurred_at", { ascending: false })
       .limit(200);
@@ -73,6 +51,7 @@ export const getMyActivitySummary = createServerFn({ method: "GET" })
     const { data: submissions } = await context.supabase
       .from("seller_intent_submissions")
       .select("kind, timeframe, created_at")
+      .eq("homeowner_id", context.userId)
       .order("created_at", { ascending: false })
       .limit(5);
 
