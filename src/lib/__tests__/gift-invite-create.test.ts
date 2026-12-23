@@ -57,6 +57,15 @@ describe("gift invitations from the sender's own book (mocked storage and delive
     expect(state.emails).toHaveLength(0);
   });
 
+  it("opens a short /g/ code into the claim flow, and an unknown code opens nothing", async () => {
+    const r = await call("owner", { phone: "(404) 555-0100", workspace: "agent" });
+    const code = r.url.slice("https://sucasa.com/g/".length);
+    const hit = await resolveGiftCodeHandler({ code });
+    expect(hit.ok).toBe(true);
+    if (hit.ok) expect(verifyTypedInviteToken(hit.token)).toMatchObject({ ok: true, claims: { context: "gift_claim" } });
+    expect((await resolveGiftCodeHandler({ code: "zzzzzzzzzz" })).ok).toBe(false);
+  });
+
   it("sends one email through the marketing gate in the chosen language and records the delivery status", async () => {
     const r = await call("owner", { email: "Ana@Example.invalid", lang: "es", sendEmail: true });
     expect(r.emailed).toBe("sent");
