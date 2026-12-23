@@ -76,16 +76,19 @@ export interface MortgageImpliedInput {
   /** CURRENT open balance only — never an original/historical loan amount */
   currentBalance?: number | null;
   ltv?: number | null;
+  ltvSource?: "valuation" | null;
+  totalOpenLienBalance?: number | null;
 }
 
 /**
  * Reconstructs the provider's own valuation: current open balance divided by
- * the LTV they reported against it. Requires all three of exactly one current
- * open lien, a positive current balance, and a valid LTV.
+ * matching property LTV. Older snapshots mixed loan and property ratios,
+ * so never infer the source from the lien count or the size of the ratio.
  */
 export function mortgageImpliedValue(input: MortgageImpliedInput): number | null {
-  if (input.openLienCount !== 1) return null;
-  const balance = pos(input.currentBalance);
+  const count = input.openLienCount;
+  if (input.ltvSource !== "valuation" || count == null || !Number.isInteger(count) || count < 1) return null;
+  const balance = pos(input.totalOpenLienBalance);
   if (balance == null) return null;
   const f = ltvFraction(input.ltv);
   if (f == null) return null;

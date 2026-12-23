@@ -1,3 +1,5 @@
+import { mortgageImpliedValue } from "./mortgage-position";
+
 /**
  * What a homeowner still owes, for the homeowner's own screens only.
  *
@@ -20,6 +22,8 @@ export interface RecordedLoan {
   openLienCount?: number | null;
   totalOpenLienBalance?: number | null;
   currentBalance?: number | null;
+  ltv?: number | null;
+  ltvSource?: "valuation" | null;
   lienStatus?: string | null;
   liens?: Array<{ balance?: number | null } | null> | null;
 }
@@ -136,6 +140,11 @@ export function resolveHomeownerDebt(input: {
   if (!m || record !== "open") return { record, ...none };
 
   const reported = pos(m.totalOpenLienBalance) ?? pos(m.currentBalance);
+  // Keep the same current open balance used for property-level LTV.
+  // Amortizing the combined total on a single loan's terms changes the debt twice.
+  if (reported != null && mortgageImpliedValue(m) != null) {
+    return { record, balance: Math.round(reported), source: "reported", amortization: null };
+  }
   const original = pos(m.loanAmount);
   const separateLiens = (m.openLienCount ?? 0) > 1 && (m.liens ?? []).some((l) => pos(l?.balance) != null);
   const terms = separateLiens ? null : amortizable(m, now);
