@@ -295,7 +295,7 @@ export async function buildActionQueue(
 
   const engaged = new Map<string, string>();
   for (const e of events ?? []) {
-    if (["open", "click", "reply", "app_activity"].includes(e.event)) {
+    if (["open", "click", "reply"].includes(e.event)) {
       const age = Date.now() - new Date(e.occurred_at).getTime();
       if (age <= 14 * DAY && !engaged.has(e.portfolio_client_id)) {
         engaged.set(
@@ -304,9 +304,7 @@ export async function buildActionQueue(
             ? "Replied to your last message"
             : e.event === "click"
               ? "Clicked your last email"
-              : e.event === "open"
-                ? "Opened your last email"
-                : "Active in their Home Profile",
+              : "Opened your last email",
         );
       }
     }

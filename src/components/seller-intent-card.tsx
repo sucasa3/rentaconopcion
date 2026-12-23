@@ -1,142 +1,98 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Home, TrendingUp, Loader2, Check, ShieldCheck } from "lucide-react";
-import { toast } from "sonner";
-import { submitSellerIntent } from "@/lib/activity.functions";
+import { useUserId } from "@/hooks/use-user-id";
+import { Button } from "@/components/ui/button";
+import { useLanguage } from "@/lib/i18n";
+import { topics, topicNames, type Topic } from "@/lib/private-requests";
+import { getRequestOptions, requestHelp, withdrawHelp, getHelpInbox } from "@/lib/private-requests.functions";
 
-const TIMEFRAMES = [
-  { key: "now", label: "Ready now" },
-  { key: "3_6_months", label: "3–6 months" },
-  { key: "12_months", label: "About a year" },
-  { key: "curious", label: "Just curious" },
-] as const;
-
-/**
- * Homeowner-facing intent capture. Framed as help, not lead capture — but the
- * submission is the strongest signal in the agent's move-intent model, so we
- * say so plainly right in the card.
- */
 export function SellerIntentCard() {
-  const [open, setOpen] = useState(false);
-  const [timeframe, setTimeframe] = useState<string | null>(null);
-  const [note, setNote] = useState("");
-  const [sent, setSent] = useState<"value" | "selling" | null>(null);
-  const qc = useQueryClient();
-
-  const submitFn = useServerFn(submitSellerIntent);
-
-  const submit = useMutation({
-    mutationFn: (input: { kind: "value_request" | "selling_interest"; timeframe?: string; note?: string }) =>
-      submitFn({ data: input as never }),
-    onSuccess: (_r, vars) => {
-      setSent(vars.kind === "value_request" ? "value" : "selling");
-      setOpen(false);
-      setNote("");
-      toast.success(
-        vars.kind === "value_request"
-          ? "We'll refresh your home value and follow up."
-          : "Thanks — we'll line up the right help for your timeline.",
-      );
-      qc.invalidateQueries({ queryKey: ["my-activity"] });
-    },
-    onError: (e: any) => toast.error(e.message ?? "Could not send that"),
+  const user = useUserId();
+  const { language } = useLanguage();
+  const es = language === "es";
+  const options = useServerFn(getRequestOptions);
+  const send = useServerFn(requestHelp);
+  const cancel = useServerFn(withdrawHelp);
+  const [recipient, choose] = useState("");
+  const [topic, select] = useState<Topic | "">("");
+  const [permission, permit] = useState("");
+  const query = useQuery({
+    queryKey: ["private-request-options", user], enabled: !!user, gcTime: 0,
+    queryFn: () => options(), retry: false,
   });
-
+  const choices = query.data?.choices ?? [];
+  const key = (c: typeof choices[number]) => [user, c.source_kind, c.source_id, c.org_id, c.recipient_id].join("/");
+  const selected = choices.find(c => key(c) === recipient);
+  const signature = JSON.stringify([recipient, selected?.professional, selected?.company, topic]);
+  const allowed = !!selected && !!topic && permission === signature;
+  const action = useMutation({
+    mutationFn: async (withdrawId: string | null) => {
+      if (withdrawId) return cancel({ data: { id: withdrawId } });
+      if (!selected || !topic || !allowed) throw new Error("Permission required");
+      const { source_kind, source_id, org_id, recipient_id } = selected;
+      return send({ data: { source_kind, source_id, org_id, recipient_id, topic, consent: true } });
+    },
+    onSuccess: async () => {
+      permit(""); choose(""); select("");
+      await query.refetch();
+    },
+  });
+  if (!user || (!choices.length && !query.data?.open.length)) return null;
   return (
-    <div className="rounded-3xl border border-border bg-card p-6 shadow-soft">
-      <div className="flex items-start gap-3">
-        <span className="rounded-2xl bg-primary/10 p-2 text-primary">
-          <Home className="h-5 w-5" />
-        </span>
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold">Thinking about your next move?</h3>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Get a fresh read on what your home could sell for, or tell us your timeline and
-            we'll get you the right help.
-          </p>
+    <section className="space-y-3 rounded-3xl border border-border bg-card p-5">
+      <h3 className="font-semibold">{es ? "¿Quieres hablar con un profesional?" : "Would you like to talk to a professional?"}</h3>
+      {!!choices.length && <fieldset className="space-y-3" disabled={action.isPending}>
+        <p className="text-sm text-muted-foreground">{es
+          ? "Tú decides a quién pedir ayuda. Tu perfil, dirección, documentos y conversaciones siguen siendo privados."
+          : "You choose who to ask. This request keeps your profile, address, documents and conversations private."}</p>
+        <select className="w-full rounded-lg border bg-background p-2" aria-label={es ? "Profesional" : "Professional"}
+          value={recipient} onChange={e => { choose(e.target.value); permit(""); }}>
+          <option value="">{es ? "Elige un profesional" : "Choose a professional"}</option>
+          {choices.map(c => <option key={key(c)} value={key(c)}>{c.professional} · {c.company} ({c.source_kind === "gift" ? (es ? "regalo" : "gift") : (es ? "contacto" : "contact")})</option>)}
+        </select>
+        <select className="w-full rounded-lg border bg-background p-2" aria-label={es ? "Tema" : "Topic"}
+          value={topic} onChange={e => { select(e.target.value as Topic | ""); permit(""); }}>
+          <option value="">{es ? "Elige un tema" : "Choose a topic"}</option>
+          {topics.map(t => <option key={t} value={t}>{topicNames[t][es ? 1 : 0]}</option>)}
+        </select>
+        {selected && topic && <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={allowed} onChange={e => permit(e.target.checked ? signature : "")} />
+          {es
+            ? `Quiero que ${selected.professional} vea mi solicitud sobre «${topicNames[topic][1]}» junto al nombre que ya tiene y me contacte sobre este tema.`
+            : `I want ${selected.professional} to see my request about “${topicNames[topic][0]}” with the name they already have and contact me about this topic.`}
+        </label>}
+        <Button type="button" disabled={!allowed} onClick={() => action.mutate(null)}>{es ? "Enviar solicitud" : "Send request"}</Button>
+      </fieldset>}
+      {action.isError && <p role="alert">{es ? "No se pudo guardar el cambio." : "Could not save the change."}</p>}
+      {action.isSuccess && <p role="status">{action.variables ? (es ? "Solicitud retirada." : "Request withdrawn.") : (es ? "Solicitud enviada." : "Request sent.")}</p>}
+      {query.data?.open.map(r => (
+        <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-sm">
+          <span>{r.professional ?? (es ? "No disponible" : "Unavailable")} · {topicNames[r.topic][es ? 1 : 0]}</span>
+          <Button type="button" variant="outline" disabled={action.isPending} onClick={() => action.mutate(r.id)}>{es ? "Retirar solicitud" : "Withdraw request"}</Button>
         </div>
-      </div>
-
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => submit.mutate({ kind: "value_request" })}
-          disabled={submit.isPending}
-          className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-soft transition hover:opacity-90 disabled:opacity-60"
-        >
-          {submit.isPending && submit.variables?.kind === "value_request" ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : sent === "value" ? (
-            <Check className="h-4 w-4" />
-          ) : (
-            <TrendingUp className="h-4 w-4" />
-          )}
-          What's my home worth?
-        </button>
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-medium transition hover:border-foreground/30"
-        >
-          {sent === "selling" && <Check className="h-4 w-4 text-growth" />}
-          Thinking about selling?
-        </button>
-      </div>
-
-      {open && (
-        <div className="mt-4 rounded-2xl border border-border bg-secondary/40 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Your timeline
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {TIMEFRAMES.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => setTimeframe(t.key)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                  timeframe === t.key
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "border-border bg-background text-muted-foreground hover:border-foreground/30"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-          <textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            rows={2}
-            placeholder="Anything we should know? (optional)"
-            className="mt-3 w-full rounded-xl border border-border bg-background p-3 text-sm outline-none focus:border-primary"
-          />
-          <button
-            type="button"
-            disabled={!timeframe || submit.isPending}
-            onClick={() =>
-              submit.mutate({
-                kind: "selling_interest",
-                timeframe: timeframe ?? undefined,
-                note: note || undefined,
-              })
-            }
-            className="mt-3 inline-flex items-center gap-2 rounded-full bg-foreground px-4 py-2 text-sm font-semibold text-background transition hover:opacity-90 disabled:opacity-50"
-          >
-            {submit.isPending && submit.variables?.kind === "selling_interest" && (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            )}
-            Send to my SuCasa team
-          </button>
-        </div>
-      )}
-
-      <p className="mt-4 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
-        <ShieldCheck className="mt-px h-3.5 w-3.5 shrink-0" />
-        Your agent partner can see how engaged you are with your home value and equity — never
-        your documents, notes, or personal details.
-      </p>
-    </div>
+      ))}
+      {!!query.data?.open.length && <p className="text-xs text-muted-foreground">{es ? "Retirarla la quita del panel. Es posible que ya se haya leído." : "Withdrawing removes the request from their dashboard. They may already have seen it."}</p>}
+    </section>
   );
+}
+
+export function RequestInbox({ workspace, orgId }: { workspace: "agent" | "lender"; orgId?: string }) {
+  const user = useUserId();
+  const { language } = useLanguage();
+  const es = language === "es";
+  const inbox = useServerFn(getHelpInbox);
+  const query = useQuery({
+    queryKey: ["professional-request-inbox", user, workspace, orgId], enabled: !!user,
+    queryFn: () => inbox({ data: { workspace, orgId } }), gcTime: 0, retry: false,
+    refetchOnWindowFocus: true, refetchInterval: 60_000,
+  });
+  if (!user || query.isError || !query.data?.length) return null;
+  return <section className="mb-4 rounded-xl border border-primary/30 p-3 text-sm" aria-live="polite">
+    <h3 className="font-semibold">{es ? "Solicitudes de propietarios" : "Homeowner requests"} ({query.data.length})</h3>
+    <p className="text-xs text-muted-foreground">{es ? "Responde solo sobre el tema solicitado y respeta las preferencias de contacto." : "Respond only about the requested topic and respect contact preferences."}</p>
+    {query.data.map(r => <p key={r.id} className="mt-2 break-words">
+      <strong>{r.name ?? (es ? "Propietario" : "Homeowner")}</strong> · {r.company} · {topicNames[r.topic][es ? 1 : 0]} · {new Date(r.requestedAt).toLocaleDateString(es ? "es-US" : "en-US")}
+    </p>)}
+  </section>;
 }

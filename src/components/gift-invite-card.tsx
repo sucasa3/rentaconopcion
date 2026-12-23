@@ -1,3 +1,5 @@
+import { RequestInbox } from "./seller-intent-card";
+import { useUserId } from "@/hooks/use-user-id";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -23,7 +25,8 @@ export function GiftInviteCard({ workspace, orgId }: { workspace: "agent" | "len
   const [copied, setCopied] = useState(false);
   const [canShare, setCanShare] = useState(false);
   useEffect(() => { setCanShare(typeof navigator.share === "function"); }, []);
-  const { data: gifts } = useQuery({ queryKey: ["gift-invites"], queryFn: () => listFn() });
+  const user = useUserId();
+  const { data: gifts } = useQuery({ queryKey: ["gift-invites", user], enabled: !!user, gcTime: 0, queryFn: () => listFn() });
   const create = useMutation({
     mutationFn: (sendEmail: boolean) => createFn({ data: { name: form.name, email: form.email.trim(), phone: form.phone.trim(), workspace, orgId: orgId ?? undefined, lang, sendEmail, origin: window.location.origin } }),
     onSuccess: () => { setCopied(false); setForm({ name: "", email: "", phone: "" }); void qc.invalidateQueries({ queryKey: ["gift-invites"] }); },
@@ -45,6 +48,7 @@ export function GiftInviteCard({ workspace, orgId }: { workspace: "agent" | "len
 
   return (
     <div className="rounded-3xl border border-primary/30 bg-card p-4 shadow-soft sm:p-6" data-testid="gift-invite-card">
+      <RequestInbox workspace={workspace} orgId={orgId} />
       <div className="flex items-center gap-2">
         <Gift className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
         <h2 className="text-base font-semibold">{L("Gift a Home Profile", "Regala un Perfil de Hogar")}</h2>

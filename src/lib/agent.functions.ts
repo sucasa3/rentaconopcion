@@ -167,7 +167,7 @@ export const getAgentPortfolio = createServerFn({ method: "GET" })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
-    await agentOrgIds(context.supabase, context.userId);
+    const access = await agentOrgIds(context.supabase, context.userId);
 
     const { data: portfolio, error } = await context.supabase
       .from("lender_portfolios")
@@ -175,7 +175,7 @@ export const getAgentPortfolio = createServerFn({ method: "GET" })
       .eq("id", data.id)
       .maybeSingle();
     if (error) throw new Error(error.message);
-    if (!portfolio) throw new Error("Portfolio not found");
+    if (!portfolio || !access.ids.includes(portfolio.lender_org_id)) throw new Error("Portfolio not found");
 
     const sellCostPct = data.sellCostPct ?? 8;
 
@@ -203,79 +203,8 @@ export const getAgentPortfolio = createServerFn({ method: "GET" })
       for (const l of ls ?? []) listings[l.portfolio_client_id] = l;
     }
 
-    // Behavioral engagement — aggregate counts only, never the raw activity log.
-    const engagementByClient: Record<string, any> = {};
-    {
-      const { data: eng } = await (context.supabase as any).rpc("portfolio_engagement", {
-        _portfolio_id: data.id,
-      });
-      for (const row of (eng as any[]) ?? []) engagementByClient[row.portfolio_client_id] = row;
-    }
-
-
-    // Referral visibility: service requests placed by linked homeowners in
-    // this book. Every job is a touchpoint the agent can be credited for.
-    const homeownerIds = (clients ?? [])
-      .map((c: any) => c.homeowner_id)
-      .filter(Boolean) as string[];
-    const referralsByHomeowner: Record<string, any[]> = {};
-    if (homeownerIds.length) {
-      const { supabaseAdmin: admin } = await import("@/integrations/supabase/client.server");
-      const { data: reqs } = await admin
-        .from("service_requests")
-        .select("id, homeowner_id, category, status, created_at, amount_cents, scheduled_at")
-        .in("homeowner_id", homeownerIds)
-        .order("created_at", { ascending: false })
-        .limit(500);
-      for (const r of reqs ?? []) {
-        if (!r.homeowner_id) continue;
-        (referralsByHomeowner[r.homeowner_id] ??= []).push({
-          id: r.id,
-          category: r.category,
-          status: r.status,
-          created_at: r.created_at,
-          amount_cents: r.amount_cents,
-          scheduled_at: r.scheduled_at,
-        });
-      }
-    }
-
-    // Recommendations due: open, high/medium-urgency inspection findings for
-    // linked homeowners that have no matching service job yet.
-    const recsByHomeowner: Record<string, any[]> = {};
-    if (homeownerIds.length) {
-      const { supabaseAdmin: admin } = await import("@/integrations/supabase/client.server");
-      const { data: findings } = await admin
-        .from("home_inspection_findings")
-        .select(
-          "id, user_id, system, condition, urgency, recommended_action, recommended_category, created_at",
-        )
-        .in("user_id", homeownerIds)
-        .in("urgency", ["high", "medium"])
-        .order("created_at", { ascending: false })
-        .limit(500);
-      for (const f of findings ?? []) {
-        const done = (referralsByHomeowner[f.user_id] ?? []).some(
-          (r: any) =>
-            f.recommended_category &&
-            String(r.category).toLowerCase() === String(f.recommended_category).toLowerCase(),
-        );
-        if (done) continue;
-        const bucket = (recsByHomeowner[f.user_id] ??= []);
-        if (bucket.length >= 3) continue;
-        bucket.push({
-          id: f.id,
-          source: "inspection" as const,
-          system: f.system,
-          condition: f.condition,
-          urgency: f.urgency,
-          recommended_action: f.recommended_action,
-          recommended_category: f.recommended_category,
-          created_at: f.created_at,
-        });
-      }
-    }
-
+    // A client link is not consent to share browsing, service costs or inspection findings.
+    // Voluntary requests are delivered separately to the named professional.
     // Communicated: campaign sends recorded against clients in this book.
     const touchesByClient: Record<string, any[]> = {};
     if (ids.length) {
@@ -422,8 +351,7 @@ export const getAgentPortfolio = createServerFn({ method: "GET" })
         beds: f.beds,
       });
 
-      // Behavior layer: what the homeowner actually did lately.
-      const engagement = computeEngagement(engagementByClient[c.id] ?? null);
+      const engagement = computeEngagement(null);
       const intent = combineIntent(score.score, score.band, engagement);
 
       const readiness = computeListingReadiness({
@@ -438,8 +366,6 @@ export const getAgentPortfolio = createServerFn({ method: "GET" })
         hasContact: !!(c.client_email || c.client_phone),
       });
 
-      const referrals = c.homeowner_id ? referralsByHomeowner[c.homeowner_id] ?? [] : [];
-      const inspectionNeeds = c.homeowner_id ? recsByHomeowner[c.homeowner_id] ?? [] : [];
       const touches = touchesByClient[c.id] ?? [];
 
       // Property-record needs: component lifespans projected off year built and
@@ -451,21 +377,16 @@ export const getAgentPortfolio = createServerFn({ method: "GET" })
           : [];
       const permitNeeds = recentImprovementNeeds(permits?.events ?? [], c.id);
 
-      // Suppress anything already handled: an open/complete job in the same
-      // category, or a campaign already sent that covers it.
-      const handledCategories = new Set(
-        referrals.map((r: any) => String(r.category ?? "").toLowerCase()),
-      );
+      // Avoid topics already covered by the professional’s campaigns.
       const communicatedText = touches
         .map((t: any) => `${t.campaign_name ?? ""} ${t.subject ?? ""}`.toLowerCase())
         .join(" | ");
 
       const seenCategories = new Set<string>();
-      const recommendations = [...inspectionNeeds, ...recordNeeds, ...permitNeeds]
+      const recommendations = [...recordNeeds, ...permitNeeds]
         .filter((r: any) => {
           const cat = String(r.recommended_category ?? "").toLowerCase();
           if (cat) {
-            if (handledCategories.has(cat)) return false;
             if (communicatedText.includes(cat)) return false;
             if (seenCategories.has(cat)) return false;
             seenCategories.add(cat);
@@ -479,12 +400,6 @@ export const getAgentPortfolio = createServerFn({ method: "GET" })
           is_new: !seenState[`rec:${r.id}`],
           reviewed_at: seenState[`rec:${r.id}`]?.reviewed_at ?? null,
         }));
-
-      const referralsDecorated = referrals.map((r: any) => ({
-        ...r,
-        item_key: `ref:${r.id}`,
-        is_new: !seenState[`ref:${r.id}`],
-      }));
 
       const needsData = !chars?.yearBuilt && (permits?.events?.length ?? 0) === 0;
 
@@ -526,23 +441,14 @@ export const getAgentPortfolio = createServerFn({ method: "GET" })
         engagement_signals: engagement.signals,
         last_activity_at: engagement.lastActivityAt,
         has_behavior: engagement.hasBehavior,
-        signals: [
-          ...engagement.signals.map((s: any) => ({
-            kind: "engagement",
-            label: s.label,
-            detail: s.detail,
-            weight: s.weight,
-            tone: "hot",
-          })),
-          ...score.signals,
-        ],
+        signals: score.signals,
         opener: rosterOpener(c.id, f, c.client_name),
         readiness_score: readiness.score,
         readiness_label: readiness.label,
         readiness_checks: readiness.checks,
         net_proceeds: readiness.netProceeds,
-        referrals: referralsDecorated,
-        referral_count: referralsDecorated.length,
+        referrals: [] as any[],
+        referral_count: 0,
 
         recommendations,
         recommendation_count: recommendations.length,
@@ -575,35 +481,9 @@ export const getAgentPortfolio = createServerFn({ method: "GET" })
       )
       .slice(0, 10);
 
-    // High intent seller feed: behavior-backed, freshest first.
-    const highIntent = enriched
-      .filter((c: any) => c.band === "high")
-      .sort((a: any, b: any) => b.move_score - a.move_score)
-      .map((c: any) => ({
-        client_id: c.id,
-        client_name: c.client_name,
-        address: c.address_line1,
-        score: c.move_score,
-        engagement_score: c.engagement_score,
-        last_activity_at: c.last_activity_at,
-        reason: c.engagement_signals?.[0]?.label ?? "Recent dashboard activity",
-        detail: c.engagement_signals?.[0]?.detail ?? null,
-        signals: c.engagement_signals ?? [],
-        readiness_label: c.readiness_label,
-        net_proceeds: c.net_proceeds,
-      }));
-
-    const referralFeed = enriched
-      .flatMap((c) =>
-        (c.referrals ?? []).map((r: any) => ({
-          ...r,
-          client_id: c.id,
-          client_name: c.name,
-          city: c.city,
-        })),
-      )
-      .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
-      .slice(0, 12);
+    // Retain the legacy response shape for older clients without exposing private records.
+    const highIntent: any[] = [];
+    const referralFeed: any[] = [];
 
     const recommendationFeed = enriched
       .flatMap((c) =>
@@ -675,7 +555,7 @@ export const getAgentPortfolio = createServerFn({ method: "GET" })
           (c) => c.listing?.status === "expired" || c.listing?.status === "withdrawn",
         ).length,
         linked: enriched.filter((c) => c.linked).length,
-        active_referrals: referralFeed.filter((r) => r.status !== "completed").length,
+        active_referrals: 0,
         recommendations_due: enriched.reduce(
           (s, c) => s + (c.recommendations ?? []).filter((r: any) => !r.reviewed_at).length,
           0,
@@ -685,10 +565,7 @@ export const getAgentPortfolio = createServerFn({ method: "GET" })
             s + (c.recommendations ?? []).filter((r: any) => r.is_new && !r.reviewed_at).length,
           0,
         ),
-        new_referrals: enriched.reduce(
-          (s, c) => s + (c.referrals ?? []).filter((r: any) => r.is_new).length,
-          0,
-        ),
+        new_referrals: 0,
         touches_30d: touches30d,
         high_intent: highIntent.length,
 
