@@ -60,7 +60,7 @@ const GIFTS = "homeowner_gift_invites";
  * Gift link: a name plus an email or mobile number, no address and no book
  * choice — the sender's own book is resolved from their session. The
  * recipient enters their own address after signing in, and nothing is added
- * to the book until they choose to connect. An email goes out only when the
+ * to the book when they claim the gift. An email goes out only when the
  * sender asks, through the marketing gate (opt-outs and suppression apply).
  */
 export async function createGiftLinkHandler({ data, context, requestUrl }: {

@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { Loader2 } from "lucide-react";
+import { useLanguage } from "@/lib/i18n";
+import { Loader2, Lock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { SiteHeader, SiteFooter } from "@/components/site-header";
@@ -43,6 +44,7 @@ const REASONS: Record<string, string> = {
 function ClaimPage() {
   const { t: token } = Route.useSearch();
   const navigate = useNavigate();
+  const { language } = useLanguage();
   const previewFn = useServerFn(getClaimPreview);
   const claimFn = useServerFn(claimHomeowner);
   const [userEmail, setUserEmail] = useState<string | null | undefined>(undefined);
@@ -76,7 +78,7 @@ function ClaimPage() {
 
   const claim = useMutation({
     mutationFn: () => claimFn({ data: data?.ok && data.needsAddress
-      ? { token: token!, homeCorrect: true, address: giftHome, ...(connect ? { connect } : {}) }
+      ? { token: token!, homeCorrect: true, address: giftHome }
       : { token: token!, homeCorrect: homeCorrect!, ...(corrected ? { correctedAddress: corrected } : {}), ...(connect ? { connect } : {}) } }),
     onSuccess: (r) => { if (r.ok) {
       // Home asks for records for the address just saved, never an earlier answer.
@@ -89,6 +91,15 @@ function ClaimPage() {
     const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: here } });
     if (!error) setSent(true);
   };
+
+  const giftPrivacy = (
+    <p className="flex items-start gap-2 text-left text-sm text-muted-foreground">
+      <Lock aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+      {language === "es"
+        ? "Al reclamar tu regalo, no se compartirán tu Perfil del Hogar ni tu dirección con quien te lo envió."
+        : "Claiming your gift does not share your Home Profile or home address with the person who sent it."}
+    </p>
+  );
 
   let body: React.ReactNode;
   if (!token) body = <p>Open the link that was shared with you.</p>;
@@ -103,6 +114,7 @@ function ClaimPage() {
         ) : (
           <p className="text-muted-foreground">{data.agentName} prepared a free SuCasa Home Record for you. Enter your email to get a sign-in link and continue.</p>
         )}
+        {data.needsAddress && giftPrivacy}
         <HomeownerDashboardPreview eager />
         {sent ? <p className="text-sm">Check your email for a sign-in link.</p> : data.email ? (
           <Button className="w-full" onClick={() => sendLink(data.email!)}>Email me a sign-in link</Button>
@@ -118,7 +130,7 @@ function ClaimPage() {
   } else if (!addr) body = <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />;
   else if (!addr.ok) body = <p>{REASONS[addr.reason ?? "invalid"] ?? REASONS.invalid}</p>;
   else if (data.needsAddress) {
-    const ready = isCompleteAddress(giftHome) && connect !== null;
+    const ready = isCompleteAddress(giftHome);
     body = (
       <div className="space-y-6 text-left">
         <div className="space-y-2">
@@ -126,14 +138,7 @@ function ClaimPage() {
           <p className="text-muted-foreground">Enter your home address to unlock your Home Record.</p>
         </div>
         <AddressAutocomplete value={home} onChange={setHome} autoFocus />
-        <div className="space-y-2">
-          <p className="font-medium">Connect with {data.agentName}?</p>
-          <p className="text-sm text-muted-foreground">Connecting lets {data.agentName} see your Home Record, including this address. You can choose not to.</p>
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant={connect === "accept" ? "default" : "outline"} onClick={() => setConnect("accept")}>Connect</Button>
-            <Button variant={connect === "decline" ? "default" : "outline"} onClick={() => setConnect("decline")}>Not now</Button>
-          </div>
-        </div>
+        {giftPrivacy}
         {claim.data && !claim.data.ok && <p role="alert" className="text-sm text-destructive">{REASONS[claim.data.reason ?? "invalid"] ?? REASONS.invalid}</p>}
         <Button className="w-full" disabled={!ready || claim.isPending} onClick={() => claim.mutate()}>
           {claim.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Unlock my Home Record"}
