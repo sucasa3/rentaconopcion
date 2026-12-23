@@ -440,6 +440,7 @@ export interface MortgageSummary {
   liens?: Array<{
     balance?: number | null;
     currentEstimatedBalance?: number | null;
+    loanType?: string | null;
     ltv?: number | null;
     lender?: string | null;
     position?: number | null;
@@ -673,6 +674,7 @@ export function computeEquityRibbon(
           loanAmount: mortgage.loanAmount,
           ltv: mortgage.ltv ?? null,
           ltvSource: mortgage.ltvSource ?? null,
+          liens: mortgage.liens,
         }
       : null,
   });
@@ -733,7 +735,7 @@ export function computeEquityRibbon(
   return {
     estimatedValue: resolved.value,
     valueSource,
-    loanBalanceEstimate: equity.balance ?? balanceEstimate,
+    loanBalanceEstimate: equity.suppression === "balance_unknown" ? null : equity.balance ?? balanceEstimate,
     equityDollars: equity.equityDollars,
     equityPct: equity.equityPct,
     cashOutHeadroom80: equityOffersAllowed(equity) ? equity.cashOutHeadroom : null,

@@ -71,26 +71,68 @@ export function ltvFraction(ltv: number | null | undefined): number | null {
   return f;
 }
 
+export interface OpenLoanEstimate {
+  currentEstimatedBalance?: number | null;
+  /** BatchData mortgage rows express ratios in percentage points. */
+  ltv?: number | null;
+  loanType?: string | null;
+}
+
+export function hasRevolvingCredit(loans?: ReadonlyArray<OpenLoanEstimate | null> | null) {
+  return loans?.some((l) => /revolv|credit line|line of credit|heloc/i.test(l?.loanType ?? "")) ?? false;
+}
+
 export interface MortgageImpliedInput {
   openLienCount?: number | null;
-  /** CURRENT open balance only — never an original/historical loan amount */
   currentBalance?: number | null;
   ltv?: number | null;
   ltvSource?: "valuation" | null;
   totalOpenLienBalance?: number | null;
+  liens?: ReadonlyArray<OpenLoanEstimate | null> | null;
 }
 
 /**
- * Reconstructs the provider's own valuation: current open balance divided by
- * matching property LTV. Older snapshots mixed loan and property ratios,
- * so never infer the source from the lien count or the size of the ratio.
+ * Prefer the verified property ratio. When it is absent, require multiple
+ * distinct loan ratios that independently imply the same property value.
+ * Older cache entries with a merged LTV cannot establish its provenance.
  */
-export function mortgageImpliedValue(input: MortgageImpliedInput): number | null {
+export function reconstructMortgageValue(input: MortgageImpliedInput) {
   const count = input.openLienCount;
-  if (input.ltvSource !== "valuation" || count == null || !Number.isInteger(count) || count < 1) return null;
-  const balance = pos(input.totalOpenLienBalance);
-  if (balance == null) return null;
-  const f = ltvFraction(input.ltv);
-  if (f == null) return null;
-  return Math.round(balance / f);
+  const total = pos(input.totalOpenLienBalance);
+  if (count == null || !Number.isInteger(count) || count < 1 || total == null) return null;
+  if (input.ltvSource === "valuation") {
+    const fraction = ltvFraction(input.ltv);
+    return fraction == null ? null : {
+      value: Math.round(total / fraction), fraction, source: "valuation" as const,
+    };
+  }
+
+  const loans = input.liens;
+  if (input.ltv != null || count < 2 || !loans || loans.length !== count) return null;
+  let sum = 0;
+  let percent = 0;
+  const pairs = new Map<number, number>();
+  for (const loan of loans) {
+    const balance = pos(loan?.currentEstimatedBalance);
+    const rate = pos(loan?.ltv);
+    // A repeated ratio could be the same combined LTV copied to several loans.
+    if (balance == null || rate == null || pairs.has(rate)) return null;
+    pairs.set(rate, balance);
+    sum += balance;
+    percent += rate;
+  }
+  if (Math.abs(sum - total) > 0.01 || percent < 5 || percent > 125) return null;
+  const fraction = percent / 100;
+  const implied = total / fraction;
+  for (const [rate, balance] of pairs) {
+    const expectedPct = 100 * balance / implied;
+    // Allow half a tenth of a percentage point for rounding, capped at 1%
+    // relative disagreement so even small secondary loans must agree.
+    if (Math.abs(expectedPct - rate) > Math.min(0.05, expectedPct * 0.01) + 1e-9) return null;
+  }
+  return { value: Math.round(implied), fraction, source: "matched_loans" as const };
+}
+
+export function mortgageImpliedValue(input: MortgageImpliedInput): number | null {
+  return reconstructMortgageValue(input)?.value ?? null;
 }

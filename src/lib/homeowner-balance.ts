@@ -1,4 +1,4 @@
-import { mortgageImpliedValue } from "./mortgage-position";
+import { hasRevolvingCredit, mortgageImpliedValue, type OpenLoanEstimate } from "./mortgage-position";
 
 /**
  * What a homeowner still owes, for the homeowner's own screens only.
@@ -25,7 +25,7 @@ export interface RecordedLoan {
   ltv?: number | null;
   ltvSource?: "valuation" | null;
   lienStatus?: string | null;
-  liens?: Array<{ balance?: number | null } | null> | null;
+  liens?: Array<(OpenLoanEstimate & { balance?: number | null }) | null> | null;
 }
 
 export type DebtRecord =
@@ -137,7 +137,7 @@ export function resolveHomeownerDebt(input: {
   if (typeof input.propertyDebt === "number" && Number.isFinite(input.propertyDebt) && input.propertyDebt >= 0) {
     return { record, balance: Math.round(input.propertyDebt), source: "homeowner", amortization: null };
   }
-  if (!m || record !== "open") return { record, ...none };
+  if (!m || record !== "open" || hasRevolvingCredit(m.liens)) return { record, ...none };
 
   const reported = pos(m.totalOpenLienBalance) ?? pos(m.currentBalance);
   // Keep the same current open balance used for property-level LTV.

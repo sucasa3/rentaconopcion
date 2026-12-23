@@ -148,3 +148,46 @@ describe("BatchData property LTV", () => {
     expect(result.money.equity).toBeNull();
   });
 });
+
+describe("consistent loan-level ratios without valuation data", () => {
+  function readLoanPair() {
+    const property = {
+      openLien: {
+        totalOpenLienCount: 2, totalOpenLienBalance: 344_000,
+        mortgages: [
+          { loanType: "Credit Line (Revolving)", currentEstimatedBalance: 127_100, ltv: 25.4 },
+          { loanType: "New Conventional", loanAmount: 270_000, currentEstimatedBalance: 216_900, ltv: 43.4 },
+        ],
+      },
+    };
+    const n = normalizeBatchdataProperty({ results: { properties: [property] } })!;
+    return extractMortgage(batchdataToSummaries(n).mortgage);
+  }
+
+  it("uses the loan pairs for value but waits for confirmed credit-line debt for equity", () => {
+    const input = { mortgage: readLoanPair(), state: "GA", marketRatePct: null, tax: null, sales: null, avm: null };
+    const f = homeownerFinancials(input);
+    expect(f.money).toMatchObject({ value: 500_000, balance: null, equity: null });
+    expect(f.equity?.equityActionable).toBe(false);
+    expect(assistantFinancialFacts(f)).toMatchObject({ value: 500_000, equity: null, balance: null });
+    const confirmed = homeownerFinancials({ ...input,
+      facts: { property_debt: { value: 300_000, confirmedAt: NOW.toISOString() } },
+    });
+    expect(confirmed.money.equity).toBe(200_000);
+  });
+
+  it("rejects missing pairs, conflicting ratios, duplicate LTV and unreconciled totals", () => {
+    const mortgage = readLoanPair();
+    const [first, second] = mortgage.liens!;
+    for (const patch of [
+      { liens: [first] }, { totalOpenLienBalance: 350_000 },
+      { liens: [first, { ...second, currentEstimatedBalance: null }] },
+      { liens: [first, { ...second, ltv: null }] },
+      { liens: [first, { ...second, ltv: 66.76 }] },
+      { liens: [first, { ...second, ltv: first.ltv }] },
+      { ltv: 43.4 },
+    ]) {
+      expect(estimateHomeValue({ mortgage: { ...mortgage, ...patch } }).value).toBeNull();
+    }
+  });
+});

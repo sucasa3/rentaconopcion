@@ -17,7 +17,7 @@ import {
   annualDrift,
   assessmentRatio,
 } from "@/lib/data/market-factors";
-import { ltvFraction, mortgageImpliedValue } from "@/lib/mortgage-position";
+import { reconstructMortgageValue, type OpenLoanEstimate } from "@/lib/mortgage-position";
 
 export type ValueCandidateKind =
   | "provider_avm"
@@ -66,6 +66,7 @@ export interface ValueEngineInput {
     loanAmount?: number | null;
     ltv?: number | null;
     ltvSource?: "valuation" | null;
+    liens?: OpenLoanEstimate[] | null;
   } | null;
   /** legacy pre-computed equity block, used only as a last resort */
   equity?: { estimatedValue?: number | null } | null;
@@ -145,23 +146,21 @@ export function buildValueCandidates(input: ValueEngineInput): ValueCandidate[] 
     });
   }
 
-  // 3. Divide combined current debt by the matching property LTV.
+  // 3. Reconstruct the valuation only from matched balances and ratios.
   const currentBalance = pos(input.mortgage?.totalOpenLienBalance);
-  const implied = input.mortgage ? mortgageImpliedValue(input.mortgage) : null;
-  if (implied != null && currentBalance != null) {
-    const f = ltvFraction(input.mortgage?.ltv)!;
+  const implied = input.mortgage ? reconstructMortgageValue(input.mortgage) : null;
+  if (implied && currentBalance != null) {
+    const paired = implied.source === "matched_loans";
     out.push({
       kind: "mortgage_implied",
-      value: implied,
-      // The provider's reported loan-to-value is calculated against its own
-      // internal valuation, so this reconstructs that valuation directly.
-      // Backtest (n=30 records with both an estimate and loan data): median
-      // error 0.1%, all within 10%. Ranked ahead of sale and assessor.
-      weight: 96,
-      confidence: "high",
+      value: implied.value,
+      weight: paired ? 90 : 96,
+      confidence: paired ? "medium" : "high",
       label: "Estimated from recorded loan data",
       asOf: null,
-      reason: `Current recorded loan balance of $${Math.round(currentBalance).toLocaleString()} at a reported ${(f * 100).toFixed(1)}% loan-to-value.`,
+      reason: paired
+        ? "Individual loan balances and loan-to-value ratios imply a consistent estimate. This is not an appraisal."
+        : `Current recorded loan balance of ${Math.round(currentBalance).toLocaleString()} at a reported ${(implied.fraction * 100).toFixed(1)}% loan-to-value.`,
     });
   }
 

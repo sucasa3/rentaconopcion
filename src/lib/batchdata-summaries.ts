@@ -102,6 +102,7 @@ export function batchdataToSummaries(
         balance: singleLien ? m.currentBalance : null,
         currentEstimatedBalance: l.currentEstimatedBalance ?? null,
         ltv: l.ltv,
+        loanType: l.loanType,
         lender: l.lender,
         position: i + 1,
       })),
