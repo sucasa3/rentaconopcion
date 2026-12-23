@@ -150,17 +150,19 @@ export function buildValueCandidates(input: ValueEngineInput): ValueCandidate[] 
   const currentBalance = pos(input.mortgage?.totalOpenLienBalance);
   const implied = input.mortgage ? reconstructMortgageValue(input.mortgage) : null;
   if (implied && currentBalance != null) {
-    const paired = implied.source === "matched_loans";
+    const loanBased = implied.source !== "valuation";
     out.push({
       kind: "mortgage_implied",
       value: implied.value,
-      weight: paired ? 90 : 96,
-      confidence: paired ? "medium" : "high",
+      weight: loanBased ? 90 : 96,
+      confidence: loanBased ? "medium" : "high",
       label: "Estimated from recorded loan data",
       asOf: null,
-      reason: paired
-        ? "Individual loan balances and loan-to-value ratios imply a consistent estimate. This is not an appraisal."
-        : `Current recorded loan balance of ${Math.round(currentBalance).toLocaleString()} at a reported ${(implied.fraction * 100).toFixed(1)}% loan-to-value.`,
+      reason: implied.source === "single_loan"
+        ? "Estimated from one loan’s current estimated balance and recorded loan-to-value ratio. The ratio may reflect an earlier valuation."
+        : implied.source === "matched_loans"
+          ? "Individual loan balances and loan-to-value ratios imply a consistent estimate. This is not an appraisal."
+          : `Current recorded loan balance of ${Math.round(currentBalance).toLocaleString()} at a reported ${(implied.fraction * 100).toFixed(1)}% loan-to-value.`,
     });
   }
 
