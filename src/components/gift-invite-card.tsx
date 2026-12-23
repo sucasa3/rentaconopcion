@@ -48,7 +48,7 @@ export function GiftInviteCard({ workspace, orgId }: { workspace: "agent" | "len
 
   return (
     <div className="rounded-3xl border border-primary/30 bg-card p-4 shadow-soft sm:p-6" data-testid="gift-invite-card">
-      <RequestInbox workspace={workspace} orgId={orgId} />
+      <RequestInbox workspace={workspace} orgId={orgId ?? undefined} />
       <div className="flex items-center gap-2">
         <Gift className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
         <h2 className="text-base font-semibold">{L("Gift a Home Profile", "Regala un Perfil de Hogar")}</h2>

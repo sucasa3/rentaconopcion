@@ -4044,6 +4044,54 @@ export type Database = {
           },
         ]
       }
+      homeowner_topic_requests: {
+        Row: {
+          created_at: string
+          disclosure_version: string
+          homeowner_id: string
+          id: string
+          org_id: string
+          recipient_id: string
+          source_id: string
+          source_kind: string
+          topic: string
+          withdrawn_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          disclosure_version?: string
+          homeowner_id: string
+          id?: string
+          org_id: string
+          recipient_id: string
+          source_id: string
+          source_kind: string
+          topic: string
+          withdrawn_at?: string | null
+        }
+        Update: {
+          created_at?: string
+          disclosure_version?: string
+          homeowner_id?: string
+          id?: string
+          org_id?: string
+          recipient_id?: string
+          source_id?: string
+          source_kind?: string
+          topic?: string
+          withdrawn_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "homeowner_topic_requests_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "lender_orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       inspection_batch_files: {
         Row: {
           address_pages: number[] | null
@@ -8404,6 +8452,21 @@ export type Database = {
       }
     }
     Views: {
+      homeowner_request_routes: {
+        Row: {
+          company: string | null
+          contact_name: string | null
+          homeowner_id: string | null
+          org_id: string | null
+          org_type: string | null
+          professional: string | null
+          recipient_id: string | null
+          source_id: string | null
+          source_kind: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       pros_directory: {
         Row: {
           accepting_leads: boolean | null
