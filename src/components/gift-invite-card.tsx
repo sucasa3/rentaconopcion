@@ -10,7 +10,7 @@ import { createGiftInvite, listGiftInvites } from "@/lib/homeowner-claim.functio
 /**
  * Gift a Home Profile with only a name plus an email or mobile number. The
  * sender's own book is resolved on the server; the recipient enters their own
- * address and is added to the book only if they choose to connect.
+ * address privately. Claiming a gift never adds a contact.
  */
 export function GiftInviteCard({ workspace, orgId }: { workspace: "agent" | "lender"; orgId?: string | null }) {
   const { language } = useLanguage();
@@ -37,7 +37,7 @@ export function GiftInviteCard({ workspace, orgId }: { workspace: "agent" | "len
     g.state === "claimed"
       ? g.connection === "accepted"
         ? g.inBook ? L("Claimed — connected and added to your book", "Reclamado — conectado y agregado a tu cartera") : L("Claimed — connected (not added: your book is full)", "Reclamado — conectado (no agregado: tu cartera está llena)")
-        : g.connection === "conflict" ? L("Claimed — already linked to another account", "Reclamado — ya vinculado a otra cuenta") : L("Claimed — chose not to connect", "Reclamado — decidió no conectarse")
+        : g.connection === "conflict" ? L("Claimed — already linked to another account", "Reclamado — ya vinculado a otra cuenta") : L("Claimed", "Reclamado")
       : g.state === "expired" ? L("Link expired", "Enlace vencido")
       : g.state === "replaced" ? L("Replaced by a newer link", "Reemplazado por un enlace más reciente")
       : g.emailed ? L("Email sent — not claimed yet", "Correo enviado — aún no reclamado")
@@ -50,7 +50,7 @@ export function GiftInviteCard({ workspace, orgId }: { workspace: "agent" | "len
         <h2 className="text-base font-semibold">{L("Gift a Home Profile", "Regala un Perfil de Hogar")}</h2>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
-        {L("Just a name plus an email or mobile number. They enter their own address, and join your book only if they choose to connect.", "Solo un nombre más un correo o un celular. La persona ingresa su propia dirección y entra a tu cartera solo si decide conectarse.")}
+        {L("Enter a name and an email or mobile number. You can see when the gift is claimed. Their home address and Home Profile stay private.", "Ingresa un nombre y un correo o celular. Puedes ver cuándo se reclama el regalo. La dirección y el Perfil del Hogar se mantienen privados.")}
       </p>
       <form className="mt-4 grid gap-2 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); if (ready && !create.isPending) create.mutate(false); }}>
         <Input aria-label={L("Full name", "Nombre completo")} placeholder={L("Full name", "Nombre completo")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />

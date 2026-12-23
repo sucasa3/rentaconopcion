@@ -54,8 +54,8 @@ export async function claimPreview(admin: Admin, token: string) {
     email: (r.inv.email ?? null) as string | null,
     maskedEmail: r.inv.email ? maskEmail(r.inv.email) : null,
     claimed: Boolean(r.inv.claimed_at),
-    /** False for firm-direct campaign links: there is no professional to connect with. */
-    connectable: Boolean(r.client.id) || isGift(r),
+    /** Only invitations tied to an existing client can offer a connection. */
+    connectable: !isGift(r) && Boolean(r.client.id),
     /** Gift links carry no address: the recipient enters their own. */
     needsAddress: isGift(r),
   };
@@ -86,7 +86,7 @@ export async function claimHome(admin: Admin, userId: string, data: { token: str
   const { inv, client } = r;
   const blocked = await verifiedRecipient(admin, userId, inv);
   if (blocked) return { ok: false as const, reason: blocked };
-  if (isGift(r)) return claimGift(admin, userId, inv, data.address, data.connect);
+  if (isGift(r)) return claimGift(admin, userId, inv, data.address);
   if (!data.homeCorrect && !data.correctedAddress) return { ok: false as const, reason: "need_address" as const };
 
   // Firm-direct links have no professional: nothing is connected and no book is touched.
@@ -125,11 +125,8 @@ export async function claimHome(admin: Admin, userId: string, data: { token: str
 
 type GiftAddress = { street: string; city: string; state: string; zip: string };
 
-/**
- * Gift claim: the recipient's own address becomes their Home Record. Their
- * address reaches the sender's book only when they choose to connect.
- */
-async function claimGift(admin: Admin, userId: string, inv: any, address: GiftAddress | undefined, connect: "accept" | "decline" | undefined) {
+/** A gift records attribution only. Even older clients sending a connection choice cannot link a home. */
+async function claimGift(admin: Admin, userId: string, inv: any, address: GiftAddress | undefined) {
   const { isCompleteAddress, formatAddressLine } = await import("./pending-home");
   const a = {
     street: (address?.street ?? "").trim().replace(/[.,\s]+$/, ""),
@@ -152,44 +149,5 @@ async function claimGift(admin: Admin, userId: string, inv: any, address: GiftAd
   const { data: hp } = await admin.from("home_profiles").select("id").eq("user_id", userId).maybeSingle();
   if (!hp) await admin.from("home_profiles").insert({ user_id: userId, address: formatAddressLine(a) } as any);
 
-  let outcome: "accepted" | "declined" | "conflict" = connect === "accept" ? "accepted" : "declined";
-  let clientId: string | null = null;
-  if (outcome === "accepted") {
-    const { data: u } = await admin.auth.admin.getUserById(userId);
-    const email = (u?.user?.email ?? "").toLowerCase();
-    const { data: found } = await admin.from("lender_portfolio_clients").select("id, homeowner_id")
-      .eq("portfolio_id", inv.portfolio_id).ilike("client_email", email.replace(/[\\%_]/g, "\\$&")).is("archived_at", null);
-    const existing = ((found ?? []) as { id: string; homeowner_id: string | null }[])[0];
-    if (existing) {
-      if (existing.homeowner_id && existing.homeowner_id !== userId) outcome = "conflict";
-      else {
-        if (!existing.homeowner_id) {
-          const { data: upd } = await admin.from("lender_portfolio_clients").update({ homeowner_id: userId }).eq("id", existing.id).is("homeowner_id", null).select("id");
-          if (!upd?.length) outcome = "conflict";
-        }
-        if (outcome === "accepted") clientId = existing.id;
-      }
-    } else {
-      // Book capacity still applies; a full book keeps the connection but adds no card.
-      try {
-        // Agent books are metered by homeowner credits, enforced by the database on insert;
-        // every other book uses the Home Profile pool.
-        const { data: org } = await admin.from("lender_orgs").select("org_type").eq("id", inv.org_id).maybeSingle();
-        if (org?.org_type !== "agent") {
-          const { assertCapacityForPortfolio } = await import("./capacity.server");
-          await assertCapacityForPortfolio(inv.portfolio_id, 1);
-        }
-        const { data: row } = await admin.from("lender_portfolio_clients").insert({
-          portfolio_id: inv.portfolio_id, client_name: inv.recipient_name, client_email: email || inv.email || null,
-          client_phone: inv.phone ?? null, address_line1: a.street, city: a.city || null, state: a.state || null, zip: a.zip || null,
-          homeowner_id: userId,
-        }).select("id").single();
-        clientId = row?.id ?? null;
-      } catch (e) {
-        console.log("[gift-claim] contact card not added", e instanceof Error ? e.message : "error");
-      }
-    }
-  }
-  await admin.from("homeowner_gift_invites").update({ connection_outcome: outcome, client_id: clientId }).eq("id", inv.id);
-  return { ok: true as const, outcome: outcome as "accepted" | "declined" | "conflict" | null, homeConfirmed: true };
+  return { ok: true as const, outcome: null, homeConfirmed: true };
 }
