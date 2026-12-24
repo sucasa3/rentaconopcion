@@ -68,7 +68,8 @@ export function pickDiscoveries(
   now: Date = new Date(),
 ): Discovery[] {
   const found: Discovery[] = [];
-  const due = [...record.physical.overdue, ...record.physical.dueSoon];
+  // Only systems whose age is on record: an age assumed from the build year is not a concern.
+  const due = [...record.physical.overdue, ...record.physical.dueSoon].filter((i) => i.source !== "year_built");
   if (due.length > 0) {
     found.push({
       id: "systems_due",

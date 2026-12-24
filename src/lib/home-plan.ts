@@ -144,24 +144,22 @@ export function buildHomePlan(
 
   // 1. Components — the lifespan timeline already knows installed/expected years.
   for (const comp of record.physical.timeline) {
-    // An age taken only from the build year is a question for the homeowner, not a claim.
-    const estimated = comp.source === "year_built";
-    const confirmWhy =
-      "No installation date is on record for this system. Confirm when it was installed or last replaced so SuCasa can plan around its real age.";
+    // An age taken only from the build year is unconfirmed information, not evidence:
+    // it never becomes a task. The homeowner can confirm it from the system review.
+    if (comp.source === "year_built") continue;
     if (comp.status === "overdue") {
       items.push({
         key: `component:${comp.key}`,
-        title: estimated ? `${comp.label} — age to confirm` : `${comp.label} — past its expected life`,
-        why: estimated
-          ? confirmWhy
-          : comp.source === "permit"
+        title: `${comp.label} — past its expected life`,
+        why:
+          comp.source === "permit"
             ? `Installed around ${comp.installedYear} (permit on file) — a ${comp.category.toLowerCase()} check now avoids a bigger bill later.`
             : `On record as installed around ${comp.installedYear} — worth a ${comp.category.toLowerCase()} inspection.`,
         horizon: "next90Days",
         costBand: COST_BANDS.roof_inspection && comp.key === "roof"
           ? COST_BANDS.roof_inspection
           : COMPONENT_BAND[comp.key] ?? null,
-        urgency: estimated ? "medium" : "high",
+        urgency: "high",
         category: comp.category,
         source: "component",
         targetYear: comp.expectedYear,
@@ -169,8 +167,8 @@ export function buildHomePlan(
     } else if (comp.status === "due_soon") {
       items.push({
         key: `component:${comp.key}`,
-        title: estimated ? `${comp.label} — age to confirm` : `${comp.label} — plan for ${comp.expectedYear}`,
-        why: estimated ? confirmWhy : `Reaches the end of its expected life around ${comp.expectedYear}. Planning now means choosing the pro, not rushing to one.`,
+        title: `${comp.label} — plan for ${comp.expectedYear}`,
+        why: `Reaches the end of its expected life around ${comp.expectedYear}. Planning now means choosing the pro, not rushing to one.`,
         horizon: "next12Months",
         costBand: COMPONENT_BAND[comp.key] ?? null,
         urgency: "medium",
@@ -181,8 +179,8 @@ export function buildHomePlan(
     } else if (comp.expectedYear - nowYear <= 5) {
       items.push({
         key: `component:${comp.key}`,
-        title: estimated ? `${comp.label} — age to confirm` : `${comp.label} — likely around ${comp.expectedYear}`,
-        why: estimated ? confirmWhy : `Expected replacement window is ${comp.expectedYear}. Knowing the year lets you budget early instead of financing a surprise.`,
+        title: `${comp.label} — likely around ${comp.expectedYear}`,
+        why: `Expected replacement window is ${comp.expectedYear}. Knowing the year lets you budget early instead of financing a surprise.`,
         horizon: "next3to5Years",
         costBand: COMPONENT_BAND[comp.key] ?? null,
         urgency: "low",

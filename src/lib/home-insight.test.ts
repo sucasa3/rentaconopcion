@@ -21,6 +21,15 @@ const money = (patch: Partial<NonNullable<InsightInput["money"]>>): InsightInput
 });
 
 describe("home insight", () => {
+  it("stops inviting a review once every unconfirmed system was answered \"I don't know\"", () => {
+    const systems = [sys("roof", "year_built", "overdue"), sys("hvac", "year_built")];
+    expect(pickInsight({ ...base, systems })).toMatchObject({ id: "systems" });
+    expect(pickInsight({ ...base, systems, declined: ["roof"] })).toMatchObject({ id: "systems" });
+    expect(pickInsight({ ...base, systems, declined: ["roof", "hvac"] })).toBeNull();
+    // A documented concern still leads.
+    expect(pickInsight({ ...base, systems, declined: ["roof", "hvac"], highFindings: 1 })).toMatchObject({ id: "finding", kind: "attention" });
+  });
+
   it("leads with an urgent inspection finding, which never rests", () => {
     const input = { ...base, highFindings: 1, savedPriority: { key: "goal:ask_plan" }, seen: { finding: NOW.getTime() } };
     expect(pickInsight(input)).toMatchObject({ id: "finding", kind: "attention" });

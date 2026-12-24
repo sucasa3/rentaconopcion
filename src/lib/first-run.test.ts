@@ -33,8 +33,19 @@ describe("first-run rules", () => {
   });
 
   it("puts a discovery matching the chosen goal first", () => {
-    const d = pickDiscoveries(record, plan, ["stay_ahead_maintenance"], now);
-    expect(d[0]?.id).toBe("systems_due");
+    // Ages assumed from the build year alone are not a concern and create no task.
+    expect(pickDiscoveries(record, plan, ["stay_ahead_maintenance"], now).map((x) => x.id)).not.toContain("systems_due");
+    expect([...plan.next90Days, ...plan.next12Months, ...plan.next3to5Years].filter((i) => i.source === "component")).toEqual([]);
+    const aged = assembleHomeRecord({
+      address: "1 Test St, Miami, FL 33101",
+      detail: { yearBuilt: 1990 },
+      serviceLog: [{ componentKey: "water_heater", action: "replaced", installedYear: 2005 }] as never,
+      now,
+    });
+    const agedPlan = buildHomePlan(aged, now, []);
+    // A system whose age is on record keeps its real concern.
+    expect(pickDiscoveries(aged, agedPlan, ["stay_ahead_maintenance"], now)[0]?.id).toBe("systems_due");
+    expect(agedPlan.next90Days.map((i) => i.key)).toContain("component:water_heater");
   });
 
   it("asks at most two questions and only about estimated systems", () => {

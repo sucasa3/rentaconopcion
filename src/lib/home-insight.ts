@@ -42,6 +42,8 @@ export interface InsightInput {
   seen?: Record<string, number>;
   highFindings: number;
   systems: readonly { key: string; status: string; source: string }[];
+  /** systems the homeowner answered "I don't know" for: never asked about again */
+  declined?: readonly string[];
   savedPriority: { key: string } | null;
   money: {
     equityState: "known" | "paid_off" | "if_paid_off" | "unknown";
@@ -110,7 +112,8 @@ export function homeInsights(input: InsightInput): Insight[] {
   }
 
   // Helpful confirmation: systems still dated only by the year the home was built.
-  const pending = systems.filter((s) => s.source === "year_built");
+  const declined = input.declined ?? [];
+  const pending = systems.filter((s) => s.source === "year_built" && !declined.includes(s.key));
   const onRecord = systems.filter((s) => s.source !== "year_built").map((s) => s.key);
   const scoreReview: Insight | null =
     pending.length === 0

@@ -19,11 +19,16 @@ export function reviewOrder(start: string): string[] {
   return at <= 0 ? keys : [...keys.slice(at), ...keys.slice(0, at)];
 }
 
-/** Systems asked about: confirmed ones are not asked again unless opened directly. */
-export function reviewQueue(start: string, items: TimelineItem[]): string[] {
+/**
+ * Systems asked about: confirmed ones, and ones the homeowner already answered
+ * "I don't know" for (`unknown`), are not asked again unless opened directly.
+ */
+export function reviewQueue(start: string, items: TimelineItem[], unknown: readonly string[] = []): string[] {
   return reviewOrder(start).filter((key) => {
     const item = items.find((i) => i.key === key);
-    return !!item && (!item.confirmed || key === start);
+    if (!item) return false;
+    if (key === start) return true;
+    return !item.confirmed && !(item.source === "year_built" && unknown.includes(key));
   });
 }
 

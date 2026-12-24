@@ -176,7 +176,7 @@ export function computeHomeScore(input: HomeScoreInput): HomeScoreResult {
           (overdueKnown.length > 0 || dueSoonKnown.length > 0
             ? `${overdueKnown.length} overdue, ${dueSoonKnown.length} due soon from confirmed records`
             : "No confirmed system is past its expected life") +
-          (toConfirm > 0 ? ` · ${toConfirm} of ${tracked} with age to confirm` : ""),
+          (toConfirm > 0 ? ` · ${toConfirm} of ${tracked} with age not confirmed` : ""),
       },
       {
         key: "findings",

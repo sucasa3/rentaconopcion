@@ -67,6 +67,15 @@ describe("system review", () => {
     expect(reviewQueue("water_heater", after)[0]).toBe("water_heater");
   });
 
+  it("does not ask again about a system answered \"I don't know\", unless it is opened directly", () => {
+    const items = buildMaintenanceTimeline(1988, [], now, []);
+    expect(reviewQueue("all", items)).toContain("roof");
+    expect(reviewQueue("all", items, ["roof"])).not.toContain("roof");
+    expect(reviewQueue("roof", items, ["roof"])[0]).toBe("roof");
+    // The answer itself saves no age, status or maintenance entry.
+    expect(reviewOutcome(find(items, "roof"), "not_sure", null, 2026)).toEqual({ kind: "none" });
+  });
+
   it("only an explicit replacement is saved as replaced", () => {
     const outcome = reviewOutcome(roof, "replaced", 2022, 2026);
     expect(outcome.kind === "save" && outcome.data.action).toBe("replaced");

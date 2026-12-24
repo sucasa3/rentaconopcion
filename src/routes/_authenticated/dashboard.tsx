@@ -42,7 +42,9 @@ import { listHomeDocuments } from "@/lib/home-documents.functions";
 import { useHomeIntel } from "@/hooks/use-home-intel";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { SystemReviewCard } from "@/components/system-review-card";
+import { getMySystemUnknowns } from "@/lib/system-unknowns.functions";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { HomeScoreResult } from "@/lib/home-score";
 import { completedServiceCount, type TimelineItem } from "@/lib/maintenance-rules";
@@ -172,6 +174,16 @@ function Dashboard() {
     enabled: !!userId,
   });
 
+  const fetchUnknowns = useServerFn(getMySystemUnknowns);
+  const { data: unknowns } = useQuery({
+    queryKey: ["system-unknowns"],
+    queryFn: () => fetchUnknowns(),
+    staleTime: 60_000,
+    enabled: !!userId,
+  });
+  // The optional system review opens here on Home, where the question appears.
+  const [review, setReview] = useState<string | null>(null);
+
   const homePlan = record ? buildHomePlan(record, new Date(), serviceLog ?? []) : null;
   const planSummary = homePlan ? planCounts(homePlan, cloud?.state ?? {}) : null;
 
@@ -197,6 +209,9 @@ function Dashboard() {
     .map((item) => ({ key: item.key, status: item.status, source: item.source, installedYear: item.installedYear, confirmed: item.confirmed === true }));
   // An age taken only from the year the home was built is still waiting on the homeowner.
   const pendingSystems = systems.filter((item) => item.source === "year_built").length;
+  // Not asked again once the homeowner has answered "I don't know" for a system.
+  const declined = unknowns ?? [];
+  const askable = systems.filter((item) => item.source === "year_built" && !declined.includes(item.key)).length;
   const preliminary = homeScore != null && (pendingSystems > 0 || systems.length === 0);
   // A number needs some evidence behind it: a system on record or an inspection. With
   // neither (and an older home), the badge invites a review instead of guessing.
@@ -213,6 +228,8 @@ function Dashboard() {
 
   const savedPriority = (cloud?.selectedKeys ?? [])
     .filter((key) => !cloud?.state[key])
+    // A priority saved earlier only because a system's age was unknown is not a task.
+    .filter((key) => !timeline.some((item) => item.source === "year_built" && `component:${item.key}` === key))
     .map((key) => cloud?.items.find((item) => item.key === key))
     .find((item) => !!item);
   const priority: Priority | null = savedPriority
@@ -240,6 +257,7 @@ function Dashboard() {
     seen,
     highFindings: homeScore?.explain.high ?? 0,
     systems,
+    declined,
     savedPriority: priority?.selected ? { key: priority.key } : null,
     money,
     benchmarkRate: okIntel?.benchmark?.ratePct ?? null,
@@ -261,7 +279,7 @@ function Dashboard() {
           <HomeHero
             data={heroData}
             facts={record ? { beds: record.property.beds, baths: record.property.baths, sqft: record.property.sqft } : null}
-            badge={<ScoreBadge score={homeScore} preliminary={preliminary} needsConfirmation={needsConfirmation} systems={systems} />}
+            badge={<ScoreBadge score={homeScore} preliminary={preliminary} needsConfirmation={needsConfirmation} systems={systems} onReview={setReview} />}
           />
           {needsAddress ? <CompleteAddressCard compact /> : null}
 
@@ -280,12 +298,15 @@ function Dashboard() {
             maintenance={maintenance}
             systemsShare={systemsShare}
             documentsShare={documents ? documents.share : null}
+            onReview={setReview}
           />
 
-          <RecommendedNext insight={insight} priority={priority} onUse={markSeen} onFinances={setFinancesStep} />
+          <RecommendedNext insight={insight} priority={priority} onUse={markSeen} onFinances={setFinancesStep} onReview={setReview} />
+
+          {review && <SystemReviewCard key={review} start={review} onClose={() => setReview(null)} />}
 
           {/* Not shown while the recommendation itself is asking for the review. */}
-          {pendingSystems > 0 && priority?.selected && !reviewInsight && userId ? <SystemsNotice userId={userId} /> : null}
+          {askable > 0 && priority?.selected && !reviewInsight && !review && userId ? <SystemsNotice userId={userId} onReview={setReview} /> : null}
 
           {/* Offers the quick start until onboarding is completed, then renders nothing. */}
           <HomeownerFirstRun
@@ -296,7 +317,7 @@ function Dashboard() {
             serviceLog={serviceLog ?? []}
           />
 
-          <SystemTiles systems={systems} />
+          <SystemTiles systems={systems} onReview={setReview} />
 
           <CareCard
             upcoming={upcoming}
@@ -310,10 +331,10 @@ function Dashboard() {
   );
 }
 
-type ScoreProps = { score: HomeScoreResult | null; preliminary: boolean; needsConfirmation: boolean; systems: SystemView[] };
+type ScoreProps = { score: HomeScoreResult | null; preliminary: boolean; needsConfirmation: boolean; systems: SystemView[]; onReview: (system: string) => void };
 
 /** The existing score explanation, opened by whichever ring is passed in. The engine is untouched. */
-function ScoreDialog({ score, preliminary, needsConfirmation, systems, children }: ScoreProps & { children: ReactNode }) {
+function ScoreDialog({ score, preliminary, needsConfirmation, systems, onReview, children }: ScoreProps & { children: ReactNode }) {
   const { t } = useLanguage();
   // What is already on record leads; the rest are invitations, not warnings.
   const ordered = [...systems].sort((a, b) => Number(a.source === "year_built") - Number(b.source === "year_built"));
@@ -337,7 +358,9 @@ function ScoreDialog({ score, preliminary, needsConfirmation, systems, children 
               <li key={system.key} className="flex min-h-11 items-center gap-3 px-3 py-2 text-sm">
                 <span className="min-w-0 flex-1 font-semibold text-sucasa-navy">{t(`care.system.${system.key}` as TranslationKey)}</span>
                 {system.source === "year_built" ? (
-                  <Link to="/home-care" search={{ review: system.key }} className="shrink-0 font-semibold text-sucasa-orange">{t("dash.score.sys_review")}</Link>
+                  <DialogClose asChild>
+                    <button type="button" onClick={() => onReview(system.key)} className="min-h-9 shrink-0 font-semibold text-sucasa-orange">{t("dash.score.sys_review")}</button>
+                  </DialogClose>
                 ) : (
                   <span className="shrink-0 text-muted-foreground">
                     {t(system.source === "logged" && !system.confirmed ? "dash.score.sys_replaced" : "dash.score.sys_installed", { year: system.installedYear })}
@@ -511,7 +534,8 @@ function RecommendedNext({
   priority,
   onUse,
   onFinances,
-}: { insight: Insight | null; priority: Priority | null; onUse: (id: string) => void; onFinances: (step: FinancesStep) => void }) {
+  onReview,
+}: { insight: Insight | null; priority: Priority | null; onUse: (id: string) => void; onFinances: (step: FinancesStep) => void; onReview: (system: string) => void }) {
   const { t, language } = useLanguage();
   const button = "h-auto min-h-11 w-full whitespace-normal rounded-full bg-sucasa-orange px-3 py-2 text-center text-sm font-semibold leading-tight text-sucasa-orange-foreground shadow-soft hover:bg-sucasa-orange/90 sm:w-auto sm:min-w-56";
   const fmt = (n: number) =>
@@ -542,14 +566,15 @@ function RecommendedNext({
     action =
       a.type === "finances" ? (
         <Button className={button} onClick={() => { used(); onFinances(a.step); }}>{label}</Button>
+      ) : a.type === "review" ? (
+        // Answered here on Home: confirming information is not a maintenance task.
+        <Button className={button} onClick={() => { used(); onReview(a.system); }}>{label}</Button>
       ) : (
         <Button asChild className={button}>
           {a.type === "assistant" ? (
             <Link to="/assistant" search={{ topic: t(a.question) }} onClick={used}>{label}</Link>
           ) : a.type === "money" ? (
             <Link to="/money" onClick={used}>{label}</Link>
-          ) : a.type === "review" ? (
-            <Link to="/home-care" search={a.system === "all" ? { open: "systems", review: "all" } : { review: a.system }} onClick={used}>{label}</Link>
           ) : (
             <Link to="/home-care" onClick={used}>{label}</Link>
           )}
@@ -598,7 +623,7 @@ function RecommendedNext({
 }
 
 /** A gentle, dismissible nudge to the existing system review. "Maybe later" hides it for a week on this device. */
-function SystemsNotice({ userId }: { userId: string }) {
+function SystemsNotice({ userId, onReview }: { userId: string; onReview: (system: string) => void }) {
   const { t } = useLanguage();
   const storageKey = `sucasa.systems_notice.${userId}`;
   const [show, setShow] = useState(false);
@@ -631,9 +656,7 @@ function SystemsNotice({ userId }: { userId: string }) {
         <Button variant="ghost" className="min-h-11 rounded-full" onClick={later}>
           {t("dash.systems_notice.later")}
         </Button>
-        <Button asChild className="min-h-11 rounded-full">
-          <Link to="/home-care" search={{ open: "systems", review: "all" }}>{t("care.review_systems")}</Link>
-        </Button>
+        <Button className="min-h-11 rounded-full" onClick={() => onReview("all")}>{t("care.review_systems")}</Button>
       </div>
     </section>
   );
@@ -645,7 +668,8 @@ function HomeHealth({
   maintenance,
   systemsShare,
   documentsShare,
-}: { equityShare: number | null; maintenance: MaintenanceHealth | null; systemsShare: number | null; documentsShare: number | null }) {
+  onReview,
+}: { equityShare: number | null; maintenance: MaintenanceHealth | null; systemsShare: number | null; documentsShare: number | null; onReview: (system: string) => void }) {
   const { t } = useLanguage();
   const tile = "flex min-w-0 flex-col items-center gap-1.5 rounded-2xl py-1 transition active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
   const number = "text-lg font-bold tabular-nums text-sucasa-navy min-[400px]:text-xl sm:text-2xl";
@@ -684,12 +708,12 @@ function HomeHealth({
             )}
           </span>
         </Link>
-        <Link to="/home-care" search={{ open: "systems", review: "all" }} aria-label={t("dash.ai.review")} className={tile}>
+        <button type="button" onClick={() => onReview("all")} aria-label={t("dash.ai.review")} className={tile}>
           <ProgressRing value={systemsShare} delay={240} className={`${ring} text-ring-systems`}>
             <span className={number}>{percent(systemsShare)}</span>
           </ProgressRing>
           <span className={name}>{t("dash.health.ring.systems")}</span>
-        </Link>
+        </button>
         <Link to="/documents" aria-label={t("dash.health.ring.documents_open")} className={tile} data-testid="documents-ring">
           <ProgressRing value={documentsShare} delay={360} className={`${ring} text-ring-documents`}>
             <span className={number}>{percent(documentsShare)}</span>
@@ -702,7 +726,7 @@ function HomeHealth({
 }
 
 /** The four key systems; each tile opens the existing review for that system. */
-function SystemTiles({ systems }: { systems: SystemView[] }) {
+function SystemTiles({ systems, onReview }: { systems: SystemView[]; onReview: (system: string) => void }) {
   const { t } = useLanguage();
   return (
     <section className="min-w-0">
@@ -721,12 +745,12 @@ function SystemTiles({ systems }: { systems: SystemView[] }) {
                     ? { text: "text-status-attention", dot: "bg-status-attention", label: t("dash.health.soon") }
                     : { text: "text-status-positive", dot: "bg-status-positive", label: t("dash.health.good") };
               return (
-                <Link
+                <button
                   key={system.key}
-                  to="/home-care"
-                  search={{ review: system.key }}
+                  type="button"
+                  onClick={() => onReview(system.key)}
                   aria-label={t("dash.health.open", { label })}
-                  className="block min-w-0 rounded-2xl bg-card p-2.5 shadow-soft transition hover:shadow-elevated sm:p-3.5 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                  className="block w-full min-w-0 text-left rounded-2xl bg-card p-2.5 shadow-soft transition hover:shadow-elevated sm:p-3.5 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span className="grid h-6 w-6 place-items-center rounded-lg bg-secondary text-sucasa-navy sm:h-9 sm:w-9 sm:rounded-xl">{systemIcon(system.key)}</span>
                   <p className="mt-1.5 truncate text-sm font-semibold text-sucasa-navy sm:mt-2.5">{label}</p>
@@ -737,7 +761,7 @@ function SystemTiles({ systems }: { systems: SystemView[] }) {
                   <p className="mt-1 hidden text-xs text-muted-foreground sm:block">
                     {t(system.source === "logged" ? "dash.health.src_logged" : system.source === "permit" ? "dash.health.src_permit" : "dash.health.src_estimate")}
                   </p>
-                </Link>
+                </button>
               );
             })}
           </div>

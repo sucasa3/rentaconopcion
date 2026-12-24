@@ -15,6 +15,7 @@ import {
 import { useLanguage, type TranslationKey } from "@/lib/i18n";
 import { buildMaintenanceTimeline } from "@/lib/maintenance-rules";
 import { reviewCase, reviewOutcome, reviewQueue, type ReviewAnswer } from "@/lib/system-review";
+import { getMySystemUnknowns, markSystemUnknown } from "@/lib/system-unknowns.functions";
 
 /**
  * One system at a time, from the same cached Home Record the Care list uses.
@@ -28,6 +29,14 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
   const fetchLog = useServerFn(getMyComponentServiceLog);
   const fetchState = useServerFn(getMyHomeSystemState);
   const save = useServerFn(logComponentService);
+  const fetchUnknowns = useServerFn(getMySystemUnknowns);
+  const saveUnknown = useServerFn(markSystemUnknown);
+  // "I don't know" answers already saved to the account: those systems are not asked again.
+  const { data: unknowns, isPending: unknownsLoading } = useQuery({
+    queryKey: ["system-unknowns"],
+    queryFn: () => fetchUnknowns(),
+    staleTime: 60_000,
+  });
   const { data: serviceLog, isLoading: logLoading } = useQuery({
     queryKey: ["component-service-log"],
     queryFn: () => fetchLog(undefined),
@@ -62,7 +71,7 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
     yearBuilt || permitEvents.length > 0
       ? buildMaintenanceTimeline(yearBuilt, permitEvents, new Date(), serviceLog ?? [])
       : [];
-  if (!frozen.current && !isLoading && !logLoading && items.length > 0) frozen.current = reviewQueue(start, items);
+  if (!frozen.current && !isLoading && !logLoading && !unknownsLoading && items.length > 0) frozen.current = reviewQueue(start, items, unknowns ?? []);
   const queue = frozen.current ?? [];
   const item = items.find((i) => i.key === queue[step]) ?? null;
   const nowYear = new Date().getFullYear();
@@ -95,6 +104,21 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
       return;
     }
     if (outcome.kind === "none") {
+      // "I don't know" about a system with no date on record is saved, so it is not asked again.
+      if (choice === "not_sure" && reviewCase(item) === "unknown") {
+        setBusy(true);
+        try {
+          await saveUnknown({ data: { componentKey: item.key } });
+          await qc.invalidateQueries({ queryKey: ["system-unknowns"] });
+          toast.success(t("sr.unknown_saved", { label }));
+          next();
+        } catch {
+          toast.error(t("hs.save_failed"));
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
       if (choice === "not_sure") toast(t("sr.unsure_kept", { label }));
       next();
       return;
@@ -164,7 +188,7 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
         </button>
       </div>
 
-      {isLoading || logLoading ? (
+      {isLoading || logLoading || unknownsLoading ? (
         <p className="mt-3 text-sm text-muted-foreground">{t("care.loading")}</p>
       ) : items.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">{t("sr.none")}</p>
