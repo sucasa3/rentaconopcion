@@ -106,19 +106,6 @@ export function pickDiscoveries(
   return found.sort((a, b) => score(b) - score(a)).slice(0, 3);
 }
 
-export type ConfirmQuestion = { componentKey: string; label: string; estimatedYear: number };
-
-/**
- * Up to two checks, only for systems whose age is an estimate (never one the
- * homeowner already logged) and that the plan treats as due.
- */
-export function pickQuestions(record: HomeRecord): ConfirmQuestion[] {
-  return [...record.physical.overdue, ...record.physical.dueSoon]
-    .filter((i) => i.source !== "logged")
-    .slice(0, 2)
-    .map((i) => ({ componentKey: i.key, label: i.label, estimatedYear: i.installedYear }));
-}
-
 const GOAL_SOURCE_BOOST: Partial<Record<FirstRunGoal, PlanItem["source"][]>> = {
   stay_ahead_maintenance: ["seasonal", "component"],
   reduce_expenses: ["seasonal"],

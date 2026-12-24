@@ -62,7 +62,10 @@ export const SEASONAL_TASKS: SeasonalTaskRule[] = [
 export type SeasonalTaskState = SeasonalTaskRule & {
   lastDone: string | null;
   monthsSince: number | null;
+  /** True only when a recorded date shows the interval has passed. */
   due: boolean;
+  /** No date on record: there is no schedule yet, so it is offered, never called due. */
+  suggested: boolean;
 };
 
 export type SeasonalLogLike = {
@@ -92,7 +95,8 @@ export function buildSeasonalTasks(
       ...rule,
       lastDone,
       monthsSince,
-      due: monthsSince == null || monthsSince >= rule.everyMonths,
+      due: monthsSince != null && monthsSince >= rule.everyMonths,
+      suggested: lastDone == null,
     };
   }).sort((a, b) => Number(b.due) - Number(a.due));
 }

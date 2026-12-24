@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PlanItem } from "@/lib/home-plan";
 import { assembleHomeRecord } from "@/lib/home-record";
 import { buildHomePlan } from "@/lib/home-plan";
-import { pickDiscoveries, pickPlanItems, pickQuestions } from "@/lib/first-run";
+import { pickDiscoveries, pickPlanItems } from "@/lib/first-run";
 import {
   FIRST_RUN_QUICK_REPLIES,
   detectFirstRunIntent,
@@ -46,23 +46,6 @@ describe("first-run rules", () => {
     // A system whose age is on record keeps its real concern.
     expect(pickDiscoveries(aged, agedPlan, ["stay_ahead_maintenance"], now)[0]?.id).toBe("systems_due");
     expect(agedPlan.next90Days.map((i) => i.key)).toContain("component:water_heater");
-  });
-
-  it("asks at most two questions and only about estimated systems", () => {
-    const q = pickQuestions(record);
-    expect(q.length).toBeGreaterThan(0);
-    expect(q.length).toBeLessThanOrEqual(2);
-    const logged = assembleHomeRecord({
-      address: "1 Test St, Miami, FL 33101",
-      detail: { yearBuilt: 1990 },
-      serviceLog: record.physical.timeline.map((t) => ({
-        componentKey: t.key,
-        action: "replaced",
-        installedYear: 2000,
-      })) as never,
-      now,
-    });
-    expect(pickQuestions(logged)).toEqual([]);
   });
 
   it("leads with no more than five items taken from the existing plan", () => {

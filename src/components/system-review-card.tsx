@@ -15,7 +15,7 @@ import {
 import { useLanguage, type TranslationKey } from "@/lib/i18n";
 import { buildMaintenanceTimeline } from "@/lib/maintenance-rules";
 import { reviewCase, reviewOutcome, reviewQueue, type ReviewAnswer } from "@/lib/system-review";
-import { getMySystemUnknowns, markSystemUnknown } from "@/lib/system-unknowns.functions";
+import { getMySystemUnknowns, setSystemUnknown } from "@/lib/system-unknowns.functions";
 
 /**
  * One system at a time, from the same cached Home Record the Care list uses.
@@ -30,7 +30,7 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
   const fetchState = useServerFn(getMyHomeSystemState);
   const save = useServerFn(logComponentService);
   const fetchUnknowns = useServerFn(getMySystemUnknowns);
-  const saveUnknown = useServerFn(markSystemUnknown);
+  const saveUnknown = useServerFn(setSystemUnknown);
   // "I don't know" answers already saved to the account: those systems are not asked again.
   const { data: unknowns, isPending: unknownsLoading } = useQuery({
     queryKey: ["system-unknowns"],
@@ -104,11 +104,12 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
       return;
     }
     if (outcome.kind === "none") {
-      // "I don't know" about a system with no date on record is saved, so it is not asked again.
-      if (choice === "not_sure" && reviewCase(item) === "unknown") {
+      // "I don't know" is saved for this system of this home, so it is not asked again.
+      // Whatever is on record (a permit, an approximate year) stays as it is, unconfirmed.
+      if (choice === "not_sure" && !item.confirmed) {
         setBusy(true);
         try {
-          await saveUnknown({ data: { componentKey: item.key } });
+          await saveUnknown({ data: { componentKey: item.key, unknown: true } });
           await qc.invalidateQueries({ queryKey: ["system-unknowns"] });
           toast.success(t("sr.unknown_saved", { label }));
           next();
@@ -133,8 +134,13 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
         await qc.invalidateQueries({ queryKey: ["home-system-state"] });
         return;
       }
+      // An answer replaces an earlier "I don't know" for this system.
+      if ((unknowns ?? []).includes(item.key)) {
+        await saveUnknown({ data: { componentKey: item.key, unknown: false } }).catch(() => undefined);
+      }
       // Status, score and plan all read these; refreshing them updates every surface.
       await Promise.all([
+        qc.invalidateQueries({ queryKey: ["system-unknowns"] }),
         qc.invalidateQueries({ queryKey: ["component-service-log"] }),
         qc.invalidateQueries({ queryKey: ["home-system-state"] }),
         qc.invalidateQueries({ queryKey: ["home-plan-cloud"] }),
@@ -220,6 +226,9 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
             )}
             {kind === "logged" && (
               <p>{t(item.approximate ? "sr.logged.fact_approx" : "sr.logged.fact", { year: item.installedYear })}</p>
+            )}
+            {(unknowns ?? []).includes(item.key) && !item.confirmed && (
+              <p className="mt-1 text-muted-foreground" data-testid="system-review-prior">{t("sr.unknown.prior")}</p>
             )}
           </div>
 

@@ -21,14 +21,15 @@ export function reviewOrder(start: string): string[] {
 
 /**
  * Systems asked about: confirmed ones, and ones the homeowner already answered
- * "I don't know" for (`unknown`), are not asked again unless opened directly.
+ * "I don't know" for (`unknown`, whatever is on record for them), are not asked
+ * again unless opened directly — which is how an answer is changed later.
  */
 export function reviewQueue(start: string, items: TimelineItem[], unknown: readonly string[] = []): string[] {
   return reviewOrder(start).filter((key) => {
     const item = items.find((i) => i.key === key);
     if (!item) return false;
     if (key === start) return true;
-    return !item.confirmed && !(item.source === "year_built" && unknown.includes(key));
+    return !item.confirmed && !unknown.includes(key);
   });
 }
 

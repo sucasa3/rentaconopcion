@@ -9,6 +9,7 @@
  * Pure and client-safe: assembled from data the caller already loaded.
  */
 
+import { findingLevel } from "@/lib/finding-urgency";
 import {
   buildMaintenanceTimeline,
   completedServiceCount,
@@ -189,10 +190,7 @@ export function assembleHomeRecord(input: HomeRecordInput): HomeRecord {
     overdue: timeline.filter((t) => t.status === "overdue"),
     dueSoon: timeline.filter((t) => t.status === "due_soon"),
     findings,
-    openFindings: findings.filter((f) => {
-      const u = (f.urgency ?? "").toLowerCase();
-      return u === "high" || u === "medium";
-    }).length,
+    openFindings: findings.filter((f) => findingLevel(f.urgency) != null).length,
     permits,
     documentCount: input.documentCount ?? 0,
     serviceLogCount: completedServiceCount(input.serviceLog),

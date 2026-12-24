@@ -1,4 +1,5 @@
 import type { TimelineItem } from "@/lib/maintenance-rules";
+import { findingLevel } from "@/lib/finding-urgency";
 import type { ZoneStatus } from "@/lib/home-hero-data";
 
 export type ScoreBand = "excellent" | "good" | "attention" | "risk";
@@ -123,8 +124,8 @@ export function computeHomeScore(input: HomeScoreInput): HomeScoreResult {
   const toConfirm = scored.length - scored.filter(known).length;
 
   // 2. Inspection findings
-  const high = findings.filter((f) => (f.urgency ?? "").toLowerCase() === "high").length;
-  const medium = findings.filter((f) => (f.urgency ?? "").toLowerCase() === "medium").length;
+  const high = findings.filter((f) => findingLevel(f.urgency) === "high").length;
+  const medium = findings.filter((f) => findingLevel(f.urgency) === "medium").length;
   const findingsPenalty = Math.min(FINDINGS_MAX, high * 6 + medium * 2);
   const findingsEarned = FINDINGS_MAX - findingsPenalty;
 

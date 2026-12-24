@@ -76,6 +76,17 @@ describe("system review", () => {
     expect(reviewOutcome(find(items, "roof"), "not_sure", null, 2026)).toEqual({ kind: "none" });
   });
 
+  it("remembers \"I don't know\" for a system with a permit or an approximate year, leaving the record unconfirmed", () => {
+    const permit = base;
+    const roofItem = roof;
+    expect(roofItem.source).toBe("permit");
+    expect(reviewQueue("all", permit, ["roof"])).not.toContain("roof");
+    expect(reviewQueue("roof", permit, ["roof"])[0]).toBe("roof");
+    expect(reviewOutcome(roofItem, "not_sure", null, 2026)).toEqual({ kind: "none" });
+    expect(roofItem.confirmed).not.toBe(true);
+    expect(roofItem.installedYear).toBe(2015);
+  });
+
   it("only an explicit replacement is saved as replaced", () => {
     const outcome = reviewOutcome(roof, "replaced", 2022, 2026);
     expect(outcome.kind === "save" && outcome.data.action).toBe("replaced");

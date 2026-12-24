@@ -173,7 +173,7 @@ export function HomeCarePanel({
     label: string;
     detail: string;
     timing: string;
-    status: "overdue" | "due_soon" | "confirm" | "ok";
+    status: "overdue" | "due_soon" | "confirm" | "optional" | "ok";
     item?: TimelineItem;
     taskKey?: string;
     category?: string;
@@ -222,13 +222,16 @@ export function HomeCarePanel({
       key: `seasonal-${task.key}`,
       kind: "routine",
       label: lk ? t(lk) : task.label,
-      detail: task.due
+      // No date on record means no schedule yet: offered as optional, never as coming up.
+      detail: task.suggested
+        ? t("care.routine.optional", { hint, months: task.everyMonths })
+        : task.due
         ? t("care.routine.due", { hint, months: task.everyMonths })
         : task.lastDone
           ? t("care.routine.done_on", { hint, date: task.lastDone })
           : t("care.routine.done_recently", { hint }),
-      timing: task.due ? t("care.timing.soon") : t("care.legend.ok"),
-      status: task.due ? "due_soon" : "ok",
+      timing: task.suggested ? t("care.timing.optional") : task.due ? t("care.timing.soon") : t("care.legend.ok"),
+      status: task.suggested ? "optional" : task.due ? "due_soon" : "ok",
       taskKey: task.key,
       category: task.category,
     };
@@ -239,7 +242,7 @@ export function HomeCarePanel({
   const focusItem = focusKey ? (items.find((i) => i.key === focusKey) ?? null) : null;
   const focusLabel = focusKey ? t(systemLabelKey(focusKey)!) : null;
 
-  const RANK: Record<string, number> = { overdue: 0, due_soon: 1, confirm: 1, ok: 2 };
+  const RANK: Record<string, number> = { overdue: 0, due_soon: 1, confirm: 1, ok: 2, optional: 3 };
   const rows: CareRow[] = [...systemRows, ...routineRows].sort((a, b) => {
     const r = RANK[a.status] - RANK[b.status];
     if (r !== 0) return r;
@@ -247,7 +250,7 @@ export function HomeCarePanel({
     return (a.kind === "system" ? 0 : 1) - (b.kind === "system" ? 0 : 1);
   });
 
-  const attentionCount = rows.filter((r) => r.status !== "ok").length;
+  const attentionCount = rows.filter((r) => r.status !== "ok" && r.status !== "optional").length;
   // Keep the screen calm: what needs you, plus one healthy item for reassurance.
   const defaultVisible = Math.max(attentionCount + 1, 4);
 
@@ -468,7 +471,7 @@ export function HomeCarePanel({
                           ? "bg-destructive/10 text-destructive"
                           : row.status === "due_soon"
                             ? "bg-background text-foreground"
-                            : row.status === "confirm"
+                            : (row.status === "confirm" || row.status === "optional")
                               ? "bg-secondary text-muted-foreground"
                               : "bg-growth/10 text-growth"
                       }`}
@@ -481,7 +484,7 @@ export function HomeCarePanel({
                         ) : (
                           <RotateCw className="h-6 w-6" />
                         )
-                      ) : row.status === "confirm" ? (
+                      ) : (row.status === "confirm" || row.status === "optional") ? (
                         <CircleHelp className="h-6 w-6" />
                       ) : (
                         <CheckCircle2 className="h-6 w-6" />
@@ -495,7 +498,7 @@ export function HomeCarePanel({
                               ? "bg-destructive"
                               : row.status === "due_soon"
                                 ? "bg-accent-foreground/70"
-                                : row.status === "confirm"
+                                : (row.status === "confirm" || row.status === "optional")
                                   ? "bg-muted-foreground/50"
                                   : "bg-growth"
                           }`}

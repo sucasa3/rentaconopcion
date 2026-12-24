@@ -21,7 +21,8 @@ import {
   type PlanItem,
 } from "@/lib/home-plan";
 import { toCategorySlug } from "@/lib/mock-data";
-import { useLanguage, useT } from "@/lib/i18n";
+import { useLanguage, useT, type TranslationKey } from "@/lib/i18n";
+import { en } from "@/lib/i18n/en";
 import { supabase } from "@/integrations/supabase/client";
 import { hasGuide } from "@/lib/diy-guides";
 import { cn } from "@/lib/utils";
@@ -100,6 +101,7 @@ export function HomePlanSection({ mode = "rest" }: { mode?: "priorities" | "rest
       next90Days: merge(plan?.next90Days ?? [], "next90Days"),
       next12Months: merge(plan?.next12Months ?? [], "next12Months"),
       next3to5Years: merge(plan?.next3to5Years ?? [], "next3to5Years"),
+      suggestions: plan?.suggestions ?? [],
       generatedAt: plan?.generatedAt ?? cloud?.generatedAt ?? "",
       sourceHash: plan?.sourceHash ?? cloud?.sourceHash ?? "",
     };
@@ -196,8 +198,11 @@ export function HomePlanSection({ mode = "rest" }: { mode?: "priorities" | "rest
     );
   }
 
+  // Optional suggestions stay listed even when saved as a priority earlier: with no date
+  // on record they are never a scheduled action.
+  const suggestions = (fullPlan?.suggestions ?? []).filter((i) => !state[i.key]);
   const totalCount =
-    visible.next90Days.length + visible.next12Months.length + visible.next3to5Years.length;
+    visible.next90Days.length + visible.next12Months.length + visible.next3to5Years.length + suggestions.length;
 
   if (mode === "rest" && totalCount === 0) {
     if (hasPriorities) return null;
@@ -217,7 +222,13 @@ export function HomePlanSection({ mode = "rest" }: { mode?: "priorities" | "rest
     const slug = toCategorySlug(item.category ?? undefined);
     const ask = item.actionPath ? priorityAction(item.key, item.actionPath) : null;
     // Actions the homeowner asked for keep their own wording (what is on file, what is missing).
-    const why = isGoalActionKey(item.key) ? item.why : (aiWhy[item.key] ?? item.why);
+    const taskKey = item.optional ? item.key.slice("seasonal:".length) : null;
+    const labelKey = `care.seasonal.${taskKey}.label`;
+    const hintKey = `care.seasonal.${taskKey}.hint`;
+    const title = taskKey && labelKey in en ? t(labelKey as TranslationKey) : item.title;
+    const why = item.optional
+      ? t("plan.suggestions.why", { hint: hintKey in en ? t(hintKey as TranslationKey) : "" }).trim()
+      : isGoalActionKey(item.key) ? item.why : (aiWhy[item.key] ?? item.why);
     const showDiy = hasGuide(item.key);
     return (
       <div
@@ -230,9 +241,9 @@ export function HomePlanSection({ mode = "rest" }: { mode?: "priorities" | "rest
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="font-semibold leading-snug">{item.title}</p>
-              <StatusPill tone={urgencyTone(item.urgency)}>
-                {item.urgency === "high" ? "Soon" : item.urgency === "medium" ? "This year" : "Later"}
+              <p className="font-semibold leading-snug">{title}</p>
+              <StatusPill tone={item.optional ? "muted" : urgencyTone(item.urgency)}>
+                {item.optional ? t("plan.optional") : item.urgency === "high" ? "Soon" : item.urgency === "medium" ? "This year" : "Later"}
               </StatusPill>
               {mode === "rest" && cloud?.selectedKeys.includes(item.key) && (
                 <StatusPill tone="info">{t("fr.plan.selected_badge")}</StatusPill>
@@ -268,7 +279,7 @@ export function HomePlanSection({ mode = "rest" }: { mode?: "priorities" | "rest
           ) : slug ? (
             <Link
               to="/request"
-              search={{ category: slug, description: item.title } as never}
+              search={{ category: slug, description: title } as never}
               className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-soft transition active:scale-[0.99]"
             >
               {t("plan.take_care")}
@@ -281,7 +292,7 @@ export function HomePlanSection({ mode = "rest" }: { mode?: "priorities" | "rest
           )}
           {showDiy && (
             <DiyGuideButton
-              target={{ key: item.key, label: item.title, category: item.category }}
+              target={{ key: item.key, label: title, category: item.category }}
               variant="outline"
             />
           )}
@@ -373,6 +384,13 @@ export function HomePlanSection({ mode = "rest" }: { mode?: "priorities" | "rest
             </div>
           );
         })}
+        {suggestions.length > 0 && (
+          <div className="rounded-2xl border border-dashed border-border bg-card p-4" data-testid="plan-suggestions">
+            <h3 className="font-semibold">{t("plan.suggestions.title")}</h3>
+            <p className="text-xs text-muted-foreground">{t("plan.suggestions.sub")}</p>
+            <div className="mt-3 space-y-3">{suggestions.map(renderItem)}</div>
+          </div>
+        )}
       </div>
     </section>
   );

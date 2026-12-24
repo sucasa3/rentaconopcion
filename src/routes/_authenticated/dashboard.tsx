@@ -211,7 +211,6 @@ function Dashboard() {
   const pendingSystems = systems.filter((item) => item.source === "year_built").length;
   // Not asked again once the homeowner has answered "I don't know" for a system.
   const declined = unknowns ?? [];
-  const askable = systems.filter((item) => item.source === "year_built" && !declined.includes(item.key)).length;
   const preliminary = homeScore != null && (pendingSystems > 0 || systems.length === 0);
   // A number needs some evidence behind it: a system on record or an inspection. With
   // neither (and an older home), the badge invites a review instead of guessing.
@@ -230,6 +229,8 @@ function Dashboard() {
     .filter((key) => !cloud?.state[key])
     // A priority saved earlier only because a system's age was unknown is not a task.
     .filter((key) => !timeline.some((item) => item.source === "year_built" && `component:${item.key}` === key))
+    // Nor is routine care with no date on record: it stays an optional suggestion in Care.
+    .filter((key) => !homePlan?.suggestions.some((item) => item.key === key))
     .map((key) => cloud?.items.find((item) => item.key === key))
     .find((item) => !!item);
   const priority: Priority | null = savedPriority
@@ -264,7 +265,6 @@ function Dashboard() {
     sale: okIntel?.sales?.lastSale ? { amount: okIntel.sales.lastSale.amount ?? null, date: okIntel.sales.lastSale.date ?? null } : null,
     tax: okIntel?.tax ?? null,
   });
-  const reviewInsight = insight?.id === "score" || insight?.id === "systems";
 
   const upcoming = visible
     ? [...visible.next90Days, ...visible.next12Months]
@@ -297,6 +297,8 @@ function Dashboard() {
             equityShare={equityShare}
             maintenance={maintenance}
             systemsShare={systemsShare}
+            systemsKnown={systems.length - pendingSystems}
+            systemsTotal={systems.length}
             documentsShare={documents ? documents.share : null}
             onReview={setReview}
           />
@@ -304,9 +306,6 @@ function Dashboard() {
           <RecommendedNext insight={insight} priority={priority} onUse={markSeen} onFinances={setFinancesStep} onReview={setReview} />
 
           {review && <SystemReviewCard key={review} start={review} onClose={() => setReview(null)} />}
-
-          {/* Not shown while the recommendation itself is asking for the review. */}
-          {askable > 0 && priority?.selected && !reviewInsight && !review && userId ? <SystemsNotice userId={userId} onReview={setReview} /> : null}
 
           {/* Offers the quick start until onboarding is completed, then renders nothing. */}
           <HomeownerFirstRun
@@ -623,53 +622,16 @@ function RecommendedNext({
 }
 
 /** A gentle, dismissible nudge to the existing system review. "Maybe later" hides it for a week on this device. */
-function SystemsNotice({ userId, onReview }: { userId: string; onReview: (system: string) => void }) {
-  const { t } = useLanguage();
-  const storageKey = `sucasa.systems_notice.${userId}`;
-  const [show, setShow] = useState(false);
-  useEffect(() => {
-    try {
-      const until = Number(window.localStorage.getItem(storageKey) ?? 0);
-      setShow(!(until > Date.now()));
-    } catch {
-      setShow(true);
-    }
-  }, [storageKey]);
-  if (!show) return null;
-  const later = () => {
-    try {
-      window.localStorage.setItem(storageKey, String(Date.now() + 7 * 24 * 60 * 60 * 1000));
-    } catch {
-      /* storage unavailable: hidden for this visit only */
-    }
-    setShow(false);
-  };
-  return (
-    <section className="rounded-3xl border border-surface-intelligence-border bg-surface-intelligence p-4 sm:p-5">
-      <div className="flex items-start gap-3">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-card">
-          <Sparkles className="h-4 w-4 text-intelligence-accent" />
-        </span>
-        <p className="min-w-0 text-sm leading-relaxed text-foreground">{t("dash.systems_notice.body")}</p>
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-        <Button variant="ghost" className="min-h-11 rounded-full" onClick={later}>
-          {t("dash.systems_notice.later")}
-        </Button>
-        <Button className="min-h-11 rounded-full" onClick={() => onReview("all")}>{t("care.review_systems")}</Button>
-      </div>
-    </section>
-  );
-}
-
 /** Four rings, each from a figure already on this screen; an unknown one keeps its neutral track and a dash. */
 function HomeHealth({
   equityShare,
   maintenance,
   systemsShare,
+  systemsKnown,
+  systemsTotal,
   documentsShare,
   onReview,
-}: { equityShare: number | null; maintenance: MaintenanceHealth | null; systemsShare: number | null; documentsShare: number | null; onReview: (system: string) => void }) {
+}: { equityShare: number | null; maintenance: MaintenanceHealth | null; systemsShare: number | null; systemsKnown: number; systemsTotal: number; documentsShare: number | null; onReview: (system: string) => void }) {
   const { t } = useLanguage();
   const tile = "flex min-w-0 flex-col items-center gap-1.5 rounded-2xl py-1 transition active:scale-95 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
   const number = "text-lg font-bold tabular-nums text-sucasa-navy min-[400px]:text-xl sm:text-2xl";
@@ -712,7 +674,15 @@ function HomeHealth({
           <ProgressRing value={systemsShare} delay={240} className={`${ring} text-ring-systems`}>
             <span className={number}>{percent(systemsShare)}</span>
           </ProgressRing>
-          <span className={name}>{t("dash.health.ring.systems")}</span>
+          {/* How much is on record, not how the systems are doing. */}
+          <span className={name}>
+            {t("dash.health.ring.systems")}
+            {systemsShare != null && (
+              <span className="block font-normal text-muted-foreground" data-testid="systems-ring-note">
+                {t("dash.health.ring.systems_note", { known: systemsKnown, total: systemsTotal })}
+              </span>
+            )}
+          </span>
         </button>
         <Link to="/documents" aria-label={t("dash.health.ring.documents_open")} className={tile} data-testid="documents-ring">
           <ProgressRing value={documentsShare} delay={360} className={`${ring} text-ring-documents`}>

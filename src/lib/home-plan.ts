@@ -13,6 +13,7 @@
  */
 
 import type { HomeRecord } from "@/lib/home-record";
+import { findingLevel } from "@/lib/finding-urgency";
 import { buildSeasonalTasks, type SeasonalLogLike } from "@/lib/seasonal-tasks";
 
 export type PlanHorizon = "next90Days" | "next12Months" | "next3to5Years";
@@ -40,12 +41,16 @@ export interface PlanItem {
   /** Optional existing SuCasa tool for a goal-based action. */
   actionPath?: "/money" | "/documents" | "/assistant";
   actionTopic?: string;
+  /** An optional suggestion with no date behind it; never listed under a horizon. */
+  optional?: true;
 }
 
 export interface HomePlan {
   next90Days: PlanItem[];
   next12Months: PlanItem[];
   next3to5Years: PlanItem[];
+  /** Routine care with no date on record: offered, never scheduled or counted as due. */
+  suggestions: PlanItem[];
   generatedAt: string;
   sourceHash: string;
 }
@@ -192,15 +197,28 @@ export function buildHomePlan(
   }
 
   // 2. Seasonal tasks that are due — the small stuff that protects the big stuff.
+  // Missing history is not a due date: a task with no recorded date is only a suggestion.
+  const suggestions: PlanItem[] = [];
   for (const task of buildSeasonalTasks(serviceLog, now)) {
+    if (task.suggested) {
+      suggestions.push({
+        key: `seasonal:${task.key}`,
+        title: task.label,
+        why: `${task.hint} No date on record yet — mark it done once and reminders start from that date.`,
+        horizon: "next12Months",
+        costBand: SEASONAL_BAND[task.key] ?? null,
+        urgency: "low",
+        category: task.category,
+        source: "seasonal",
+        optional: true,
+      });
+      continue;
+    }
     if (!task.due) continue;
     items.push({
       key: `seasonal:${task.key}`,
       title: task.label,
-      why:
-        task.lastDone == null
-          ? `Never logged — ${task.hint}`
-          : `Last done ${task.monthsSince ?? "?"} months ago; this one works best every ${task.everyMonths} months.`,
+      why: `Last done ${task.monthsSince ?? "?"} months ago; this one works best every ${task.everyMonths} months.`,
       horizon: "next90Days",
       costBand: SEASONAL_BAND[task.key] ?? null,
       urgency: "medium",
@@ -211,8 +229,8 @@ export function buildHomePlan(
 
   // 3. Inspection findings — real condition data beats estimates.
   for (const f of record.physical.findings) {
-    const urgency = (f.urgency ?? "").toLowerCase();
-    if (urgency !== "high" && urgency !== "medium") continue;
+    const urgency = findingLevel(f.urgency);
+    if (!urgency) continue;
     items.push({
       key: `finding:${f.system}:${f.recommended_action ?? ""}`.slice(0, 120),
       title: f.recommended_action ?? `${f.system} needs attention`,
@@ -261,6 +279,7 @@ export function buildHomePlan(
     next90Days: sortItems(all.filter((i) => i.horizon === "next90Days")),
     next12Months: sortItems(all.filter((i) => i.horizon === "next12Months")),
     next3to5Years: sortItems(all.filter((i) => i.horizon === "next3to5Years")),
+    suggestions,
     generatedAt: now.toISOString(),
     sourceHash: computePlanSourceHash(record),
   };
