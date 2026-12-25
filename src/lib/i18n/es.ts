@@ -2,6 +2,15 @@ import type { Dictionary } from "./en";
 
 /** Spanish translations. Typed against `en`, so nothing can go missing. */
 export const es: Dictionary = {
+  "emailAccess.code": "Código del correo",
+  "emailAccess.email": "Correo usado para iniciar sesión",
+  "emailAccess.verify": "Terminar de iniciar sesión",
+  "emailAccess.bad": "No se pudo verificar el código. Revisa el correo y el código, o solicita uno nuevo.",
+  "emailAccess.sent": "Abre el correo de acceso enviado a {email} y escribe aquí su código.",
+  "emailAccess.resend": "Enviar un código nuevo",
+  "emailAccess.invalid": "No pudimos abrir este enlace. Ingresa tu correo y el código de ese mensaje abajo, o vuelve a tu invitación para solicitar uno nuevo.",
+  "emailAccess.alternative": "O usa el código de tu correo",
+  "emailAccess.back": "Volver al inicio de sesión",
   "claim.expired": "Este enlace venció. Pídele uno nuevo a quien te lo envió.",
   "claim.replaced": "Se creó un enlace nuevo. Usa el último que recibiste.",
   "claim.invalid": "Este enlace no es válido.",

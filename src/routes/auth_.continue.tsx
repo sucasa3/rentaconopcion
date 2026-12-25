@@ -1,4 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { EmailCodeForm } from "@/components/email-code-form";
+import { safeAuthVerifyTarget, claimReturnPath } from "@/lib/auth-email-navigation";
+import { translate } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -6,18 +9,6 @@ import { Button } from "@/components/ui/button";
  * here instead of straight to the one-time verify URL, so a scanner's visit
  * consumes nothing: the token is used only when a person presses the button.
  */
-const ALLOWED_HOST = (() => {
-  try { return new URL(import.meta.env.VITE_SUPABASE_URL as string).host; } catch { return ""; }
-})();
-
-function safeTarget(to: unknown): string | null {
-  if (typeof to !== "string") return null;
-  try {
-    const u = new URL(to);
-    return u.protocol === "https:" && u.host === ALLOWED_HOST && u.pathname.startsWith("/auth/v1/verify") ? u.toString() : null;
-  } catch { return null; }
-}
-
 export const Route = createFileRoute("/auth_/continue")({
   validateSearch: (s: Record<string, unknown>): { to?: string; lang?: string } => ({
     to: typeof s["to"] === "string" ? (s["to"] as string) : undefined,
@@ -39,7 +30,7 @@ export const Route = createFileRoute("/auth_/continue")({
 
 function Continue() {
   const { to, lang } = Route.useSearch();
-  const target = safeTarget(to);
+  const target = safeAuthVerifyTarget(to, import.meta.env.VITE_SUPABASE_URL ?? "");
   const es = lang === "es";
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-6 text-center">
@@ -53,8 +44,15 @@ function Continue() {
           </form>
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">{es ? "Este enlace no es válido. Usa el código de 6 dígitos del correo." : "This link isn't valid. Use the 6-digit code from the email instead."}</p>
+        <p className="text-sm text-muted-foreground">{translate(es ? "es" : "en", "emailAccess.invalid")}</p>
       )}
+      {target && <p className="text-sm">{translate(es ? "es" : "en", "emailAccess.alternative")}</p>}
+      <EmailCodeForm language={es ? "es" : "en"} onVerified={() => {
+        let back: string | null = null;
+        try { back = sessionStorage.getItem("sucasa.claim_return"); } catch { /* storage may be unavailable */ }
+        window.location.assign(claimReturnPath(back, window.location.origin));
+      }} />
+      <a href="/auth" className="text-sm underline">{translate(es ? "es" : "en", "emailAccess.back")}</a>
     </main>
   );
 }

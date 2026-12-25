@@ -13,6 +13,7 @@ interface SignupEmailProps {
   siteName: string
   siteUrl: string
   recipient: string
+  token?: string
   confirmationUrl: string
   language?: 'en' | 'es'
 }
@@ -20,6 +21,7 @@ interface SignupEmailProps {
 export const SignupEmail = ({
   recipient,
   confirmationUrl,
+  token,
   language = 'en',
 }: SignupEmailProps) => {
   if (language === 'es') {
@@ -37,6 +39,7 @@ export const SignupEmail = ({
         <Button style={primaryButton} href={confirmationUrl}>
           Verificar correo
         </Button>
+        {token ? <Text style={bodyText}>O escribe este código en SuCasa: <strong>{token}</strong></Text> : null}
         <Text style={mutedText}>
           Si no creaste una cuenta de SuCasa, puedes ignorar este correo.
         </Text>
@@ -57,6 +60,7 @@ export const SignupEmail = ({
       <Button style={primaryButton} href={confirmationUrl}>
         Verify Email
       </Button>
+      {token ? <Text style={bodyText}>Or enter this code in SuCasa: <strong>{token}</strong></Text> : null}
       <Text style={mutedText}>
         If you didn’t create a SuCasa account, you can safely ignore this email.
       </Text>
