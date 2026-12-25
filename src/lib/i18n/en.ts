@@ -6,6 +6,15 @@
  * Keys use `area.thing` naming. Interpolation uses {braces}.
  */
 export const en = {
+  "emailAccess.code": "Email code",
+  "emailAccess.email": "Email used for sign-in",
+  "emailAccess.verify": "Finish signing in",
+  "emailAccess.bad": "That code could not be verified. Check the email and code, or request a new one.",
+  "emailAccess.sent": "Open the sign-in email sent to {email}, then enter its code here.",
+  "emailAccess.resend": "Send a new code",
+  "emailAccess.invalid": "We couldn’t open this sign-in link. Enter your email and the code from that email below, or return to your invitation to request a new one.",
+  "emailAccess.alternative": "Or use the code from your email",
+  "emailAccess.back": "Back to sign-in",
   "claim.expired": "This link has expired. Ask the person who shared it for a new one.",
   "claim.replaced": "A newer link was created. Please use the latest link you received.",
   "claim.invalid": "This link isn't valid.",

@@ -13,7 +13,7 @@ import { claimHomeowner, getClaimAddress, getClaimPreview } from "@/lib/homeowne
 import { AddressAutocomplete, type AddressValue } from "@/components/address-autocomplete";
 import { EMPTY_ADDRESS, isCompleteAddress, parseAddressLine } from "@/lib/pending-home";
 import { HOME_INTEL_QUERY_KEY } from "@/hooks/use-home-intel";
-import { HomeownerDashboardPreview } from "@/components/homeowner-dashboard-preview";
+import { EmailCodeForm } from "@/components/email-code-form";
 
 export const Route = createFileRoute("/claim")({
   validateSearch: z.object({ t: z.string().optional() }),
@@ -34,7 +34,7 @@ export const Route = createFileRoute("/claim")({
 function ClaimPage() {
   const { t: token } = Route.useSearch();
   const navigate = useNavigate();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const reason = (key?: string) => t(({ expired: "claim.expired", replaced: "claim.replaced", invalid: "claim.invalid", email_mismatch: "claim.email_mismatch", already_claimed: "claim.already_claimed", need_address: "claim.need_address", existing_home: "claim.existing_home" } as Record<string, TranslationKey>)[key ?? "invalid"] ?? "claim.failed");
   const [authError, setAuthError] = useState(false);
   const [sending, setSending] = useState(false);
@@ -45,6 +45,9 @@ function ClaimPage() {
   const [corrected, setCorrected] = useState("");
   const [connect, setConnect] = useState<"accept" | "decline" | null>(null);
   const [sent, setSent] = useState(false);
+  const [sentEmail, setSentEmail] = useState("");
+  const [resendReady, setResendReady] = useState(true);
+  useEffect(() => { if (resendReady) return; const timer = setTimeout(() => setResendReady(true), 60000); return () => clearTimeout(timer); }, [resendReady]);
   const [home, setHome] = useState<AddressValue>(EMPTY_ADDRESS);
   const [signInEmail, setSignInEmail] = useState("");
   const queryClient = useQueryClient();
@@ -54,6 +57,8 @@ function ClaimPage() {
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setUserEmail(data.user?.email ?? null));
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => setUserEmail(session?.user?.email ?? null));
+    return () => subscription.unsubscribe();
   }, []);
 
   const { data, isLoading } = useQuery({
@@ -84,7 +89,7 @@ function ClaimPage() {
     try {
       sessionStorage.setItem("sucasa.claim_return", here);
       const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: here } });
-      if (error) setAuthError(true); else setSent(true);
+      if (error) setAuthError(true); else { setSentEmail(email); setSent(true); setResendReady(false); }
     } catch { setAuthError(true); } finally { setSending(false); }
   };
   const switchAccount = async () => {
@@ -118,8 +123,11 @@ function ClaimPage() {
           <p className="text-muted-foreground">{t("claim.email_intro", { agent: data.agentName })}</p>
         )}
         {data.needsAddress && giftPrivacy}
-        <HomeownerDashboardPreview eager />
-        {sent ? <p className="text-sm">{t("claim.sent")}</p> : data.email ? (
+        {sent ? <div className="space-y-4">
+          <p role="status" className="text-sm">{t("emailAccess.sent", { email: sentEmail })}</p>
+          <EmailCodeForm email={sentEmail} language={language} onVerified={() => window.location.reload()} />
+          <Button variant="outline" className="h-auto min-h-11 w-full whitespace-normal" disabled={sending || !resendReady} onClick={() => void sendLink(sentEmail)}>{t("emailAccess.resend")}</Button>
+        </div> : data.email ? (
           <Button className="h-auto min-h-9 min-w-0 w-full whitespace-normal" disabled={sending} onClick={() => sendLink(data.email!)}>{t("claim.send")}</Button>
         ) : (
           <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (/^\S+@\S+\.\S+$/.test(signInEmail.trim())) void sendLink(signInEmail.trim()); }}>
