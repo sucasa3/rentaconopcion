@@ -4,7 +4,8 @@ import { reviewCase, reviewOrder, reviewOutcome, reviewQueue } from "@/lib/syste
 
 const now = new Date("2026-12-15");
 const permits = [{ date: "2015-06-10", description: "Re-roof, architectural shingles" }];
-const find = (items: ReturnType<typeof buildMaintenanceTimeline>, key: string) => items.find((i) => i.key === key)!;
+const find = (items: ReturnType<typeof buildMaintenanceTimeline>, key: string) =>
+  items.find((i) => i.key === key)!;
 const blank = { servicedOn: null, brand: null, model: null, warrantyYears: null, provider: null };
 
 describe("system review", () => {
@@ -28,12 +29,21 @@ describe("system review", () => {
   it("saves a confirmed year as a confirmation, approximate, never as a replacement", () => {
     expect(reviewOutcome(heater, "confirm_year", 2019, 2026)).toEqual({
       kind: "save",
-      data: { componentKey: "water_heater", action: "confirmed", installedYear: 2019, ...blank, notes: APPROX_YEAR_NOTE },
+      data: {
+        componentKey: "water_heater",
+        action: "confirmed",
+        installedYear: 2019,
+        ...blank,
+        notes: APPROX_YEAR_NOTE,
+      },
     });
   });
 
   it("does not take a permit's year as the installation year until the homeowner says so", () => {
-    expect(reviewOutcome(roof, "still_current", null, 2026)).toEqual({ kind: "ask_year", suggested: 2015 });
+    expect(reviewOutcome(roof, "still_current", null, 2026)).toEqual({
+      kind: "ask_year",
+      suggested: 2015,
+    });
     const yes = reviewOutcome(roof, "confirm_year", 2015, 2026);
     expect(yes.kind).toBe("save");
     if (yes.kind !== "save") return;
@@ -46,16 +56,33 @@ describe("system review", () => {
   });
 
   it("Still current keeps the year, details and approximate marker, and is not asked twice", () => {
-    const prior = { id: "1", componentKey: "water_heater", action: "replaced", installedYear: 2012, brand: "Rheem", notes: APPROX_YEAR_NOTE };
+    const prior = {
+      id: "1",
+      componentKey: "water_heater",
+      action: "replaced",
+      installedYear: 2012,
+      brand: "Rheem",
+      notes: APPROX_YEAR_NOTE,
+    };
     const saved = find(buildMaintenanceTimeline(1988, permits, now, [prior]), "water_heater");
     const outcome = reviewOutcome(saved, "still_current", null, 2026, prior);
     expect(outcome).toEqual({
       kind: "save",
-      data: { componentKey: "water_heater", action: "confirmed", installedYear: 2012, ...blank, brand: "Rheem", notes: APPROX_YEAR_NOTE },
+      data: {
+        componentKey: "water_heater",
+        action: "confirmed",
+        installedYear: 2012,
+        ...blank,
+        brand: "Rheem",
+        notes: APPROX_YEAR_NOTE,
+      },
     });
     if (outcome.kind !== "save") return;
     // Newest first, as the log is read.
-    const after = buildMaintenanceTimeline(1988, permits, now, [{ id: "2", ...outcome.data }, prior]);
+    const after = buildMaintenanceTimeline(1988, permits, now, [
+      { id: "2", ...outcome.data },
+      prior,
+    ]);
     const confirmed = find(after, "water_heater");
     expect(confirmed.confirmed).toBe(true);
     expect(confirmed.installedYear).toBe(2012);
@@ -67,7 +94,7 @@ describe("system review", () => {
     expect(reviewQueue("water_heater", after)[0]).toBe("water_heater");
   });
 
-  it("does not ask again about a system answered \"I don't know\", unless it is opened directly", () => {
+  it('does not ask again about a system answered "I don\'t know", unless it is opened directly', () => {
     const items = buildMaintenanceTimeline(1988, [], now, []);
     expect(reviewQueue("all", items)).toContain("roof");
     expect(reviewQueue("all", items, ["roof"])).not.toContain("roof");
@@ -76,7 +103,7 @@ describe("system review", () => {
     expect(reviewOutcome(find(items, "roof"), "not_sure", null, 2026)).toEqual({ kind: "none" });
   });
 
-  it("remembers \"I don't know\" for a system with a permit or an approximate year, leaving the record unconfirmed", () => {
+  it('remembers "I don\'t know" for a system with a permit or an approximate year, leaving the record unconfirmed', () => {
     const permit = base;
     const roofItem = roof;
     expect(roofItem.source).toBe("permit");
@@ -95,12 +122,32 @@ describe("system review", () => {
   it("rejects a missing, future or earlier year", () => {
     expect(reviewOutcome(heater, "confirm_year", null, 2026).kind).toBe("invalid");
     expect(reviewOutcome(heater, "confirm_year", 2031, 2026).kind).toBe("invalid");
-    expect(reviewOutcome(roof, "replaced", 2010, 2026)).toEqual({ kind: "invalid", reason: "after", year: 2015 });
+    expect(reviewOutcome(roof, "replaced", 2010, 2026)).toEqual({
+      kind: "invalid",
+      reason: "after",
+      year: 2015,
+    });
   });
 
   it("starts at the system that was opened and keeps a fixed order", () => {
     expect(reviewOrder("water_heater")[0]).toBe("water_heater");
     expect(reviewOrder("water_heater")).toHaveLength(6);
     expect(reviewOrder("all")[0]).toBe("roof");
+  });
+});
+
+describe("short Home review", () => {
+  it("asks at most the four primary systems even when all six are unknown", () => {
+    const items = buildMaintenanceTimeline(1950, [], now);
+    expect(reviewQueue("all", items)).toEqual(["roof", "hvac", "water_heater", "electrical"]);
+    expect(reviewQueue("all", items, ["roof", "hvac", "water_heater", "electrical"])).toEqual([]);
+    // An unknown answer did not convert the underlying age into a confirmation.
+    expect(items.every((item) => !item.confirmed)).toBe(true);
+  });
+
+  it("still allows an explicitly opened secondary system to be edited", () => {
+    const items = buildMaintenanceTimeline(1950, [], now);
+    expect(reviewQueue("windows", items)[0]).toBe("windows");
+    expect(reviewQueue("all", items)).not.toContain("windows");
   });
 });

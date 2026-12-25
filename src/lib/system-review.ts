@@ -1,4 +1,10 @@
-import { APPROX_YEAR_NOTE, LIFESPANS, type ServiceLogLike, type TimelineItem } from "@/lib/maintenance-rules";
+import { PRIMARY_SYSTEMS } from "@/lib/home-score";
+import {
+  APPROX_YEAR_NOTE,
+  LIFESPANS,
+  type ServiceLogLike,
+  type TimelineItem,
+} from "@/lib/maintenance-rules";
 
 /** What SuCasa has on file for a system, which decides the question asked. */
 export type ReviewCase = "unknown" | "permit" | "logged";
@@ -24,8 +30,13 @@ export function reviewOrder(start: string): string[] {
  * "I don't know" for (`unknown`, whatever is on record for them), are not asked
  * again unless opened directly — which is how an answer is changed later.
  */
-export function reviewQueue(start: string, items: TimelineItem[], unknown: readonly string[] = []): string[] {
+export function reviewQueue(
+  start: string,
+  items: TimelineItem[],
+  unknown: readonly string[] = [],
+): string[] {
   return reviewOrder(start).filter((key) => {
+    if (key !== start && !PRIMARY_SYSTEMS.includes(key)) return false;
     const item = items.find((i) => i.key === key);
     if (!item) return false;
     if (key === start) return true;
@@ -106,16 +117,29 @@ export function reviewOutcome(
       : APPROX_YEAR_NOTE;
     return {
       kind: "save",
-      data: { componentKey: item.key, action: "confirmed", installedYear: year, ...blank, notes: notes.slice(0, 500) },
+      data: {
+        componentKey: item.key,
+        action: "confirmed",
+        installedYear: year,
+        ...blank,
+        notes: notes.slice(0, 500),
+      },
     };
   }
 
   const recorded = kind === "unknown" ? null : item.installedYear;
   if (kind === "logged" && recorded === year) return { kind: "same" };
   // "Replaced since" must be later than the record it replaces.
-  if (recorded != null && year < recorded) return { kind: "invalid", reason: "after", year: recorded };
+  if (recorded != null && year < recorded)
+    return { kind: "invalid", reason: "after", year: recorded };
   return {
     kind: "save",
-    data: { componentKey: item.key, action: "replaced", installedYear: year, ...blank, notes: APPROX_YEAR_NOTE },
+    data: {
+      componentKey: item.key,
+      action: "replaced",
+      installedYear: year,
+      ...blank,
+      notes: APPROX_YEAR_NOTE,
+    },
   };
 }
