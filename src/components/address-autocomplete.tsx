@@ -12,7 +12,7 @@ export type AddressValue = {
 };
 
 const inputCls =
-  "w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary";
+  "min-w-0 w-full max-w-full rounded-xl border border-border bg-background px-3 py-2 text-base sm:text-sm outline-none focus:border-primary";
 
 /** Small OpenStreetMap embed used to visually confirm the matched location. */
 export function AddressMapPreview({
@@ -27,11 +27,11 @@ export function AddressMapPreview({
   const d = 0.0032;
   const bbox = [lon - d, lat - d / 1.6, lon + d, lat + d / 1.6].join("%2C");
   return (
-    <div className="overflow-hidden rounded-2xl border border-border">
+    <div className="min-w-0 w-full max-w-full overflow-hidden rounded-2xl border border-border">
       <iframe
         title={label ? `Map of ${label}` : "Map of the selected address"}
         src={`https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat}%2C${lon}`}
-        className="h-44 w-full border-0"
+        className="block h-44 w-full max-w-full border-0"
         loading="lazy"
       />
     </div>
@@ -157,7 +157,7 @@ export function AddressAutocomplete({
               <li key={s.label}>
                 <button type="button" onClick={() => pick(s)} className="flex w-full items-start gap-2 px-3 py-2.5 text-left text-sm text-foreground hover:bg-secondary">
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                  <span className="min-w-0">{s.label}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{s.label}</span>
                 </button>
               </li>
             ))}
@@ -169,7 +169,7 @@ export function AddressAutocomplete({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="min-w-0 w-full max-w-full space-y-2">
       <div ref={boxRef} className="relative">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -203,7 +203,7 @@ export function AddressAutocomplete({
                   className="flex w-full items-start gap-2 px-3 py-2.5 text-left text-sm hover:bg-secondary"
                 >
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                  <span className="min-w-0">{s.label}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{s.label}</span>
                 </button>
               </li>
             ))}
@@ -211,9 +211,9 @@ export function AddressAutocomplete({
         )}
       </div>
 
-      <div className="grid grid-cols-[1fr_4.5rem_6.5rem] gap-2">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 sm:grid-cols-[minmax(0,1fr)_4.5rem_6.5rem]">
         <input
-          className={inputCls}
+          className={`${inputCls} col-span-2 sm:col-span-1`}
           placeholder="City"
           autoComplete="address-level2"
           value={value.city}
@@ -248,9 +248,10 @@ export function AddressAutocomplete({
       </div>
 
       {verified ? (
-        <div className="space-y-2">
-          <p className="flex items-center gap-1.5 text-xs font-medium text-growth">
-            <Check className="h-3.5 w-3.5" /> Address verified — {verified.label}
+        <div className="min-w-0 w-full max-w-full space-y-2">
+          <p className="flex min-w-0 items-start gap-1.5 text-xs font-medium text-growth">
+            <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">Address verified — {verified.label}</span>
           </p>
           {verified.lat != null && verified.lon != null && (
             <AddressMapPreview lat={verified.lat} lon={verified.lon} label={verified.label} />

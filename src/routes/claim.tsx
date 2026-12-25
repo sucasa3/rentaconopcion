@@ -93,11 +93,11 @@ function ClaimPage() {
   };
 
   const giftPrivacy = (
-    <p className="flex items-start gap-2 text-left text-sm text-muted-foreground">
+    <p className="flex min-w-0 items-start gap-2 text-left text-sm text-muted-foreground">
       <Lock aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-      {language === "es"
+      <span className="min-w-0 [overflow-wrap:anywhere]">{language === "es"
         ? "Al reclamar tu regalo, no se compartirán tu Perfil del Hogar ni tu dirección con quien te lo envió."
-        : "Claiming your gift does not share your Home Profile or home address with the person who sent it."}
+        : "Claiming your gift does not share your Home Profile or home address with the person who sent it."}</span>
     </p>
   );
 
@@ -117,14 +117,14 @@ function ClaimPage() {
         {data.needsAddress && giftPrivacy}
         <HomeownerDashboardPreview eager />
         {sent ? <p className="text-sm">Check your email for a sign-in link.</p> : data.email ? (
-          <Button className="w-full" onClick={() => sendLink(data.email!)}>Email me a sign-in link</Button>
+          <Button className="h-auto min-h-9 min-w-0 w-full whitespace-normal" onClick={() => sendLink(data.email!)}>Email me a sign-in link</Button>
         ) : (
           <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (/^\S+@\S+\.\S+$/.test(signInEmail.trim())) void sendLink(signInEmail.trim()); }}>
             <Input type="email" autoComplete="email" aria-label="Your email" placeholder="Your email" value={signInEmail} onChange={(e) => setSignInEmail(e.target.value)} />
-            <Button type="submit" className="w-full">Email me a sign-in link</Button>
+            <Button type="submit" className="h-auto min-h-9 min-w-0 w-full whitespace-normal">Email me a sign-in link</Button>
           </form>
         )}
-        <Button variant="outline" className="w-full" onClick={() => { sessionStorage.setItem("sucasa.claim_return", here); lovable.auth.signInWithOAuth("google", { redirect_uri: here }); }}>Continue with Google</Button>
+        <Button variant="outline" className="h-auto min-h-9 min-w-0 w-full whitespace-normal" onClick={() => { sessionStorage.setItem("sucasa.claim_return", here); lovable.auth.signInWithOAuth("google", { redirect_uri: here }); }}>Continue with Google</Button>
       </div>
     );
   } else if (!addr) body = <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />;
@@ -140,7 +140,7 @@ function ClaimPage() {
         <AddressAutocomplete value={home} onChange={setHome} autoFocus />
         {giftPrivacy}
         {claim.data && !claim.data.ok && <p role="alert" className="text-sm text-destructive">{REASONS[claim.data.reason ?? "invalid"] ?? REASONS.invalid}</p>}
-        <Button className="w-full" disabled={!ready || claim.isPending} onClick={() => claim.mutate()}>
+        <Button className="h-auto min-h-9 min-w-0 w-full whitespace-normal" disabled={!ready || claim.isPending} onClick={() => claim.mutate()}>
           {claim.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Unlock my Home Record"}
         </Button>
         <p className="text-xs text-muted-foreground">Signed in as {userEmail}</p>
@@ -169,7 +169,7 @@ function ClaimPage() {
           </div>
         </div>}
         {claim.data && !claim.data.ok && <p className="text-sm text-destructive">{REASONS[claim.data.reason ?? "invalid"] ?? REASONS.invalid}</p>}
-        <Button className="w-full" disabled={!ready || claim.isPending} onClick={() => claim.mutate()}>
+        <Button className="h-auto min-h-9 min-w-0 w-full whitespace-normal" disabled={!ready || claim.isPending} onClick={() => claim.mutate()}>
           {claim.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Claim my Home Record"}
         </Button>
         <p className="text-xs text-muted-foreground">Signed in as {userEmail}</p>
@@ -180,7 +180,7 @@ function ClaimPage() {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <SiteHeader />
-      <main className="mx-auto w-full max-w-md flex-1 px-4 py-12 text-center sm:text-left">{body}</main>
+      <main className="mx-auto min-w-0 w-full max-w-md flex-1 px-4 py-12 text-center [overflow-wrap:anywhere] sm:text-left">{body}</main>
       <SiteFooter />
     </div>
   );
