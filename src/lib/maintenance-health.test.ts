@@ -33,8 +33,41 @@ describe("maintenance percentage", () => {
   const estimated = buildMaintenanceTimeline(1989, [], now);
   const filter = (servicedOn: string) => ({ componentKey: "seasonal:hvac_filter", action: "serviced", servicedOn });
 
-  it("is up to date when only future maintenance exists", () => {
-    expect(maintenanceHealth({ serviceLog: primaries, timeline: confirmed, state: {}, now })).toEqual({ kind: "up_to_date" });
+  it("keeps maintenance unknown after all four installation years are confirmed", () => {
+    expect(maintenanceHealth({ serviceLog: primaries, timeline: confirmed, state: {}, now })).toEqual({ kind: "needs_review" });
+  });
+
+  it("updates the Home Score and known systems without crediting maintenance", () => {
+    const answers = [confirm("hvac", 2022), confirm("water_heater", 2022)];
+    const timeline = buildMaintenanceTimeline(1989, [], now, answers);
+    const before = computeHomeScore({ timeline: estimated, hasAddress: true, assumedAges: "neutral" });
+    const after = computeHomeScore({ timeline, hasAddress: true, assumedAges: "neutral" });
+    expect(before.explain.known).toBe(0);
+    expect(after.explain.known).toBe(2);
+    expect(after.score).toBeGreaterThan(before.score);
+    expect(maintenanceHealth({ serviceLog: answers, timeline, state: {}, now })).toEqual({ kind: "needs_review" });
+  });
+
+  it("does not treat a permit year as maintenance history", () => {
+    const timeline = confirmed.filter((item) => item.source !== "year_built").map((item) => ({ ...item, source: "permit" as const, confirmed: false }));
+    expect(maintenanceHealth({ serviceLog: [], timeline, state: {}, now })).toEqual({ kind: "needs_review" });
+  });
+
+  it("still shows zero percent for a known overdue system without completed work", () => {
+    const answers = [confirm("water_heater", 2000)];
+    const timeline = buildMaintenanceTimeline(1989, [], now, answers);
+    expect(maintenanceHealth({ serviceLog: answers, timeline, state: {}, now })).toEqual({ kind: "share", share: 0, completed: 0, due: 1 });
+  });
+
+  it("updates to 100 percent only after actual care is recorded", () => {
+    const log = [...primaries, filter("2026-12-01")];
+    expect(maintenanceHealth({ serviceLog: log, timeline: confirmed, state: {}, now })).toEqual({ kind: "share", share: 1, completed: 1, due: 1 });
+  });
+
+  it("retains up-to-date status for dated older work with no open obligation", () => {
+    const log = [{ componentKey: "roof", action: "replaced", installedYear: 2018, servicedOn: "2018-06-01" }];
+    const timeline = buildMaintenanceTimeline(1989, [], now, log);
+    expect(maintenanceHealth({ serviceLog: log, timeline, state: {}, now })).toEqual({ kind: "up_to_date" });
   });
 
   it("credits maintenance recorded in service history", () => {
@@ -66,7 +99,7 @@ describe("maintenance percentage", () => {
   it("leaves out dismissed tasks and never counts a confirmation as work", () => {
     const log = [{ componentKey: "seasonal:gutters", action: "serviced", servicedOn: "2025-03-01" }, ...primaries];
     const result = maintenanceHealth({ serviceLog: log, timeline: confirmed, state: { "seasonal:gutters": "dismissed" }, now });
-    expect(result).toEqual({ kind: "up_to_date" });
+    expect(result).toEqual({ kind: "needs_review" });
   });
 
   it("needs review when nothing is on record", () => {

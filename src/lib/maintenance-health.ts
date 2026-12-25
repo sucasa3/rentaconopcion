@@ -65,9 +65,12 @@ export function maintenanceHealth(input: {
 
   for (const item of timeline) {
     if (item.source === "year_built") continue;
-    known = true;
     const key = `component:${item.key}`;
     if (state[key] === "dismissed") continue;
+    // An installation year (including a permit or confirmation) is information,
+    // not maintenance history. Only dated work establishes history here.
+    if (work.some((entry) => entry.componentKey === item.key &&
+      entry.servicedOn && entry.servicedOn.slice(0, 10) <= today)) known = true;
     // Recording today that a system was replaced years ago is not work done this year.
     const logged = completedDays(item.key, (entry) => entry.servicedOn);
     completed += logged;
