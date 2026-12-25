@@ -13,7 +13,8 @@ import {
   logComponentService,
 } from "@/lib/home-maintenance.functions";
 import { useLanguage, type TranslationKey } from "@/lib/i18n";
-import { buildMaintenanceTimeline } from "@/lib/maintenance-rules";
+import { buildMaintenanceTimeline, buildUnknownSystemItem } from "@/lib/maintenance-rules";
+import { PRIMARY_SYSTEMS } from "@/lib/home-score";
 import { reviewCase, reviewOutcome, reviewQueue, type ReviewAnswer } from "@/lib/system-review";
 import { getMySystemUnknowns, setSystemUnknown } from "@/lib/system-unknowns.functions";
 
@@ -22,7 +23,17 @@ import { getMySystemUnknowns, setSystemUnknown } from "@/lib/system-unknowns.fun
  * Confirmations are saved as "confirmed" and an actual replacement as "replaced",
  * both through the existing versioned save; "Not sure" and Skip just move on.
  */
-export function SystemReviewCard({ start, onClose }: { start: string; onClose: () => void }) {
+export function SystemReviewCard({
+  start,
+  onClose,
+  compact = false,
+  onBusyChange,
+}: {
+  start: string;
+  onClose: () => void;
+  compact?: boolean;
+  onBusyChange?: (busy: boolean) => void;
+}) {
   const { t, language } = useLanguage();
   const qc = useQueryClient();
   const { intel, isLoading } = useHomeIntel();
@@ -32,17 +43,25 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
   const fetchUnknowns = useServerFn(getMySystemUnknowns);
   const saveUnknown = useServerFn(setSystemUnknown);
   // "I don't know" answers already saved to the account: those systems are not asked again.
-  const { data: unknowns, isPending: unknownsLoading } = useQuery({
+  const {
+    data: unknowns,
+    isPending: unknownsLoading,
+    isError: unknownsError,
+  } = useQuery({
     queryKey: ["system-unknowns"],
     queryFn: () => fetchUnknowns(),
     staleTime: 60_000,
   });
-  const { data: serviceLog, isLoading: logLoading } = useQuery({
+  const {
+    data: serviceLog,
+    isLoading: logLoading,
+    isError: logError,
+  } = useQuery({
     queryKey: ["component-service-log"],
     queryFn: () => fetchLog(undefined),
     staleTime: 60_000,
   });
-  const { data: sysState } = useQuery({
+  const { data: sysState, isError: stateError } = useQuery({
     queryKey: ["home-system-state"],
     queryFn: () => fetchState(),
     staleTime: 0,
@@ -58,20 +77,39 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
   const [year, setYear] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
 
   const ref = useRef<HTMLElement | null>(null);
   useEffect(() => {
     // Every entry path brings the existing review above lengthy saved priorities.
-    if (!isLoading && !logLoading) ref.current?.scrollIntoView({ behavior: "instant", block: "start" });
-  }, [isLoading, logLoading]);
+    if (!compact && !isLoading && !logLoading)
+      ref.current?.scrollIntoView({ behavior: "instant", block: "start" });
+  }, [compact, isLoading, logLoading]);
 
   const yearBuilt = intel?.detail?.yearBuilt ?? null;
   const permitEvents = intel?.permits?.events ?? [];
-  const items =
-    yearBuilt || permitEvents.length > 0
-      ? buildMaintenanceTimeline(yearBuilt, permitEvents, new Date(), serviceLog ?? [])
-      : [];
-  if (!frozen.current && !isLoading && !logLoading && !unknownsLoading && items.length > 0) frozen.current = reviewQueue(start, items, unknowns ?? []);
+  const timeline = buildMaintenanceTimeline(yearBuilt, permitEvents, new Date(), serviceLog ?? []);
+  // Presentation-only unknowns allow the same four questions even without property records.
+  // They are never passed into the score or persisted as dates.
+  const items = [...timeline];
+  for (const key of PRIMARY_SYSTEMS) {
+    if (!items.some((item) => item.key === key)) {
+      const unknown = buildUnknownSystemItem(key);
+      if (unknown) items.push(unknown);
+    }
+  }
+  if (
+    !frozen.current &&
+    !isLoading &&
+    !logLoading &&
+    !unknownsLoading &&
+    !unknownsError &&
+    !logError &&
+    items.length > 0
+  )
+    frozen.current = reviewQueue(start, items, unknowns ?? []);
   const queue = frozen.current ?? [];
   const item = items.find((i) => i.key === queue[step]) ?? null;
   const nowYear = new Date().getFullYear();
@@ -87,10 +125,18 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
   const answer = async (choice: ReviewAnswer, givenYear?: number) => {
     if (!item) return;
     const label = t(`care.system.${item.key}` as TranslationKey);
-    const prior = item.logId ? (serviceLog ?? []).find((e) => e.id === item.logId) ?? null : null;
-    const outcome = reviewOutcome(item, choice, givenYear ?? (year.trim() ? Number(year) : null), nowYear, prior);
+    const prior = item.logId ? ((serviceLog ?? []).find((e) => e.id === item.logId) ?? null) : null;
+    const outcome = reviewOutcome(
+      item,
+      choice,
+      givenYear ?? (year.trim() ? Number(year) : null),
+      nowYear,
+      prior,
+    );
     if (outcome.kind === "invalid") {
-      setError(t(outcome.reason === "after" ? "sr.year.after" : "sr.year.invalid", { year: outcome.year }));
+      setError(
+        t(outcome.reason === "after" ? "sr.year.after" : "sr.year.invalid", { year: outcome.year }),
+      );
       return;
     }
     if (outcome.kind === "ask_year") {
@@ -111,7 +157,7 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
         try {
           await saveUnknown({ data: { componentKey: item.key, unknown: true } });
           await qc.invalidateQueries({ queryKey: ["system-unknowns"] });
-          toast.success(t("sr.unknown_saved", { label }));
+          if (!compact) toast.success(t("sr.unknown_saved", { label }));
           next();
         } catch {
           toast.error(t("hs.save_failed"));
@@ -136,7 +182,9 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
       }
       // An answer replaces an earlier "I don't know" for this system.
       if ((unknowns ?? []).includes(item.key)) {
-        await saveUnknown({ data: { componentKey: item.key, unknown: false } }).catch(() => undefined);
+        await saveUnknown({ data: { componentKey: item.key, unknown: false } }).catch(
+          () => undefined,
+        );
       }
       // Status, score and plan all read these; refreshing them updates every surface.
       await Promise.all([
@@ -145,14 +193,15 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
         qc.invalidateQueries({ queryKey: ["home-system-state"] }),
         qc.invalidateQueries({ queryKey: ["home-plan-cloud"] }),
       ]);
-      toast.success(
-        choice === "still_current"
-          ? t("sr.confirmed_current", { label })
-          : t(outcome.data.action === "confirmed" ? "sr.confirmed" : "sr.saved", {
-              label,
-              year: outcome.data.installedYear ?? item.installedYear,
-            }),
-      );
+      if (!compact)
+        toast.success(
+          choice === "still_current"
+            ? t("sr.confirmed_current", { label })
+            : t(outcome.data.action === "confirmed" ? "sr.confirmed" : "sr.saved", {
+                label,
+                year: outcome.data.installedYear ?? item.installedYear,
+              }),
+        );
       next();
     } catch {
       toast.error(t("hs.save_failed"));
@@ -162,14 +211,22 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
   };
 
   const kind = item ? reviewCase(item) : null;
+  const suggestedYear =
+    permitYear ??
+    (compact && kind === "permit" && mode === null && item?.permit?.date
+      ? item.installedYear
+      : null);
   const showYear = kind === "unknown" || mode !== null;
   const yearAnswer: ReviewAnswer = mode ?? "confirm_year";
   const permitDate = item?.permit?.date
-    ? new Date(`${item.permit.date.slice(0, 10)}T12:00:00`).toLocaleDateString(language === "es" ? "es-US" : "en-US", {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-      })
+    ? new Date(`${item.permit.date.slice(0, 10)}T12:00:00`).toLocaleDateString(
+        language === "es" ? "es-US" : "en-US",
+        {
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+        },
+      )
     : null;
 
   return (
@@ -177,7 +234,11 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
       ref={ref}
       id="system-review"
       aria-label={t("sr.title")}
-      className="scroll-mt-24 rounded-3xl border border-primary/30 bg-card p-4 shadow-soft sm:p-6"
+      className={
+        compact
+          ? "min-w-0"
+          : "scroll-mt-24 rounded-3xl border border-primary/30 bg-card p-4 shadow-soft sm:p-6"
+      }
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
@@ -187,6 +248,7 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
         <button
           type="button"
           onClick={onClose}
+          disabled={busy}
           aria-label={t("sr.close")}
           className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-secondary"
         >
@@ -194,15 +256,22 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
         </button>
       </div>
 
-      {isLoading || logLoading || unknownsLoading ? (
+      {unknownsError || logError || stateError ? (
+        <div role="alert" className="mt-3 space-y-3">
+          <p>{t("qw.check_error")}</p>
+          <Button onClick={onClose}>{t("qw.show_home")}</Button>
+        </div>
+      ) : isLoading || logLoading || unknownsLoading ? (
         <p className="mt-3 text-sm text-muted-foreground">{t("care.loading")}</p>
       ) : items.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">{t("sr.none")}</p>
       ) : !item || !kind ? (
         <div className="mt-3 space-y-3">
-          <p className="font-semibold">{t(queue.length === 0 ? "sr.done.none_left" : "sr.done.title")}</p>
+          <p className="font-semibold">
+            {t(queue.length === 0 ? "sr.done.none_left" : "sr.done.title")}
+          </p>
           <p className="text-sm text-muted-foreground">{t("sr.done.body")}</p>
-          <Button onClick={onClose}>{t("sr.close")}</Button>
+          <Button onClick={onClose}>{t(compact ? "qw.show_home" : "sr.close")}</Button>
         </div>
       ) : (
         <div className="mt-3 space-y-3" data-testid="system-review-step">
@@ -211,7 +280,11 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
           </p>
           <h3 className="text-lg font-bold">{t(`care.system.${item.key}` as TranslationKey)}</h3>
 
-          <div className="rounded-2xl bg-secondary p-3 text-sm">
+          <div
+            className={
+              compact ? "text-sm text-muted-foreground" : "rounded-2xl bg-secondary p-3 text-sm"
+            }
+          >
             {kind === "unknown" && <p>{t("sr.unknown.fact")}</p>}
             {kind === "permit" && (
               <>
@@ -221,28 +294,43 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
                     scope: item.permit?.scope?.trim() || t("sr.permit.no_scope"),
                   })}
                 </p>
-                <p className="mt-1 text-muted-foreground">{t("sr.permit.note")}</p>
+                {!compact && <p className="mt-1 text-muted-foreground">{t("sr.permit.note")}</p>}
               </>
             )}
             {kind === "logged" && (
-              <p>{t(item.approximate ? "sr.logged.fact_approx" : "sr.logged.fact", { year: item.installedYear })}</p>
+              <p>
+                {t(item.approximate ? "sr.logged.fact_approx" : "sr.logged.fact", {
+                  year: item.installedYear,
+                })}
+              </p>
             )}
             {(unknowns ?? []).includes(item.key) && !item.confirmed && (
-              <p className="mt-1 text-muted-foreground" data-testid="system-review-prior">{t("sr.unknown.prior")}</p>
+              <p className="mt-1 text-muted-foreground" data-testid="system-review-prior">
+                {t("sr.unknown.prior")}
+              </p>
             )}
           </div>
 
           <p className="text-sm font-semibold">
-            {permitYear != null
-              ? t("sr.permit.year_ask", { year: permitYear })
-              : t(kind === "unknown" ? "sr.unknown.ask" : kind === "permit" ? "sr.permit.ask" : "sr.logged.ask")}
+            {suggestedYear != null
+              ? t("sr.permit.year_ask", { year: suggestedYear! })
+              : t(
+                  kind === "unknown"
+                    ? "sr.unknown.ask"
+                    : kind === "permit"
+                      ? "sr.permit.ask"
+                      : "sr.logged.ask",
+                )}
           </p>
 
-          {permitYear != null && (
+          {suggestedYear != null && (
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-              <Button onClick={() => answer("confirm_year", permitYear)} disabled={busy || !sysState}>
+              <Button
+                onClick={() => answer("confirm_year", suggestedYear!)}
+                disabled={busy || !sysState}
+              >
                 {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {t("sr.permit.year_yes", { year: permitYear })}
+                {t("sr.permit.year_yes", { year: suggestedYear! })}
               </Button>
               <Button
                 variant="outline"
@@ -270,28 +358,38 @@ export function SystemReviewCard({ start, onClose }: { start: string; onClose: (
                     setYear(e.target.value.replace(/\D/g, ""));
                     setError(null);
                   }}
-                  placeholder={String(nowYear - 5)}
+                  placeholder={t("qw.year_placeholder")}
                   aria-invalid={!!error}
                   aria-describedby="sr-year-hint"
                 />
-                <Button onClick={() => answer(yearAnswer)} disabled={busy || !sysState || year.length !== 4}>
+                <Button
+                  onClick={() => answer(yearAnswer)}
+                  disabled={busy || !sysState || year.length !== 4}
+                >
                   {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {t("sr.year.save")}
                 </Button>
               </div>
-              <p id="sr-year-hint" className={`text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}>
+              <p
+                id="sr-year-hint"
+                className={`text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}
+              >
                 {error ?? t("sr.year.hint")}
               </p>
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-            {kind !== "unknown" && permitYear == null && mode === null && (
-              <Button variant="outline" onClick={() => answer("still_current")} disabled={busy || !sysState}>
+            {kind !== "unknown" && suggestedYear == null && mode === null && (
+              <Button
+                variant="outline"
+                onClick={() => answer("still_current")}
+                disabled={busy || !sysState}
+              >
                 {t("sr.a.current")}
               </Button>
             )}
-            {kind !== "unknown" && permitYear == null && mode === null && (
+            {kind !== "unknown" && suggestedYear == null && mode === null && (
               <Button variant="outline" onClick={() => setMode("replaced")} disabled={busy}>
                 {t("sr.a.replaced")}
               </Button>

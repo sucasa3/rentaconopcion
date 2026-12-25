@@ -279,7 +279,7 @@ function Dashboard() {
           <HomeHero
             data={heroData}
             facts={record ? { beds: record.property.beds, baths: record.property.baths, sqft: record.property.sqft } : null}
-            badge={<ScoreBadge score={homeScore} preliminary={preliminary} needsConfirmation={needsConfirmation} systems={systems} onReview={setReview} />}
+            badge={<ScoreBadge reviewComplete={systems.length > 0 && systems.every((system) => system.confirmed || declined.includes(system.key))} score={homeScore} preliminary={preliminary} needsConfirmation={needsConfirmation} systems={systems} onReview={setReview} />}
           />
           {needsAddress ? <CompleteAddressCard compact /> : null}
 
@@ -330,10 +330,10 @@ function Dashboard() {
   );
 }
 
-type ScoreProps = { score: HomeScoreResult | null; preliminary: boolean; needsConfirmation: boolean; systems: SystemView[]; onReview: (system: string) => void };
+type ScoreProps = { reviewComplete?: boolean; score: HomeScoreResult | null; preliminary: boolean; needsConfirmation: boolean; systems: SystemView[]; onReview: (system: string) => void };
 
 /** The existing score explanation, opened by whichever ring is passed in. The engine is untouched. */
-function ScoreDialog({ score, preliminary, needsConfirmation, systems, onReview, children }: ScoreProps & { children: ReactNode }) {
+function ScoreDialog({ score, preliminary, needsConfirmation, reviewComplete, systems, onReview, children }: ScoreProps & { children: ReactNode }) {
   const { t } = useLanguage();
   // What is already on record leads; the rest are invitations, not warnings.
   const ordered = [...systems].sort((a, b) => Number(a.source === "year_built") - Number(b.source === "year_built"));
@@ -345,7 +345,7 @@ function ScoreDialog({ score, preliminary, needsConfirmation, systems, onReview,
         {needsConfirmation && (
           <div>
             <p className="text-lg font-bold text-sucasa-navy">{t("dash.score.needs_confirmation")}</p>
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{t("dash.score.confirm_explain")}</p>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{t(reviewComplete ? "qw.reviewed_body" : "dash.score.confirm_explain")}</p>
           </div>
         )}
         {preliminary && !needsConfirmation && (
@@ -389,7 +389,7 @@ function ScoreDialog({ score, preliminary, needsConfirmation, systems, onReview,
 /** Animated score ring on the photo. A score waiting on confirmation keeps the circle with a neutral ring and a prompt. */
 function ScoreBadge(props: ScoreProps) {
   const { t } = useLanguage();
-  const { score, preliminary, needsConfirmation } = props;
+  const { score, preliminary, needsConfirmation, reviewComplete } = props;
   const known = score != null && !needsConfirmation;
   return (
     <ScoreDialog {...props}>
@@ -409,8 +409,8 @@ function ScoreBadge(props: ScoreProps) {
           </ProgressRing>
         </span>
         {(needsConfirmation || preliminary) && (
-          <span className="rounded-full bg-card px-2.5 py-1 text-[10px] font-bold text-sucasa-navy shadow-soft" data-testid="score-badge-label">
-            {needsConfirmation ? t("care.review_systems") : t("dash.score.preliminary")}
+          <span className="max-w-[160px] rounded-full bg-card px-2.5 py-1 text-center text-[10px] font-bold leading-tight text-sucasa-navy shadow-soft" data-testid="score-badge-label">
+            {needsConfirmation ? t(reviewComplete ? "qw.reviewed" : "care.review_systems") : t("dash.score.preliminary")}
           </span>
         )}
       </button>
