@@ -50,6 +50,7 @@ export const claimHomeowner = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) => z.object({
     token: z.string().min(10).max(2000),
     homeCorrect: z.boolean(),
+    existingHome: z.string().trim().min(1).max(1000).optional(),
     correctedAddress: z.string().trim().max(300).optional(),
     connect: z.enum(["accept", "decline"]).optional(),
     address: z.object({

@@ -24,12 +24,13 @@ export function AddressMapPreview({
   lon: number;
   label?: string;
 }) {
+  const { t: tr } = useLanguage();
   const d = 0.0032;
   const bbox = [lon - d, lat - d / 1.6, lon + d, lat + d / 1.6].join("%2C");
   return (
     <div className="min-w-0 w-full max-w-full overflow-hidden rounded-2xl border border-border">
       <iframe
-        title={label ? `Map of ${label}` : "Map of the selected address"}
+        title={label ? tr("addr.map", { address: label }) : tr("addr.map_selected")}
         src={`https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat}%2C${lon}`}
         className="block h-44 w-full max-w-full border-0"
         loading="lazy"
@@ -175,7 +176,7 @@ export function AddressAutocomplete({
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             className={`${inputCls} pl-9 pr-9`}
-            placeholder="Start typing your street address"
+            placeholder={tr("addr.street")} aria-label={tr("addr.street")}
             autoComplete="street-address"
             autoFocus={autoFocus}
             value={value.street}
@@ -214,7 +215,7 @@ export function AddressAutocomplete({
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 sm:grid-cols-[minmax(0,1fr)_4.5rem_6.5rem]">
         <input
           className={`${inputCls} col-span-2 sm:col-span-1`}
-          placeholder="City"
+          placeholder={tr("addr.city")} aria-label={tr("addr.city")}
           autoComplete="address-level2"
           value={value.city}
           onChange={(e) => {
@@ -224,7 +225,7 @@ export function AddressAutocomplete({
         />
         <input
           className={inputCls}
-          placeholder="ST"
+          placeholder={tr("addr.state")} aria-label={tr("addr.state")}
           maxLength={2}
           autoComplete="address-level1"
           value={value.state}
@@ -235,7 +236,7 @@ export function AddressAutocomplete({
         />
         <input
           className={inputCls}
-          placeholder="ZIP"
+          placeholder={tr("addr.zip")} aria-label={tr("addr.zip")}
           inputMode="numeric"
           maxLength={10}
           autoComplete="postal-code"
@@ -251,7 +252,7 @@ export function AddressAutocomplete({
         <div className="min-w-0 w-full max-w-full space-y-2">
           <p className="flex min-w-0 items-start gap-1.5 text-xs font-medium text-growth">
             <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span className="min-w-0 [overflow-wrap:anywhere]">Address verified — {verified.label}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{tr("addr.verified", { address: verified.label })}</span>
           </p>
           {verified.lat != null && verified.lon != null && (
             <AddressMapPreview lat={verified.lat} lon={verified.lon} label={verified.label} />
@@ -259,7 +260,7 @@ export function AddressAutocomplete({
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">
-          {error ?? "Pick a suggestion to verify your home on the map. City and state (or ZIP) are required to match property records."}
+          {error ?? tr("addr.hint")}
         </p>
       )}
     </div>

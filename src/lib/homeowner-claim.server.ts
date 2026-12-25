@@ -70,23 +70,33 @@ async function verifiedRecipient(admin: Admin, userId: string, inv: any) {
   return null;
 }
 
+/** Read only after recipient verification; never expose a saved home in the public preview. */
+async function existingGiftHome(admin: Admin, userId: string): Promise<string | null> {
+  const profile = await admin.from("profiles").select("address, city, state, zip").eq("id", userId).maybeSingle();
+  if (profile.error) throw new Error("Unable to read home");
+  if (profile.data?.address?.trim()) return [profile.data.address, profile.data.city, profile.data.state, profile.data.zip].filter(Boolean).join(", ");
+  const home = await admin.from("home_profiles").select("address").eq("user_id", userId).maybeSingle();
+  if (home.error) throw new Error("Unable to read home");
+  return home.data?.address?.trim() || null;
+}
+
 /** Address on file, only for the verified intended recipient. */
 export async function claimAddress(admin: Admin, token: string, userId: string) {
   const r = await loadInvite(admin, token);
   if ("error" in r) return { ok: false as const, reason: r.error };
   const blocked = await verifiedRecipient(admin, userId, r.inv);
   if (blocked) return { ok: false as const, reason: blocked };
-  return { ok: true as const, address: [r.client.address_line1, r.client.city, r.client.state, r.client.zip].filter(Boolean).join(", ") };
+  return { ok: true as const, existingHome: isGift(r) ? await existingGiftHome(admin, userId) : null, address: [r.client.address_line1, r.client.city, r.client.state, r.client.zip].filter(Boolean).join(", ") };
 }
 
 /** Claim with a verified session whose email matches the invitation. */
-export async function claimHome(admin: Admin, userId: string, data: { token: string; homeCorrect: boolean; correctedAddress?: string | undefined; connect?: "accept" | "decline" | undefined; address?: GiftAddress | undefined }) {
+export async function claimHome(admin: Admin, userId: string, data: { token: string; homeCorrect: boolean; correctedAddress?: string | undefined; connect?: "accept" | "decline" | undefined; address?: GiftAddress | undefined; existingHome?: string | undefined }) {
   const r = await loadInvite(admin, data.token);
   if ("error" in r) return { ok: false as const, reason: r.error };
   const { inv, client } = r;
   const blocked = await verifiedRecipient(admin, userId, inv);
   if (blocked) return { ok: false as const, reason: blocked };
-  if (isGift(r)) return claimGift(admin, userId, inv, data.address);
+  if (isGift(r)) return claimGift(admin, userId, inv, data.address, data.existingHome);
   if (!data.homeCorrect && !data.correctedAddress) return { ok: false as const, reason: "need_address" as const };
 
   // Firm-direct links have no professional: nothing is connected and no book is touched.
@@ -126,7 +136,7 @@ export async function claimHome(admin: Admin, userId: string, data: { token: str
 type GiftAddress = { street: string; city: string; state: string; zip: string };
 
 /** A gift records attribution only. Even older clients sending a connection choice cannot link a home. */
-async function claimGift(admin: Admin, userId: string, inv: any, address: GiftAddress | undefined) {
+async function claimGift(admin: Admin, userId: string, inv: any, address: GiftAddress | undefined, acceptedHome?: string) {
   const { isCompleteAddress, formatAddressLine } = await import("./pending-home");
   const a = {
     street: (address?.street ?? "").trim().replace(/[.,\s]+$/, ""),
@@ -134,12 +144,19 @@ async function claimGift(admin: Admin, userId: string, inv: any, address: GiftAd
     state: (address?.state ?? "").trim().toUpperCase(),
     zip: (address?.zip ?? "").trim(),
   };
-  if (!isCompleteAddress(a)) return { ok: false as const, reason: "need_address" as const };
+  // Explicitly acknowledge the exact currently saved home, even on a reopened link.
+  // Old clients and stale tabs cannot silently claim a gift for a different home.
+  const existing = await existingGiftHome(admin, userId);
+  if (existing && acceptedHome !== existing) return { ok: false as const, reason: "existing_home" as const };
+  if (!existing && !isCompleteAddress(a)) return { ok: false as const, reason: "need_address" as const };
   // The same homeowner reopening the link changes nothing.
   if (inv.claimed_by === userId) return { ok: true as const, outcome: (inv.connection_outcome ?? null) as "accepted" | "declined" | "conflict" | null, homeConfirmed: true };
   const { data: won } = await admin.from("homeowner_gift_invites").update({ claimed_at: new Date().toISOString(), claimed_by: userId })
     .eq("id", inv.id).is("claimed_at", null).select("id");
   if (!won?.length) return { ok: false as const, reason: "already_claimed" as const };
+
+  // Existing homes are acknowledged above; accepting the gift never rewrites them.
+  if (existing) return { ok: true as const, outcome: null, homeConfirmed: true };
 
   // An existing account keeps the home it already has.
   const { data: prof } = await admin.from("profiles").select("address").eq("id", userId).maybeSingle();
