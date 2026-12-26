@@ -1,0 +1,171 @@
+:root {
+  font-family:"DM Sans",system-ui,sans-serif;
+  color:#18382f;
+  background:#fbf9f2;
+  font-size:17px
+}
+
+* {
+  box-sizing:border-box
+}
+
+body {
+  margin:0
+}
+
+main,header,footer {
+  width:min(1050px,90%);
+  margin:auto
+}
+
+header {
+  padding:24px 0;
+  border-bottom:1px solid #bdc9bb;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:20px
+}
+
+.brand {
+  font:bold 29px Georgia,serif;
+  letter-spacing:-1px
+}
+
+header small {
+  font-size:.8rem
+}
+
+.hero {
+  display:grid;
+  grid-template-columns:1.25fr 1fr;
+  align-items:center;
+  gap:6%;
+  padding:64px 0 44px
+}
+
+h1,h2,h3 {
+  font-family:Georgia,serif;
+  font-weight:500
+}
+
+h1 {
+  font-size:clamp(2.8rem,6vw,4.8rem);
+  line-height:1.02;
+  letter-spacing:-.055em;
+  margin:0
+}
+
+h2 {
+  font-size:2rem;
+  margin:0 0 15px
+}
+
+h3 {
+  font-size:1.28rem;
+  margin:.5em 0
+}
+
+p,li {
+  line-height:1.55
+}
+
+a {
+  color:inherit;
+  text-underline-offset:4px
+}
+
+.button {
+  display:inline-block;
+  background:#174735;
+  color:white;
+  text-decoration:none;
+  padding:13px 20px;
+  border-radius:7px;
+  font-weight:650
+}
+
+.card {
+  background:#e6edde;
+  padding:28px;
+  border-radius:15px;
+  border-top:6px solid #52755b
+}
+
+.card h2 {
+  margin:8px 0 18px
+}
+
+.card p {
+  border-top:1px solid #b3c4b2;
+  padding-top:12px;
+  margin:12px 0
+}
+
+.card small {
+  font-size:.8rem
+}
+
+details {
+  margin-top:16px
+}
+
+summary {
+  cursor:pointer;
+  text-decoration:underline;
+  text-underline-offset:3px
+}
+
+.offer {
+  padding:28px 0;
+  border-top:1px solid #bdc9bb
+}
+
+.prices {
+  display:flex;
+  flex-wrap:wrap;
+  gap:1rem
+}
+
+.price {
+  flex:1;
+  min-width:175px;
+  background:white;
+  border:1px solid #cfd8cc;
+  border-radius:10px;
+  padding:18px
+}
+
+.price strong {
+  font:bold 2rem Georgia,serif;
+  display:block;
+  margin-bottom:4px
+}
+
+footer {
+  padding:24px 0 40px;
+  border-top:1px solid #bdc9bb
+}
+
+a:focus-visible,summary:focus-visible {
+  outline:3px solid #bf6b24;
+  outline-offset:4px
+}
+
+@media(max-width:720px) {
+  .hero {
+  grid-template-columns:1fr;
+  gap:28px;
+  padding:35px 0
+}
+
+.card {
+  padding:20px
+}
+
+.price {
+  min-width:145px
+}
+
+
+}
