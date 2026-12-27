@@ -35,6 +35,7 @@ type Snapshot = {
   rateSource?: "homeowner" | "records" | null;
   equityState?: "known" | "paid_off" | "if_paid_off" | "unknown";
   conditionalEquity?: number | null;
+  cashOutIllustration?: number | null;
   today?: string;
   goals?: string[];
   lastSale?: { amount: number; year: number } | null;
@@ -126,6 +127,11 @@ function buildSystemPrompt(s: Snapshot): string {
     );
   } else {
     lines.push(`Equity and mortgage balance: not reliable enough to show yet. Do not estimate, calculate or imply either. The homeowner can add what they owe from the value and equity card on the Home screen.`);
+  }
+  if (s.cashOutIllustration != null) {
+    lines.push(`Illustrative borrowing amount: $${Math.round(s.cashOutIllustration).toLocaleString()}. Scenario only: 80% of the displayed home value minus property debt, floored at zero, before costs. Not approval or an offer. Lender valuation, program limits and qualification determine actual availability. Preserve the displayed value source; do not call assessor or homeowner estimates appraisals.`);
+  } else {
+    lines.push("Borrowing illustration unavailable: do not interpret missing value or debt as zero, or invent a borrowing amount.");
   }
   if (s.rate != null) {
     lines.push(
@@ -321,6 +327,7 @@ export const askAssistant = createServerFn({ method: "POST" })
         snapshot.balance = facts.balance;
         snapshot.balanceSource = facts.balanceSource;
         snapshot.valueSource = facts.valueSource;
+        snapshot.cashOutIllustration = facts.cashOutIllustration;
         snapshot.equityState = facts.equityState;
         snapshot.conditionalEquity = facts.conditionalEquity;
         const last = sales?.lastSale;

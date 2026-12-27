@@ -111,3 +111,8 @@ describe("preliminary Home Score", () => {
     expect(computeHomeScore({ timeline: young, assumedAges: "neutral" }).score).toBe(computeHomeScore({ timeline: young }).score);
   });
 });
+
+it("asks for the balance rather than repeating paid-off confirmation after a no answer", () => {
+  expect(homeInsights({...base,money:money({equityState:"unknown",debtRecord:"none_found"})}).find(i=>i.id==="equity"))
+    .toMatchObject({action:{type:"finances",step:"property_debt"},body:"insight.equity.body_unknown"});
+});

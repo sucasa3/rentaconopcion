@@ -13,6 +13,7 @@ import {
 } from "@/lib/valuation.server";
 import { homeValueFromResult, resolveHomeValue, type ResolvedHomeValue } from "@/lib/home-value";
 import { resolveHomeownerDebt, type BalanceSource, type DebtRecord, type HomeownerDebt } from "@/lib/homeowner-balance";
+import { homeownerCashOutIllustration } from "@/lib/homeowner-cash-out";
 import { factFlag, factNumber, type HomeownerFacts } from "@/lib/homeowner-facts";
 
 /**
@@ -39,6 +40,8 @@ export interface HomeownerMoney {
   amortization: HomeownerDebt["amortization"];
   rate: number | null;
   rateSource: "homeowner" | "records" | null;
+  /** Display-only 80% scenario, before costs; never lending eligibility. */
+  cashOutIllustration: number | null;
   facts: HomeownerFacts;
   /** false when homeowner figures cannot be read or saved yet */
   factsAvailable: boolean;
@@ -120,15 +123,15 @@ export function homeownerFinancials(input: {
     balance = debt.balance;
     equity = Math.round(shown - balance);
     equityPct = Math.max(0, Math.min(1, equity / shown));
-  } else if (debt.record === "none_found" && debt.balance == null && shown != null) {
+  } else if (paidOff !== false && debt.record === "none_found" && debt.balance == null && shown != null) {
     equityState = "if_paid_off";
     conditionalEquity = Math.round(shown);
   }
   const balanceSource = balance != null ? debt.source : null;
 
-  const ownRate = factNumber(facts, "mortgage_rate") ?? null;
+  const ownRate = balance === 0 ? null : factNumber(facts, "mortgage_rate") ?? null;
   // A recorded rate is quoted only beside the equity built on the same loan.
-  const recordRate = equityState === "known" && debt.record === "open" ? (mortgage?.interestRate ?? null) : null;
+  const recordRate = equityState === "known" && balance !== 0 && debt.record === "open" ? (mortgage?.interestRate ?? null) : null;
 
   const money: HomeownerMoney = {
     value: shown,
@@ -144,6 +147,7 @@ export function homeownerFinancials(input: {
     amortization: balanceSource === "amortized" ? debt.amortization : null,
     rate: ownRate ?? recordRate,
     rateSource: ownRate != null ? "homeowner" : recordRate != null ? "records" : null,
+    cashOutIllustration: homeownerCashOutIllustration({ value: shown, balance, equityState }),
     facts,
     factsAvailable: input.factsAvailable ?? true,
   };
@@ -165,6 +169,9 @@ export function homeownerFinancials(input: {
           equityState === "known" && balance != null && shown != null && ribbon.equityActionable && ownValue == null
             ? Math.max(0, Math.round(shown * 0.8 - balance))
             : null,
+        // Do not carry an old loan's sales signal across homeowner overrides.
+        refiSignal: equityState !== "known" || balance === 0 || debt.source === "homeowner" || ownValue != null || ownRate != null
+          ? null : ribbon.refiSignal,
         noMortgageOnRecord: equityState === "paid_off",
         equityInferredNoLien: false,
       }
@@ -174,6 +181,7 @@ export function homeownerFinancials(input: {
 }
 
 export interface AssistantFinancialFacts {
+  cashOutIllustration: number | null;
   value: number | null;
   valueSource: HomeownerMoney["valueSource"];
   valueConfidence: string | null;
@@ -196,6 +204,7 @@ export function assistantFinancialFacts(f: HomeownerFinancials): AssistantFinanc
   const m = f.money;
   const shown = m.equity != null;
   return {
+    cashOutIllustration: m.cashOutIllustration,
     value: m.value,
     valueSource: m.valueSource,
     valueConfidence: m.valueSource === "records" ? (f.value.confidence ?? null) : null,

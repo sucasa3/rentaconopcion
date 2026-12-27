@@ -1,3 +1,4 @@
+import { HomeFinancesDialog, type FinancesStep } from "@/components/home-finances-dialog";
 import { useState } from "react";
 import { useHomeIntel } from "@/hooks/use-home-intel";
 import type { ValueStatus } from "@/lib/home-value";
@@ -29,6 +30,7 @@ function refiSignalKey(signal: string): TranslationKey | null {
 
 export function EquityMortgagePanel() {
   const { t, language } = useLanguage();
+  const [financesStep, setFinancesStep] = useState<FinancesStep | null>(null);
   const [lenderOpen, setLenderOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const logActivity = useActivityLog();
@@ -55,15 +57,15 @@ export function EquityMortgagePanel() {
     );
   }
 
-  const { equity, mortgage, sales, permits, value, valueStatus } = data;
+  const { equity, money, sales, permits, value, valueStatus } = data;
 
   const refiTone =
     equity?.refiSignal === "watch" ? "bg-secondary text-muted-foreground" : "hidden";
 
   const benchmark = data.benchmark ?? null;
   const savings = estimateRefiSavings(
-    equity?.loanBalanceEstimate,
-    mortgage?.interestRate,
+    money?.balance,
+    money?.rate,
     benchmark?.ratePct ?? null,
   );
   const isHotRefi = equity?.refiSignal === "strong" || equity?.refiSignal === "moderate";
@@ -76,11 +78,13 @@ export function EquityMortgagePanel() {
         <div>
           <h2 className="text-base font-semibold">{t("money.title")}</h2>
           <p className="text-xs text-muted-foreground">
-            {value?.value == null
+            {money?.value == null
               ? t("money.basis.waiting")
-              : value.source === "assessed"
-                ? t("money.basis.assessed", { amount: fmtMoney(value.value) })
-                : t("money.basis.avm", { amount: fmtMoney(value.value) })}
+              : t(money.valueSource === "homeowner" ? "money.basis.own"
+                : value?.source === "assessed" ? "money.basis.assessed"
+                : value?.source === "mortgage" ? "money.basis.mortgage"
+                : value?.source === "sale" ? "money.basis.sale" : "money.basis.avm",
+                { amount: fmtMoney(money.value) })}
           </p>
         </div>
         {equity?.refiSignal &&
@@ -137,48 +141,31 @@ export function EquityMortgagePanel() {
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           icon={TrendingUp}
-          label={t("money.stat.equity")}
-          primary={fmtMoney(equity?.equityDollars)}
-          secondary={
-            equity?.equityPct != null
-              ? equity.valueSource !== "avm"
-                ? t("money.stat.equity_pct_assessed", { pct: fmtPct(equity.equityPct) })
-                : t("money.stat.equity_pct", { pct: fmtPct(equity.equityPct) })
-              : t("money.stat.no_valuation")
-          }
+          label={t(money?.equityState === "if_paid_off" ? "dash.money.equity_if_paid_off" : "money.stat.equity")}
+          primary={fmtMoney(money?.equityState === "if_paid_off" ? money.conditionalEquity : money?.equity)}
+          secondary={money?.equityState === "if_paid_off"
+            ? t("fin.equity.if_paid_off", { amount: fmtMoney(money.conditionalEquity) })
+            : money?.equityPct != null
+              ? t("money.stat.equity_pct", { pct: fmtPct(money.equityPct) })
+              : t(money?.value == null ? "money.stat.needs_valuation" : "money.stat.confirm_debt")}
         />
-
         <Stat
           icon={Wallet}
-          label={t("money.stat.cash_out")}
-          primary={fmtMoney(equity?.cashOutHeadroom80)}
-          secondary={
-            equity?.cashOutHeadroom80 == null
-              ? t("money.stat.needs_valuation")
-              : equity.valueSource !== "avm"
-                ? t("money.stat.ltv_assessed")
-                : t("money.stat.ltv")
-          }
+          label={t("money.stat.cash_illustration")}
+          primary={fmtMoney(money?.cashOutIllustration)}
+          secondary={money?.cashOutIllustration != null
+            ? t("money.stat.cash_assumption")
+            : t(money?.value == null ? "money.stat.needs_valuation" : "money.stat.confirm_debt")}
         />
-
         <Stat
           icon={Landmark}
-          label={t("money.stat.loan")}
-          primary={
-            equity?.noMortgageOnRecord
-              ? t("money.stat.no_mortgage")
-              : fmtMoney(equity?.loanBalanceEstimate)
-          }
-          secondary={
-            equity?.noMortgageOnRecord
-              ? t("money.stat.no_mortgage_detail")
-              : mortgage?.interestRate != null
-                ? t("money.stat.rate_lender", {
-                    rate: mortgage.interestRate,
-                    lender: mortgage.lender ?? t("money.stat.lender_word"),
-                  })
-                : (mortgage?.lender ?? "—")
-          }
+          label={t("money.stat.property_debt")}
+          primary={fmtMoney(money?.balance)}
+          secondary={money?.balanceSource === "homeowner"
+            ? t(money.balance === 0 ? "money.stat.paid_off_confirmed" : "money.stat.debt_confirmed")
+            : money?.balanceSource === "amortized" ? t("money.stat.debt_amortized")
+            : money?.balanceSource === "reported" ? t("money.stat.debt_reported")
+            : t(money?.debtRecord === "none_found" && money.facts.paid_off?.value !== false ? "money.stat.no_loan_unconfirmed" : "money.stat.confirm_debt")}
         />
 
         <Stat
@@ -201,6 +188,16 @@ export function EquityMortgagePanel() {
         />
       </div>
 
+      <button type="button" onClick={() => setFinancesStep("overview")}
+        className="mt-4 min-h-11 text-sm font-semibold text-primary underline underline-offset-4">
+        {t("money.review_figures")}
+      </button>
+      <HomeFinancesDialog step={financesStep} onClose={() => setFinancesStep(null)} />
+
+      {money?.cashOutIllustration != null && (
+        <p className="mt-3 text-xs text-muted-foreground">{t("money.stat.cash_disclaimer")}</p>
+      )}
+
       {permits && permits.events.length === 0 && (
         <p className="mt-3 text-[11px] text-muted-foreground">{t("money.permits.note")}</p>
       )}
@@ -208,9 +205,9 @@ export function EquityMortgagePanel() {
       <ConnectLenderDialog
         open={lenderOpen}
         onOpenChange={setLenderOpen}
-        equityDollars={equity?.equityDollars ?? null}
-        currentRate={mortgage?.interestRate ?? null}
-        loanBalance={equity?.loanBalanceEstimate ?? null}
+        equityDollars={money?.equity ?? null}
+        currentRate={money?.rate ?? null}
+        loanBalance={money?.balance ?? null}
         cashOutHeadroom={equity?.cashOutHeadroom80 ?? null}
         benchmark={benchmark}
         estSavingsMonthly={savings?.monthlySavings ?? null}
