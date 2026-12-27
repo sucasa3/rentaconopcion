@@ -89,3 +89,61 @@ describe("homeowner financial snapshot", () => {
     else expect(ai.balance).toBe(f.money.balance);
   });
 });
+
+
+describe("homeowner financial consistency", () => {
+  it("paid-off assessor value produces a display-only 80% scenario", () => {
+    const f = homeownerFinancials(withFacts(ARBOR, { paid_off: fact(true) }));
+    expect(f.money.cashOutIllustration).toBe(Math.round(f.money.value! * .8));
+    expect(assistantFinancialFacts(f).cashOutIllustration).toBe(f.money.cashOutIllustration);
+    expect(f.equity?.cashOutHeadroom80).toBeNull(); // never upgrades lending eligibility
+    expect(f.equity?.refiSignal).toBeNull();
+  });
+  it("no loan found is not a paid-off confirmation or borrowing estimate", () => {
+    const f = homeownerFinancials(ARBOR);
+    expect(f.money.cashOutIllustration).toBeNull();
+    expect(assistantFinancialFacts(f).cashOutIllustration).toBeNull();
+  });
+  it("uses homeowner estimates without misrepresenting them as provider values", () => {
+    const f = homeownerFinancials(withFacts(ARBOR, {home_value:fact(608817), paid_off:fact(true)}));
+    expect(f.money.cashOutIllustration).toBe(487054);
+    expect(f.money.valueSource).toBe("homeowner");
+    expect(f.equity?.equityActionable).toBe(false);
+  });
+  it("subtracts confirmed debt and floors a negative illustration at zero", () => {
+    for (const balance of [0,300000,700000]) {
+      const f=homeownerFinancials(withFacts(ARBOR,{home_value:fact(608817),property_debt:fact(balance)}));
+      expect(f.money.cashOutIllustration).toBe(Math.max(0,Math.round(608817*.8-balance)));
+    }
+  });
+  it("paid-off confirmations suppress stale mortgage rates and refi signals", () => {
+    const f=homeownerFinancials(withFacts(GUNSTOCK,{paid_off:fact(true),mortgage_rate:fact(9)}));
+    expect(f.money.balance).toBe(0);
+    expect(f.money.rate).toBeNull();
+    expect(f.equity?.refiSignal).toBeNull();
+    expect(assistantFinancialFacts(f).rate).toBeNull();
+  });
+  it("a confirmed zero debt has no active mortgage interest rate", () => {
+    const f=homeownerFinancials(withFacts(GUNSTOCK,{property_debt:fact(0)}));
+    expect(f.money.rate).toBeNull();
+    expect(f.equity?.refiSignal).toBeNull();
+  });
+  it("homeowner-only figures work even when there is no provider ribbon", () => {
+    const f=homeownerFinancials({avm:null,mortgage:null,sales:null,tax:null,state:"GA",marketRatePct:null,facts:{home_value:fact(608817),paid_off:fact(true)}});
+    expect(f.equity).toBeNull();
+    expect(f.money.cashOutIllustration).toBe(487054);
+    expect(f.money.balance).toBe(0);
+  });
+  it("without a value, a paid-off answer does not invent borrowing capacity", () => {
+    const f=homeownerFinancials({avm:null,mortgage:null,sales:null,tax:null,state:"GA",marketRatePct:null,facts:{paid_off:fact(true)}});
+    expect(f.money.cashOutIllustration).toBeNull();
+    expect(f.money.balance).toBe(0);
+  });
+});
+
+it("does not contradict a homeowner who says the home is not paid off", () => {
+  const f=homeownerFinancials(withFacts(ARBOR,{paid_off:fact(false)}));
+  expect(f.money.equityState).toBe("unknown");
+  expect(f.money.conditionalEquity).toBeNull();
+  expect(f.money.cashOutIllustration).toBeNull();
+});

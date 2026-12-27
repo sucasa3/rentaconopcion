@@ -140,7 +140,7 @@ export function homeInsights(input: InsightInput): Insight[] {
   // 4. Financial opportunities, from figures the Home screen already shows.
   const opportunities: Insight[] = [];
   if (money && money.value != null && (money.equityState === "if_paid_off" || money.equityState === "unknown")) {
-    const noneFound = money.debtRecord === "none_found";
+    const noneFound = money.equityState === "if_paid_off";
     opportunities.push(
       make("equity", "opportunity", { type: "finances", step: noneFound ? "paid_off" : "property_debt" }, {
         title: "insight.equity.title",
