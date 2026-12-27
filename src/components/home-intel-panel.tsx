@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { useActivityLog } from "@/hooks/use-activity-log";
 import { useHomeIntel } from "@/hooks/use-home-intel";
-import { valueStatusMessage } from "@/lib/home-value";
+import { useLanguage, type TranslationKey } from "@/lib/i18n";
 import { CompleteAddressCard } from "@/components/complete-address-card";
 
 function fmtMoney(n: number | null): string {
@@ -12,6 +12,8 @@ function fmtMoney(n: number | null): string {
 }
 
 export function HomeIntelPanel() {
+  const { t } = useLanguage();
+  const [refreshError, setRefreshError] = useState(false);
   const [editingAddress, setEditingAddress] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -21,7 +23,7 @@ export function HomeIntelPanel() {
   if (isLoading) {
     return (
       <div className="rounded-3xl border border-border bg-card p-6 shadow-soft">
-        <p className="text-sm text-muted-foreground">Loading home intelligence…</p>
+        <p className="text-sm text-muted-foreground">{t("hi.loading")}</p>
       </div>
     );
   }
@@ -33,24 +35,29 @@ export function HomeIntelPanel() {
     }
     return (
       <div className="rounded-3xl border border-border bg-card p-6 shadow-soft">
-        <h2 className="text-base font-semibold">Home intelligence</h2>
+        <h2 className="text-base font-semibold">{t("hi.title")}</h2>
         <p className="mt-2 text-sm text-muted-foreground">
           {err === "No address on profile"
-            ? "Add your home address in your profile to see live valuation, tax, and property details."
-            : err}
+            ? t("hi.no_address")
+            : t("hi.error")}
         </p>
       </div>
     );
   }
 
-  const { avm, detail, tax, address, staleClasses, budget, value, valueStatus } = data;
+  const { detail, tax, address, staleClasses, budget, value, valueStatus, money } = data;
+  const sourceKey: TranslationKey = money?.valueSource === "homeowner" ? "hi.source.own"
+    : value.source === "avm" ? "hi.source.avm"
+    : value.source === "assessed" ? "hi.source.assessed"
+    : value.source === "sale" ? "hi.source.sale"
+    : value.source === "mortgage" ? "hi.source.mortgage" : "hi.source.other";
 
 
   return (
     <div className="rounded-3xl border border-border bg-card p-6 shadow-soft">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold">Home intelligence</h2>
+          <h2 className="text-base font-semibold">{t("hi.title")}</h2>
           <button
             onClick={() => setEditingAddress((v) => !v)}
             className="flex max-w-full items-center gap-1 truncate text-xs text-muted-foreground underline-offset-2 hover:underline"
@@ -63,15 +70,17 @@ export function HomeIntelPanel() {
           onClick={async () => {
             logActivity("value_refreshed");
             setRefreshing(true);
-            await refresh();
-            setRefreshing(false);
+            setRefreshError(false);
+            try { await refresh(); } catch { setRefreshError(true); } finally { setRefreshing(false); }
           }}
           disabled={refreshing}
           className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-xs font-medium hover:bg-secondary disabled:opacity-50"
         >
-          <RefreshCw className={`h-3 w-3 ${refreshing ? "animate-spin" : ""}`} /> Refresh
+          <RefreshCw className={`h-3 w-3 ${refreshing ? "animate-spin" : ""}`} /> {t("hi.refresh")}
         </button>
       </div>
+
+      {refreshError && <p role="alert" className="mt-2 text-sm">{t("hi.refresh_error")}</p>}
 
       {editingAddress && (
         <div className="mt-4">
@@ -81,19 +90,19 @@ export function HomeIntelPanel() {
 
       {value.value == null && (
         <p className="mt-4 rounded-2xl border border-border bg-secondary/40 px-4 py-3 text-xs text-muted-foreground">
-          {valueStatusMessage(valueStatus)}
+          {t(`value.status.${valueStatus === "resolved" ? "no_coverage" : valueStatus}` as TranslationKey)}
         </p>
       )}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <IntelCard
           icon={TrendingUp}
-          label="Estimated value"
+          label={t("hi.value")}
           primary={fmtMoney(value.value)}
           secondary={
             value.value != null && value.low != null && value.high != null
               ? `${fmtMoney(value.low)} – ${fmtMoney(value.high)}`
-              : value.label ?? "No valuation on record"
+              : value.value != null ? t(sourceKey) : t("money.stat.no_valuation")
           }
           stale={staleClasses.includes("avm")}
         />
@@ -102,13 +111,13 @@ export function HomeIntelPanel() {
 
         <IntelCard
           icon={Home}
-          label="Property"
+          label={t("hi.property")}
           primary={
-            detail?.sqft != null ? `${detail.sqft.toLocaleString()} sqft` : "—"
+            detail?.sqft != null ? t("hi.size", { sqft: detail.sqft.toLocaleString() }) : "—"
           }
           secondary={
             detail
-              ? `${detail.beds ?? "?"} bd · ${detail.baths ?? "?"} ba${
+              ? `${t("hi.rooms", { beds: detail.beds ?? "?", baths: detail.baths ?? "?" })}${
                   detail.yearBuilt ? ` · ${detail.yearBuilt}` : ""
                 }`
               : "—"
@@ -117,21 +126,23 @@ export function HomeIntelPanel() {
         />
         <IntelCard
           icon={Receipt}
-          label="Assessed / tax"
+          label={t("hi.tax")}
           primary={fmtMoney(tax?.assessedTotal ?? null)}
           secondary={
             tax?.taxAmount != null
-              ? `${fmtMoney(tax.taxAmount)}/yr${tax.taxYear ? ` (${tax.taxYear})` : ""}`
+              ? `${t("hi.tax_year", { amount: fmtMoney(tax.taxAmount) })}${tax.taxYear ? ` (${tax.taxYear})` : ""}`
               : "—"
           }
           stale={staleClasses.includes("tax")}
         />
       </div>
 
-      {value.value != null && value.reason && (
+      {value.value != null && (
         <p className="mt-3 rounded-2xl border border-border bg-secondary/40 px-4 py-3 text-[11px] text-muted-foreground">
-          {value.reason}
-          {value.confidence === "low" && " Treat this as a rough range until we confirm more records."}
+          {money?.valueSource === "homeowner" ? t("hi.note.own")
+            : value.source === "assessed" ? t("hi.note.assessed", { amount: fmtMoney(tax?.marketTotal ?? tax?.assessedTotal ?? null) })
+            : t("hi.note.records")}
+          {value.confidence === "low" && <> {t("hi.low")}</>}
         </p>
       )}
 
@@ -139,7 +150,7 @@ export function HomeIntelPanel() {
 
       {budget?.cacheOnly && (
         <p className="mt-3 text-[11px] text-muted-foreground">
-          Showing cached data — monthly data budget cap reached.
+          {t("hi.budget")}
         </p>
       )}
     </div>
@@ -159,6 +170,7 @@ function IntelCard({
   secondary: string;
   stale?: boolean;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="rounded-2xl border border-border p-4">
       <div className="flex items-center justify-between">
@@ -167,7 +179,7 @@ function IntelCard({
         </span>
         {stale && (
           <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-            Cached
+            {t("hi.cached")}
           </span>
         )}
       </div>

@@ -29,3 +29,13 @@ export function claimReturnPath(value: string | null, origin: string): string {
     return u.origin === origin && u.pathname === '/claim' && u.searchParams.has('t') ? u.pathname + u.search : '/dashboard';
   } catch { return '/dashboard'; }
 }
+
+/** An email opened in a new tab has no sessionStorage from the invitation tab. */
+export function emailClaimReturnPath(to: unknown, supabaseUrl: string, origin: string, stored: string | null): string {
+  const verifiedTarget = safeAuthVerifyTarget(to, supabaseUrl);
+  if (verifiedTarget) {
+    const back = claimReturnPath(new URL(verifiedTarget).searchParams.get('redirect_to'), origin);
+    if (back !== '/dashboard') return back;
+  }
+  return claimReturnPath(stored, origin);
+}
