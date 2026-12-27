@@ -8893,6 +8893,15 @@ export type Database = {
         }
         Returns: Json
       }
+      save_homeowner_financial_fact: {
+        Args: {
+          _boolean?: boolean
+          _field: string
+          _numeric?: number
+          _remove?: boolean
+        }
+        Returns: undefined
+      }
       set_agent_plan_capacity: {
         Args: { _org_id: string; _ref: string; _target: number }
         Returns: number

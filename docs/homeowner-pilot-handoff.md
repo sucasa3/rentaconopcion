@@ -7,6 +7,10 @@
 - The compact system review ends with “Your Home Profile is ready.” and points to Home without another question or model call.
 - Financial changes use one owner-scoped database transaction. Confirming paid off clears conflicting loan answers together; entering debt replaces the paid-off answer together. A failure rolls everything back.
 
+## Rollout status
+
+The exact migration was applied on December 27, 2026 by the Lovable migration workflow (commit `1f5d123e`). Its applied journal timestamp is `1798415709806`; preserve that entry and its generated snapshot. Read-only verification found SECURITY INVOKER, authenticated execution permitted, PUBLIC/anon execution denied, and existing rows unchanged. The database also grants service_role execution by default; the function still requires auth.uid() and does not elevate table access. The function was not invoked against a real homeowner during this verification.
+
 ## Rollout order
 
 1. Apply the exact additive migration `drizzle/migrations/0067_atomic_homeowner_financial_facts.sql` through the project migration workflow before deploying the new caller. It creates a SECURITY INVOKER RPC and grants authenticated execution; it does not update existing homeowner rows.
