@@ -87,7 +87,7 @@ function ClaimPage() {
   const sendLink = async (email: string) => {
     setSending(true); setAuthError(false);
     try {
-      sessionStorage.setItem("sucasa.claim_return", here);
+      try { sessionStorage.setItem("sucasa.claim_return", here); } catch { /* Navigation hint only: blocked storage must not prevent sign-in. */ }
       const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: here } });
       if (error) setAuthError(true); else { setSentEmail(email); setSent(true); setResendReady(false); }
     } catch { setAuthError(true); } finally { setSending(false); }

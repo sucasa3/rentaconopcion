@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { EmailCodeForm } from "@/components/email-code-form";
-import { safeAuthVerifyTarget, claimReturnPath } from "@/lib/auth-email-navigation";
+import { safeAuthVerifyTarget, emailClaimReturnPath } from "@/lib/auth-email-navigation";
 import { translate } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 
@@ -50,7 +50,7 @@ function Continue() {
       <EmailCodeForm language={es ? "es" : "en"} onVerified={() => {
         let back: string | null = null;
         try { back = sessionStorage.getItem("sucasa.claim_return"); } catch { /* storage may be unavailable */ }
-        window.location.assign(claimReturnPath(back, window.location.origin));
+        window.location.assign(emailClaimReturnPath(to, import.meta.env.VITE_SUPABASE_URL ?? "", window.location.origin, back));
       }} />
       <a href="/auth" className="text-sm underline">{translate(es ? "es" : "en", "emailAccess.back")}</a>
     </main>

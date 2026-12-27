@@ -54,32 +54,14 @@ export async function readHomeownerFacts(
   }
 }
 
-export async function removeHomeownerFacts(supabase: unknown, userId: string, key: string, fields: FactField[]): Promise<boolean> {
-  if (fields.length === 0) return true;
-  const { error } = await (supabase as Db).from(TABLE).delete().eq("user_id", userId).eq("property_key", key).in("field", fields);
-  return !error;
-}
-
-export async function writeHomeownerFact(
-  supabase: unknown,
-  userId: string,
-  key: string,
-  field: FactField,
-  value: number | boolean,
-): Promise<boolean> {
-  const now = new Date().toISOString();
-  const { error } = await (supabase as Db).from(TABLE).upsert(
-    {
-      user_id: userId,
-      property_key: key,
-      field,
-      value_numeric: typeof value === "number" ? value : null,
-      value_bool: typeof value === "boolean" ? value : null,
-      source: "homeowner",
-      confirmed_at: now,
-      updated_at: now,
-    },
-    { onConflict: "user_id,property_key,field" },
-  );
+/** Requires migration 0067; no non-atomic fallback if the RPC is unavailable. */
+export async function saveHomeownerFactAtomic(supabase: unknown, field: FactField, value: number | boolean | null): Promise<boolean> {
+  const client = supabase as { rpc: (name: string, args: Record<string, unknown>) => Promise<{ error: unknown }> };
+  const { error } = await client.rpc("save_homeowner_financial_fact", {
+    _field: field,
+    _numeric: typeof value === "number" ? value : null,
+    _boolean: typeof value === "boolean" ? value : null,
+    _remove: value === null,
+  });
   return !error;
 }

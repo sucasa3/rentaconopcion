@@ -268,9 +268,9 @@ export function SystemReviewCard({
       ) : !item || !kind ? (
         <div className="mt-3 space-y-3">
           <p className="font-semibold">
-            {t(queue.length === 0 ? "sr.done.none_left" : "sr.done.title")}
+            {t(compact ? "qw.ready" : queue.length === 0 ? "sr.done.none_left" : "sr.done.title")}
           </p>
-          <p className="text-sm text-muted-foreground">{t("sr.done.body")}</p>
+          <p className="text-sm text-muted-foreground">{t(compact ? "qw.ready_body" : "sr.done.body")}</p>
           <Button onClick={onClose}>{t(compact ? "qw.show_home" : "sr.close")}</Button>
         </div>
       ) : (

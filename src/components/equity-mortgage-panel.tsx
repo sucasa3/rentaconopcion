@@ -182,7 +182,7 @@ export function EquityMortgagePanel() {
                   })
                 : t("money.stat.permit_recorded")
               : sales?.tenureYears != null
-                ? t("money.stat.owned_no_permits", { years: sales.tenureYears })
+                ? t(sales.tenureYears === 1 ? "money.stat.owned_no_permits_one" : "money.stat.owned_no_permits", { years: sales.tenureYears })
                 : t("money.stat.none_on_record")
           }
         />
