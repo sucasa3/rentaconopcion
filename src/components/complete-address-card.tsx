@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ChevronDown, Loader2, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { AddressAutocomplete, type AddressValue } from "@/components/address-autocomplete";
+import { useLanguage } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 
 
@@ -20,6 +21,7 @@ export function CompleteAddressCard({
   mode?: "complete" | "edit";
 }) {
 
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
   const [street, setStreet] = useState("");
   const [city, setCity] = useState("");
@@ -55,7 +57,7 @@ export function CompleteAddressCard({
     setSaving(true);
     try {
       const { data: u } = await supabase.auth.getUser();
-      if (!u.user) throw new Error("Please sign in again.");
+      if (!u.user) throw new Error(t("complete_addr.sign_in"));
       const { error } = await supabase
         .from("profiles")
         .update({
@@ -66,10 +68,10 @@ export function CompleteAddressCard({
         })
         .eq("id", u.user.id);
       if (error) throw new Error(error.message);
-      toast.success("Address saved — pulling your property records");
+      toast.success(t("complete_addr.saved"));
       await queryClient.invalidateQueries();
     } catch (e) {
-      toast.error((e as Error).message);
+      toast.error(t("complete_addr.failed"));
     } finally {
       setSaving(false);
     }
@@ -87,9 +89,9 @@ export function CompleteAddressCard({
           <div className="flex min-h-10 items-center gap-2">
             <div className="min-w-0 flex-1">
           <h2 className="text-base font-semibold">
-            {mode === "edit" ? "Verify your home address" : "Finish your address"}
+            {mode === "edit" ? t("complete_addr.verify") : t("complete_addr.finish")}
           </h2>
-              {compact && !expanded ? <p className="truncate text-xs text-muted-foreground">Connect value, equity and property records.</p> : null}
+              {compact && !expanded ? <p className="truncate text-xs text-muted-foreground">{t("complete_addr.connect")}</p> : null}
             </div>
             {compact ? (
               <Button
@@ -100,7 +102,7 @@ export function CompleteAddressCard({
                 onClick={() => setExpanded((current) => !current)}
                 className="min-h-11 shrink-0 px-2 text-action-primary"
               >
-                {expanded ? "Close" : "Finish"}
+                {t(expanded ? "complete_addr.close" : "complete_addr.finish_button")}
                 <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`} />
               </Button>
             ) : null}
@@ -108,8 +110,8 @@ export function CompleteAddressCard({
           {expanded ? <>
           <p className={`${compact ? "text-xs leading-snug" : "text-sm"} mt-1 text-muted-foreground`}>
             {mode === "edit"
-              ? "Search for your address and confirm it on the map so we match the right property records."
-              : "We have your street, but we need the city and state (or ZIP) to match your home to property records for value, equity and property details."}
+              ? t("complete_addr.edit_body")
+              : t("complete_addr.body")}
           </p>
 
 
@@ -130,7 +132,7 @@ export function CompleteAddressCard({
               className="min-h-11 rounded-xl bg-action-primary px-4 text-sm font-semibold text-action-primary-foreground shadow-soft"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Save address
+              {t("complete_addr.save")}
             </Button>
           </div>
           </> : null}

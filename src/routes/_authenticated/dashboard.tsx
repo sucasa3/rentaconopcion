@@ -25,7 +25,7 @@ import { type HomeHeroView } from "@/lib/home-hero-data";
 import { useHomeRecord } from "@/hooks/use-home-record";
 import { HomeownerFirstRun } from "@/components/homeowner-first-run";
 import { HomeFinancesDialog, type FinancesStep } from "@/components/home-finances-dialog";
-import { pickInsight, type Insight } from "@/lib/home-insight";
+import { insightSeenKey, pickInsight, type Insight } from "@/lib/home-insight";
 import { useHomeownerGoals } from "@/hooks/use-homeowner-goals";
 
 import { CompleteAddressCard } from "@/components/complete-address-card";
@@ -114,9 +114,11 @@ function Dashboard() {
   // Insights whose button was used rest for a week on this device, so the next one appears.
   const [seen, setSeen] = useState<Record<string, number>>({});
   const { goals: savedGoals } = useHomeownerGoals(userId);
-  const seenKey = userId ? `sucasa.insight_seen.${userId}` : null;
+  const seenKey = insightSeenKey(userId, profileAddr);
+  const [loadedSeenKey, setLoadedSeenKey] = useState<string | null>(null);
   useEffect(() => {
-    if (!seenKey) return;
+    setLoadedSeenKey(seenKey);
+    if (!seenKey) { setSeen({}); return; }
     try {
       const stored = JSON.parse(window.localStorage.getItem(seenKey) ?? "{}") as Record<string, number>;
       setSeen(stored && typeof stored === "object" ? stored : {});
@@ -255,7 +257,7 @@ function Dashboard() {
   const goals = savedGoals.goals;
   const insight = pickInsight({
     goals,
-    seen,
+    seen: loadedSeenKey === seenKey ? seen : {},
     highFindings: homeScore?.explain.high ?? 0,
     systems,
     declined,
@@ -615,7 +617,7 @@ function RecommendedNext({
         <Sparkles className="h-3.5 w-3.5 shrink-0 stroke-[2.25]" aria-hidden /> {t(`dash.next.kind.${kind}` as TranslationKey)}
       </p>
       <h2 className="mt-1 text-lg font-bold leading-snug text-sucasa-navy sm:text-xl">{title}</h2>
-      {body && <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-muted-foreground">{body}</p>}
+      {body && <p className={`mt-1 text-sm leading-relaxed text-muted-foreground ${insight?.id === "score" || insight?.id === "systems" ? "" : "line-clamp-3"}`}>{body}</p>}
       <div className="mt-3">{action}</div>
     </section>
   );

@@ -15,7 +15,7 @@ import {
 import { useLanguage, type TranslationKey } from "@/lib/i18n";
 import { buildMaintenanceTimeline, buildUnknownSystemItem } from "@/lib/maintenance-rules";
 import { PRIMARY_SYSTEMS } from "@/lib/home-score";
-import { reviewCase, reviewOutcome, reviewQueue, type ReviewAnswer } from "@/lib/system-review";
+import { reviewCase, reviewCompletion, reviewOutcome, reviewQueue, type ReviewAnswer } from "@/lib/system-review";
 import { getMySystemUnknowns, setSystemUnknown } from "@/lib/system-unknowns.functions";
 
 /**
@@ -77,6 +77,9 @@ export function SystemReviewCard({
   const [year, setYear] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [deferred, setDeferred] = useState(0);
+  const [unknownCount, setUnknownCount] = useState(0);
   useEffect(() => {
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
@@ -157,6 +160,8 @@ export function SystemReviewCard({
         try {
           await saveUnknown({ data: { componentKey: item.key, unknown: true } });
           await qc.invalidateQueries({ queryKey: ["system-unknowns"] });
+          setUnknownCount((n) => n + 1);
+          setFeedback(t("qw.answer_unknown", { label }));
           if (!compact) toast.success(t("sr.unknown_saved", { label }));
           next();
         } catch {
@@ -166,6 +171,7 @@ export function SystemReviewCard({
         }
         return;
       }
+      if (choice === "skip") setDeferred((n) => n + 1);
       if (choice === "not_sure") toast(t("sr.unsure_kept", { label }));
       next();
       return;
@@ -183,7 +189,7 @@ export function SystemReviewCard({
       // An answer replaces an earlier "I don't know" for this system.
       if ((unknowns ?? []).includes(item.key)) {
         await saveUnknown({ data: { componentKey: item.key, unknown: false } }).catch(
-          () => undefined,
+          () => { toast.error(t("qw.unknown_clear_failed")); },
         );
       }
       // Status, score and plan all read these; refreshing them updates every surface.
@@ -193,6 +199,7 @@ export function SystemReviewCard({
         qc.invalidateQueries({ queryKey: ["home-system-state"] }),
         qc.invalidateQueries({ queryKey: ["home-plan-cloud"] }),
       ]);
+      setFeedback(t("qw.answer_saved", { label }));
       if (!compact)
         toast.success(
           choice === "still_current"
@@ -210,6 +217,7 @@ export function SystemReviewCard({
     }
   };
 
+  const completion = reviewCompletion(deferred, unknownCount + (unknowns ?? []).length);
   const kind = item ? reviewCase(item) : null;
   const suggestedYear =
     permitYear ??
@@ -256,6 +264,8 @@ export function SystemReviewCard({
         </button>
       </div>
 
+      {feedback && <p role="status" className="mt-2 text-sm text-primary">{feedback}</p>}
+
       {unknownsError || logError || stateError ? (
         <div role="alert" className="mt-3 space-y-3">
           <p>{t("qw.check_error")}</p>
@@ -268,9 +278,9 @@ export function SystemReviewCard({
       ) : !item || !kind ? (
         <div className="mt-3 space-y-3">
           <p className="font-semibold">
-            {t(compact ? "qw.ready" : queue.length === 0 ? "sr.done.none_left" : "sr.done.title")}
+            {t(compact ? completion.title : queue.length === 0 ? "sr.done.none_left" : "sr.done.title")}
           </p>
-          <p className="text-sm text-muted-foreground">{t(compact ? "qw.ready_body" : "sr.done.body")}</p>
+          <p className="text-sm text-muted-foreground">{t(compact ? completion.body : "sr.done.body")}</p>
           <Button onClick={onClose}>{t(compact ? "qw.show_home" : "sr.close")}</Button>
         </div>
       ) : (

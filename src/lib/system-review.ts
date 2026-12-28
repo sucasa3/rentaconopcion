@@ -143,3 +143,11 @@ export function reviewOutcome(
     },
   };
 }
+
+/** Completion never promises a finished Home Profile or confirmed unknown ages. */
+export function reviewCompletion(deferred: number, unknown: number) {
+  return {
+    title: deferred > 0 ? "qw.deferred_title" : "qw.review_done",
+    body: deferred > 0 ? "qw.deferred_body" : unknown > 0 ? "qw.unknown_body" : "qw.review_done_body",
+  } as const;
+}

@@ -1,3 +1,10 @@
+## Home Profile activation — Dec 28
+- [x] Reconcile branches and prepare property-scoping SQL/design, rollback, and impact assessment; do not apply.
+- [x] Apply approved homeowner wording, save feedback, translations, and property-specific insight history.
+- [x] 61 focused tests, build OK, production build passed; four mocked EN/ES 390px/430px flows passed (save/reload, unknown/deferred, mixed badges, documented concern, clear-error, translated address).
+- [ ] Full persisted two-property systems/plans isolation: awaits approved complete migration/RPC cutover; preparatory SQL/design only, not applied.
+- [ ] Native mobile keyboard and real-account end-to-end activation remain unverified; shared database writes prohibited.
+
 # Roadmap — Agent experience repair (Oct 22, 2026)
 
 ## Home/Care review navigation — Dec 15

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { homeInsights, pickInsight, type InsightInput } from "./home-insight";
+import { homeInsights, insightSeenKey, pickInsight, type InsightInput } from "./home-insight";
 import { computeHomeScore } from "./home-score";
 import type { TimelineItem } from "./maintenance-rules";
 
@@ -56,7 +56,7 @@ describe("home insight", () => {
     ]);
     expect(homeInsights(input).find((i) => i.id === "equity")).toMatchObject({ body: "insight.equity.body_none_found", action: { type: "finances", step: "paid_off" } });
     expect(homeInsights(input).find((i) => i.id === "sale")?.vars).toEqual({ amount: 200_000, year: 2011, market: 585_000, taxYear: 2025 });
-    expect(homeInsights(input).find((i) => i.id === "score")?.systems).toEqual(["hvac", "water_heater"]);
+    expect(homeInsights(input).find((i) => i.id === "score")?.systems).toEqual(["roof", "electrical"]);
   });
 
   it("changes with the homeowner's goals", () => {
@@ -116,3 +116,15 @@ it("asks for the balance rather than repeating paid-off confirmation after a no 
   expect(homeInsights({...base,money:money({equityState:"unknown",debtRecord:"none_found"})}).find(i=>i.id==="equity"))
     .toMatchObject({action:{type:"finances",step:"property_debt"},body:"insight.equity.body_unknown"});
 });
+
+ it("lists only unresolved systems, never a roof just confirmed or updated", () => {
+   const systems = [{...sys("roof", "logged"), confirmed: true}, sys("hvac", "permit"), sys("electrical", "year_built")];
+   expect(homeInsights({...base, systems, declined:["electrical"]}).find(i=>i.id==="score")?.systems).toEqual(["hvac"]);
+   expect(homeInsights({...base, systems:[sys("roof","logged")]})).toEqual([]);
+ });
+ it("keeps device recommendation history separate for each property and user", () => {
+   expect(insightSeenKey("a", "1 Test St, Miami, FL 33101")).not.toBe(insightSeenKey("a", "2 Test St, Miami, FL 33101"));
+   expect(insightSeenKey("a", "1 Test St, Miami, FL 33101")).not.toBe(insightSeenKey("b", "1 Test St, Miami, FL 33101"));
+   expect(insightSeenKey("a", null)).toBeNull();
+   expect(insightSeenKey("a", "1 Test St, Miami, FL 33101")).toBe(insightSeenKey("a", "1 TEST ST. Miami FL 33101"));
+ });

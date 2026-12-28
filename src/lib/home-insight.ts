@@ -7,6 +7,7 @@
  * homeowner's saved priorities and goals → financial opportunities →
  * discoveries from the property's records → helpful confirmations.
  */
+import { propertyKey } from "@/lib/homeowner-facts";
 import type { TranslationKey } from "@/lib/i18n";
 import type { FirstRunGoal } from "@/lib/first-run";
 
@@ -41,7 +42,7 @@ export interface InsightInput {
   /** insight id → when its button was last used on this device */
   seen?: Record<string, number>;
   highFindings: number;
-  systems: readonly { key: string; status: string; source: string }[];
+  systems: readonly { key: string; status: string; source: string; confirmed?: boolean }[];
   /** systems the homeowner answered "I don't know" for: never asked about again */
   declined?: readonly string[];
   savedPriority: { key: string } | null;
@@ -113,7 +114,7 @@ export function homeInsights(input: InsightInput): Insight[] {
 
   // Helpful confirmation: systems still dated only by the year the home was built.
   const declined = input.declined ?? [];
-  const pending = systems.filter((s) => s.source === "year_built" && !declined.includes(s.key));
+  const pending = systems.filter((s) => s.source !== "logged" && !s.confirmed && !declined.includes(s.key));
   const onRecord = systems.filter((s) => s.source !== "year_built").map((s) => s.key);
   const scoreReview: Insight | null =
     pending.length === 0
@@ -123,12 +124,13 @@ export function homeInsights(input: InsightInput): Insight[] {
             title: "insight.score.title",
             body: "insight.score.body",
             cta: "insight.score.cta",
-          }, { systems: onRecord.slice(0, 2) })
+          }, { systems: pending.map((s) => s.key) })
         : make("systems", "for_you", { type: "review", system: "all" }, {
-            title: "dash.next.confirm_title",
-            body: "dash.ai.confirm_body",
-            cta: "care.review_systems",
-          });
+            title: "insight.score.title",
+            body: "insight.score.body",
+            cta: "insight.score.cta",
+          }, { systems: pending.map((s) => s.key) });
+
 
   // 3. Saved priorities, then goals about the home itself.
   if (input.savedPriority) {
@@ -240,4 +242,11 @@ export function pickInsight(input: InsightInput): Insight | null {
   if (fresh) return fresh;
   // Everything has been seen lately: start again with the one seen longest ago.
   return [...all].sort((a, b) => (seen[a.id] ?? 0) - (seen[b.id] ?? 0))[0] ?? null;
+}
+
+/** Device-only dismissal history belongs to this exact home; legacy account history is not reused. */
+export function insightSeenKey(userId: string | null | undefined, address: string | null): string | null {
+  if (!userId || !address) return null;
+  const key = propertyKey([address]);
+  return key.length >= 3 ? `sucasa.insight_seen.${userId}.${key}` : null;
 }

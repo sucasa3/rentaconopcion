@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { APPROX_YEAR_NOTE, buildMaintenanceTimeline } from "@/lib/maintenance-rules";
-import { reviewCase, reviewOrder, reviewOutcome, reviewQueue } from "@/lib/system-review";
+import { reviewCase, reviewCompletion, reviewOrder, reviewOutcome, reviewQueue } from "@/lib/system-review";
 
 const now = new Date("2026-12-15");
 const permits = [{ date: "2015-06-10", description: "Re-roof, architectural shingles" }];
@@ -150,4 +150,10 @@ describe("short Home review", () => {
     expect(reviewQueue("windows", items)[0]).toBe("windows");
     expect(reviewQueue("all", items)).not.toContain("windows");
   });
+});
+
+it("distinguishes saved, unknown and deferred review completion", () => {
+  expect(reviewCompletion(0,0)).toEqual({title:"qw.review_done",body:"qw.review_done_body"});
+  expect(reviewCompletion(0,4).body).toBe("qw.unknown_body");
+  expect(reviewCompletion(1,3)).toEqual({title:"qw.deferred_title",body:"qw.deferred_body"});
 });
