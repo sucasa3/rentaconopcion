@@ -24,6 +24,7 @@ const GiftInviteEmail = ({
   const hi = firstName ? (es ? `Hola ${firstName},` : `Hi ${firstName},`) : es ? 'Hola,' : 'Hi,'
   return (
     <EmailBrand
+      navigationUrl={claimUrl}
       preview={es ? `${who} preparó un Registro de Hogar gratuito para ti` : `${who} set up a free Home Record for you`}
       unsubscribeUrl={unsubscribeUrl}
     >

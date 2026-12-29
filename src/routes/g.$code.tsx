@@ -1,3 +1,4 @@
+import { useLanguage } from "@/lib/i18n";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -20,6 +21,7 @@ export const Route = createFileRoute("/g/$code")({
 });
 
 function GiftLinkRedirect() {
+  const { t } = useLanguage();
   const { code } = Route.useParams();
   const navigate = useNavigate();
   const resolve = useServerFn(resolveGiftLink);
@@ -42,15 +44,12 @@ function GiftLinkRedirect() {
       <div className="max-w-sm text-center">
         {missing ? (
           <>
-            <h1 className="text-xl font-semibold text-foreground">This link isn't available</h1>
-            <p className="mt-2 text-sm text-muted-foreground">
-              It may have expired or been replaced. Ask the person who sent it for a new one.
-            </p>
+            <p role="alert" className="text-sm text-muted-foreground">{t("claim.invalid")}</p>
           </>
         ) : (
           <>
             <Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" aria-hidden="true" />
-            <p className="mt-3 text-sm text-muted-foreground">Opening your Home Profile…</p>
+            <p className="mt-3 text-sm text-muted-foreground">{t("claim.opening")}</p>
           </>
         )}
       </div>

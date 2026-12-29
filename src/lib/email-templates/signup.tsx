@@ -26,7 +26,7 @@ export const SignupEmail = ({
 }: SignupEmailProps) => {
   if (language === 'es') {
     return (
-      <EmailBrand preview="Confirma tu correo para empezar a cuidar tu casa con confianza">
+      <EmailBrand navigationUrl={confirmationUrl} preview="Confirma tu correo para empezar a cuidar tu casa con confianza">
         <Heading style={heading}>Bienvenido a SuCasa</Heading>
         <Text style={bodyText}>
           Gracias por registrarte. Confirma tu correo electrónico (
@@ -47,7 +47,7 @@ export const SignupEmail = ({
     )
   }
   return (
-    <EmailBrand preview="Confirm your email to start owning your home with confidence">
+    <EmailBrand navigationUrl={confirmationUrl} preview="Confirm your email to start owning your home with confidence">
       <Heading style={heading}>Welcome to SuCasa</Heading>
       <Text style={bodyText}>
         Thanks for signing up. Please confirm your email address (

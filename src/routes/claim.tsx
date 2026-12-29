@@ -1,9 +1,10 @@
+import { claimRedirect } from "@/lib/auth-email-navigation";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { useLanguage, type TranslationKey } from "@/lib/i18n";
+import { translate, useLanguage, type TranslationKey } from "@/lib/i18n";
 import { Loader2, Lock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteHeader, SiteFooter } from "@/components/site-header";
@@ -16,7 +17,7 @@ import { HOME_INTEL_QUERY_KEY } from "@/hooks/use-home-intel";
 import { EmailCodeForm } from "@/components/email-code-form";
 
 export const Route = createFileRoute("/claim")({
-  validateSearch: z.object({ t: z.string().optional() }),
+  validateSearch: z.object({ t: z.string().optional(), lang: z.enum(["en","es"]).optional().catch(undefined) }),
   head: () => ({
     meta: [
       { title: "Claim your SuCasa Home Record" },
@@ -32,10 +33,20 @@ export const Route = createFileRoute("/claim")({
 });
 
 function ClaimPage() {
-  const { t: token } = Route.useSearch();
+  const { t: token, lang } = Route.useSearch();
   const navigate = useNavigate();
-  const { t, language } = useLanguage();
+  const current = useLanguage();
+  const language = lang ?? current.language;
+  const t: typeof current.t = (key, vars) => translate(language, key, vars);
   const reason = (key?: string) => t(({ expired: "claim.expired", replaced: "claim.replaced", invalid: "claim.invalid", email_mismatch: "claim.email_mismatch", already_claimed: "claim.already_claimed", need_address: "claim.need_address", existing_home: "claim.existing_home" } as Record<string, TranslationKey>)[key ?? "invalid"] ?? "claim.failed");
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    const hash = new URLSearchParams(location.hash.slice(1));
+    if (hash.has("error") || hash.has("error_code")) {
+      setExpired(true);
+      history.replaceState(history.state, "", location.pathname + location.search);
+    }
+  }, []);
   const [authError, setAuthError] = useState(false);
   const [sending, setSending] = useState(false);
   const previewFn = useServerFn(getClaimPreview);
@@ -79,17 +90,19 @@ function ClaimPage() {
       ? { token: token!, homeCorrect: true, address: giftHome, existingHome: addr?.ok ? addr.existingHome ?? undefined : undefined }
       : { token: token!, homeCorrect: homeCorrect!, ...(corrected ? { correctedAddress: corrected } : {}), ...(connect ? { connect } : {}) } }),
     onSuccess: (r) => { if (r.ok) {
+      try { sessionStorage.removeItem("sucasa.claim_return"); } catch { /* optional */ }
       // Home asks for records for the address just saved, never an earlier answer.
       queryClient.removeQueries({ queryKey: HOME_INTEL_QUERY_KEY }); if (r.homeConfirmed) navigate({ to: "/dashboard" }); else navigate({ to: "/home-care", search: { onboarding: "review" } }); } },
   });
 
-  const here = typeof window !== "undefined" ? window.location.href : "";
   const sendLink = async (email: string) => {
+    if (!token) return;
+    const here = claimRedirect(window.location.origin, token, language);
     setSending(true); setAuthError(false);
     try {
       try { sessionStorage.setItem("sucasa.claim_return", here); } catch { /* Navigation hint only: blocked storage must not prevent sign-in. */ }
       const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: here } });
-      if (error) setAuthError(true); else { setSentEmail(email); setSent(true); setResendReady(false); }
+      if (error) setAuthError(true); else { setExpired(false); setSentEmail(email); setSent(true); setResendReady(false); }
     } catch { setAuthError(true); } finally { setSending(false); }
   };
   const switchAccount = async () => {
@@ -123,6 +136,7 @@ function ClaimPage() {
           <p className="text-muted-foreground">{t("claim.email_intro", { agent: data.agentName })}</p>
         )}
         {data.needsAddress && giftPrivacy}
+        {expired && <p role="alert">{t("emailAccess.expired")}</p>}
         {sent ? <div className="space-y-4">
           <p role="status" className="text-sm">{t("emailAccess.sent", { email: sentEmail })}</p>
           <EmailCodeForm email={sentEmail} language={language} onVerified={() => window.location.reload()} />

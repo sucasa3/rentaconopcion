@@ -1,10 +1,11 @@
+import { PLATFORM_BASE_URL } from "./site-urls";
 import { resolveInviteOrigin } from "./invite-origin";
 import { claimMessages, claimStatus, normalizeGiftPhone } from "./homeowner-claim";
 
 const TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
 function origin(requestUrl: string, clientOrigin?: string): string {
-  return resolveInviteOrigin(requestUrl, clientOrigin, process.env["SITE_URL"] ?? "https://sucasa.com");
+  return resolveInviteOrigin(requestUrl, clientOrigin, PLATFORM_BASE_URL);
 }
 
 /** URL-safe short code for /g/<code> gift links: no look-alike characters. */

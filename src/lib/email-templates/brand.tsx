@@ -1,3 +1,4 @@
+import { isProjectPreviewOrigin } from "../invite-origin"
 import * as React from 'react'
 import {
   Body,
@@ -13,6 +14,7 @@ import {
 import logoAsset from '@/assets/sucasa-logo.png.asset.json'
 
 interface EmailBrandProps {
+  navigationUrl?: string
   preview: string
   children: React.ReactNode
   /**
@@ -30,8 +32,7 @@ const SITE_URL = `https://${ROOT_DOMAIN}`
  * Emails cannot resolve relative asset paths, so the hosted logo is pinned to
  * an absolute origin. Alt text carries the brand when images are blocked.
  */
-const ASSET_ORIGIN =
-  process.env['SITE_URL'] ?? 'https://rentaconopcion.lovable.app'
+const ASSET_ORIGIN = SITE_URL
 export const LOGO_URL = logoAsset.url.startsWith('http')
   ? logoAsset.url
   : `${ASSET_ORIGIN}${logoAsset.url}`
@@ -44,7 +45,16 @@ const HAIRLINE = '#ECE7E1'
 const TEXT_BODY = '#3F4550'
 const TEXT_MUTED = '#7A8290'
 
-export const EmailBrand = ({ preview, children, unsubscribeUrl }: EmailBrandProps) => (
+function navigationOrigin(url?: string) {
+  try {
+    const origin = new URL(url ?? SITE_URL).origin
+    return isProjectPreviewOrigin(origin) ? origin : SITE_URL
+  } catch { return SITE_URL }
+}
+
+export const EmailBrand = ({ preview, children, unsubscribeUrl, navigationUrl }: EmailBrandProps) => {
+  const base = navigationOrigin(navigationUrl)
+  return (
   <Html lang="en" dir="ltr">
     <Head>
       {/* Keep clients from auto-inverting the charcoal wordmark in dark mode. */}
@@ -55,7 +65,7 @@ export const EmailBrand = ({ preview, children, unsubscribeUrl }: EmailBrandProp
     <Body style={main}>
       <Container style={container}>
         <Section style={header}>
-          <Link href={SITE_URL} style={logoLink}>
+          <Link href={base} style={logoLink}>
             <Img src={LOGO_URL} width="112" height="24" alt="SuCasa" style={logoImg} />
           </Link>
         </Section>
@@ -75,11 +85,11 @@ export const EmailBrand = ({ preview, children, unsubscribeUrl }: EmailBrandProp
             </Text>
           ) : null}
           <Text style={footerLinks}>
-            <Link href={SITE_URL} style={footerLink}>
+            <Link href={base} style={footerLink}>
               sucasa.com
             </Link>
             {' · '}
-            <Link href={`${SITE_URL}/support`} style={footerLink}>
+            <Link href={`${base}/support`} style={footerLink}>
               Support
             </Link>
           </Text>
@@ -92,6 +102,7 @@ export const EmailBrand = ({ preview, children, unsubscribeUrl }: EmailBrandProp
     </Body>
   </Html>
 )
+}
 
 const main = {
   backgroundColor: WARM_BG,

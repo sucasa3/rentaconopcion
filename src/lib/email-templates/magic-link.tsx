@@ -16,7 +16,7 @@ export const MagicLinkEmail = ({
 }: MagicLinkEmailProps) => {
   if (language === 'es') {
     return (
-      <EmailBrand preview="Tu enlace seguro para iniciar sesión en SuCasa">
+      <EmailBrand navigationUrl={confirmationUrl} preview="Tu enlace seguro para iniciar sesión en SuCasa">
         <Heading style={heading}>Inicia sesión en SuCasa</Heading>
         <Text style={bodyText}>
           Haz clic en el botón para iniciar sesión de forma segura. Este enlace
@@ -33,7 +33,7 @@ export const MagicLinkEmail = ({
     )
   }
   return (
-    <EmailBrand preview="Your secure SuCasa login link">
+    <EmailBrand navigationUrl={confirmationUrl} preview="Your secure SuCasa login link">
       <Heading style={heading}>Log in to SuCasa</Heading>
       <Text style={bodyText}>
         Click the button below to log in securely. This link will expire shortly
