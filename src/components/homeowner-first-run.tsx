@@ -272,21 +272,21 @@ export function HomeownerFirstRun({
                 )}
                 {!goalsOnly && (
                   <div className="rounded-2xl border border-border p-3 text-sm" data-testid="welcome-discovery">
-                    <p className="font-semibold text-sucasa-navy">{language === "es" ? "Esto es lo que encontramos" : "Here is what we found"}</p>
+                    <p className="font-semibold text-sucasa-navy">{t("discovery.welcome.1")}</p>
                     {recordLoading ? (
-                      <p className="mt-1 text-muted-foreground" role="status">{language === "es" ? "Buscando datos de tu propiedad…" : "Looking up your property records…"}</p>
+                      <p className="mt-1 text-muted-foreground" role="status">{t("discovery.welcome.2")}</p>
                     ) : (
                       <ul className="mt-2 space-y-1 text-muted-foreground">
                         {record?.property.yearBuilt != null && record.property.yearBuilt > 0 && (
-                          <li>{language === "es" ? "Año de construcción registrado: " : "Recorded year built: "}{record.property.yearBuilt}</li>
+                          <li>{t("discovery.welcome.3")}{record.property.yearBuilt}</li>
                         )}
                         {record?.property.sqft != null && record.property.sqft > 0 && (
-                          <li>{language === "es" ? "Superficie registrada: " : "Recorded living area: "}{new Intl.NumberFormat(language === "es" ? "es-US" : "en-US").format(record.property.sqft)} {language === "es" ? "pies²" : "sq ft"}</li>
+                          <li>{t("discovery.welcome.4")}{new Intl.NumberFormat(language === "es" ? "es-US" : "en-US").format(record.property.sqft)} {t("discovery.welcome.5")}</li>
                         )}
                         {record?.physical.permits.length ? (
-                          <li>{language === "es" ? "Permisos encontrados: " : "Permit records found: "}{record.physical.permits.length}</li>
+                          <li>{t("discovery.welcome.6")}{record.physical.permits.length}</li>
                         ) : null}
-                        <li>{language === "es" ? "Puedes explorar el valor de tu casa, posibles ahorros y consejos de mantenimiento sin completar más preguntas." : "Explore your home value, potential savings and preventive care without answering more questions."}</li>
+                        <li>{t("discovery.welcome.7")}</li>
                       </ul>
                     )}
                   </div>
