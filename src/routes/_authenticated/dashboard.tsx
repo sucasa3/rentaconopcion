@@ -394,8 +394,8 @@ function ScoreDialog({ score, preliminary, needsConfirmation, reviewComplete, sy
 
 /** Animated score ring on the photo. A score waiting on confirmation keeps the circle with a neutral ring and a prompt. */
 function ScoreBadge(props: ScoreProps) {
-  const { t, language } = useLanguage();
-  const { score, preliminary, needsConfirmation } = props;
+  const { t } = useLanguage();
+  const { score, preliminary, needsConfirmation, reviewComplete } = props;
   const known = score != null && !needsConfirmation;
   return (
     <ScoreDialog {...props}>
@@ -416,7 +416,7 @@ function ScoreBadge(props: ScoreProps) {
         </span>
         {(needsConfirmation || preliminary) && (
           <span className="max-w-[160px] rounded-full bg-card px-2.5 py-1 text-center text-[10px] font-bold leading-tight text-sucasa-navy shadow-soft" data-testid="score-badge-label">
-            {needsConfirmation ? (language === "es" ? "Faltan datos para calcularlo" : "More evidence needed") : t("dash.score.preliminary")}
+            {needsConfirmation ? t(reviewComplete ? "qw.reviewed" : "care.review_systems") : t("dash.score.preliminary")}
           </span>
         )}
       </button>
@@ -705,7 +705,7 @@ function HomeHealth({
  * No account-scoped service history or assumed installation dates are used here.
  */
 function PropertyDiscovery({ intel }: { intel: NonNullable<ReturnType<typeof useHomeIntel>["intel"]> }) {
-  const { language } = useLanguage();
+  const { t, language } = useLanguage();
   const es = language === "es";
   const year = intel.detail?.yearBuilt;
   const sale = intel.sales?.lastSale;
@@ -714,18 +714,18 @@ function PropertyDiscovery({ intel }: { intel: NonNullable<ReturnType<typeof use
   const money = (value: number) => new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
   const facts: { label: string; value: string }[] = [];
   if (typeof year === "number" && Number.isFinite(year) && year > 0 && year <= new Date().getFullYear()) {
-    facts.push({ label: es ? "Año de construcción registrado" : "Recorded year built", value: String(year) });
+    facts.push({ label: t("discovery.dashboard.1"), value: String(year) });
   }
   if (typeof sale?.amount === "number" && Number.isFinite(sale.amount) && sale.amount > 0) {
-    facts.push({ label: es ? "Última venta registrada" : "Last recorded sale", value: money(sale.amount) });
+    facts.push({ label: t("discovery.dashboard.2"), value: money(sale.amount) });
   }
   if (permits.length > 0) {
-    facts.push({ label: es ? "Permisos encontrados" : "Permit records found", value: String(permits.length) });
+    facts.push({ label: t("discovery.dashboard.3"), value: String(permits.length) });
   }
   return (
     <section className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-5" data-testid="property-discovery">
-      <h2 className="text-lg font-bold text-sucasa-navy">{es ? "Lo que descubrimos sobre tu casa" : "What we discovered about your home"}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">{es ? "Datos disponibles de los registros de la propiedad. Pueden estar incompletos." : "Available property records. They may be incomplete."}</p>
+      <h2 className="text-lg font-bold text-sucasa-navy">{t("discovery.dashboard.4")}</h2>
+      <p className="mt-1 text-sm text-muted-foreground">{t("discovery.dashboard.5")}</p>
       {facts.length > 0 ? (
         <dl className="mt-3 grid grid-cols-2 gap-3">
           {facts.map((fact) => (
@@ -736,17 +736,17 @@ function PropertyDiscovery({ intel }: { intel: NonNullable<ReturnType<typeof use
           ))}
         </dl>
       ) : (
-        <p className="mt-3 text-sm text-muted-foreground">{es ? "No encontramos más detalles en los registros disponibles por ahora." : "No additional details were found in the available records yet."}</p>
+        <p className="mt-3 text-sm text-muted-foreground">{t("discovery.dashboard.6")}</p>
       )}
       <div className="mt-4 border-t border-border pt-3">
-        <h3 className="font-semibold text-sucasa-navy">{es ? "Protege tu casa y tu bolsillo" : "Protect your home and your budget"}</h3>
-        <p className="mt-1 text-sm text-muted-foreground">{es ? "Ideas preventivas, no problemas detectados ni tareas vencidas." : "Preventive ideas, not detected problems or overdue tasks."}</p>
+        <h3 className="font-semibold text-sucasa-navy">{t("discovery.dashboard.7")}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{t("discovery.dashboard.8")}</p>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-          <li>{es ? "Si tienes un sistema de climatización con filtro, revisa su estado para mantener un buen flujo de aire." : "If your HVAC system uses a filter, check its condition to maintain good airflow."}</li>
-          <li>{es ? "Si tienes canaletas, revisa que el agua se aleje de los cimientos." : "If you have gutters, check that water drains away from the foundation."}</li>
+          <li>{t("discovery.dashboard.9")}</li>
+          <li>{t("discovery.dashboard.10")}</li>
         </ul>
         <Link to="/home-care" className="mt-3 inline-flex min-h-9 items-center text-sm font-semibold text-sucasa-orange">
-          {es ? "Explora el cuidado de tu casa" : "Explore your home care"} <ChevronRight className="h-4 w-4" />
+          {t("discovery.dashboard.11")} <ChevronRight className="h-4 w-4" />
         </Link>
       </div>
     </section>
