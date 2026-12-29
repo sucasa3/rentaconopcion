@@ -8,11 +8,13 @@ export interface GiftInviteProps {
   unsubscribeUrl?: string | null
   senderName?: string
   firstName?: string
+  expiresAt?: string
   claimUrl?: string
   lang?: 'en' | 'es'
 }
 
 const GiftInviteEmail = ({
+  expiresAt,
   senderName = '',
   firstName = '',
   claimUrl = 'https://sucasa.com/claim',
@@ -20,6 +22,7 @@ const GiftInviteEmail = ({
   unsubscribeUrl,
 }: GiftInviteProps) => {
   const es = lang === 'es'
+  const expiry = expiresAt ? new Date(expiresAt).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC" : null
   const who = senderName || (es ? 'Alguien que conoces' : 'Someone you know')
   const hi = firstName ? (es ? `Hola ${firstName},` : `Hi ${firstName},`) : es ? 'Hola,' : 'Hi,'
   return (
@@ -42,8 +45,8 @@ const GiftInviteEmail = ({
       </Button>
       <Text style={mutedText}>
         {es
-          ? `El enlace es solo para ti y vence en 14 días. Tú decides si te conectas con ${who}. Si no esperabas este mensaje, puedes ignorarlo.`
-          : `The link is just for you and expires in 14 days. You choose whether to connect with ${who}. If you weren’t expecting this, you can ignore this email.`}
+          ? `El enlace es solo para ti y vence ${expiry ?? "en 14 días"}. Tú decides si te conectas con ${who}. Si no esperabas este mensaje, puedes ignorarlo.`
+          : `The link is just for you and expires ${expiry ?? "in 14 days"}. You choose whether to connect with ${who}. If you weren’t expecting this, you can ignore this email.`}
       </Text>
       <Text style={mutedText}>
         {es ? 'Si el botón no funciona, copia esta dirección en tu navegador:' : 'If the button does not work, copy and paste this address into your browser:'}
