@@ -22,6 +22,8 @@ import { ProgressRing, RingNumber } from "@/components/progress-ring";
 import { useLanguage, type TranslationKey } from "@/lib/i18n";
 import { getHomePlanCloud } from "@/lib/home-plan.functions";
 import { type HomeHeroView } from "@/lib/home-hero-data";
+import { activeHome, discoveryFacts, needsScoreEvidence } from "@/lib/home-discovery";
+import type { HomeRecord } from "@/lib/home-record";
 import { useHomeRecord } from "@/hooks/use-home-record";
 import { HomeownerFirstRun } from "@/components/homeowner-first-run";
 import { HomeFinancesDialog, type FinancesStep } from "@/components/home-finances-dialog";
@@ -82,7 +84,7 @@ function Dashboard() {
   const { t } = useLanguage();
 
   const [userId, setUserId] = useState<string | null | undefined>(undefined);
-  const [profileAddr, setProfileAddr] = useState<string | null>(null);
+  const [profileAddr, setProfileAddr] = useState<string | null | undefined>(undefined);
   const [firstName, setFirstName] = useState<string | null>(null);
 
   useEffect(() => {
@@ -98,6 +100,7 @@ function Dashboard() {
         .select("full_name, address, city, state, zip, phone")
         .eq("id", u.user.id)
         .maybeSingle();
+      if (!p?.address) setProfileAddr(null);
       if (p?.address) {
         setProfileAddr([p.address, p.city, p.state, p.zip].filter(Boolean).join(", "));
       }
@@ -106,7 +109,8 @@ function Dashboard() {
     })();
   }, []);
 
-  const { intel: okIntel, raw: rawIntel, isPending: intelLoading, isError: intelFailed, refetch: retryIntel } = useHomeIntel();
+  const { intel: cachedIntel, raw: rawIntel, isPending: intelLoading, isError: intelFailed, refetch: retryIntel } = useHomeIntel();
+  const okIntel = activeHome(profileAddr ?? null, cachedIntel);
   // One snapshot for value, equity and the homeowner's own figures (shared with SuCasa AI).
   const money = okIntel?.money ?? null;
   const [financesStep, setFinancesStep] = useState<FinancesStep | null>(null);
@@ -114,7 +118,7 @@ function Dashboard() {
   // Insights whose button was used rest for a week on this device, so the next one appears.
   const [seen, setSeen] = useState<Record<string, number>>({});
   const { goals: savedGoals } = useHomeownerGoals(userId);
-  const seenKey = insightSeenKey(userId, profileAddr);
+  const seenKey = insightSeenKey(userId, profileAddr ?? null);
   const [loadedSeenKey, setLoadedSeenKey] = useState<string | null>(null);
   useEffect(() => {
     setLoadedSeenKey(seenKey);
@@ -137,13 +141,16 @@ function Dashboard() {
   };
 
   // ONE evaluation of the home record drives the score and every summary below.
-  const { record, report, isLoading: recordLoading } = useHomeRecord(profileAddr);
+  const home = useHomeRecord(profileAddr);
+  const record = activeHome(profileAddr ?? null, home.record?.property ?? null) ? home.record : null;
+  const report = record ? home.report : null;
+  const recordLoading = home.isLoading || profileAddr === undefined;
   const homeScore = report?.score ?? null;
   const timeline = record?.physical.timeline ?? [];
 
   // Builds the value history the Home History page charts over time.
   // Records estimate only: a homeowner's own estimate is never stored as a recorded value.
-  useValueSnapshot(money?.recordsValue ?? null, okIntel?.address ?? profileAddr);
+  useValueSnapshot(money?.recordsValue ?? null, okIntel?.address ?? profileAddr ?? null);
 
   // Supporting reads (same query keys as the sections, so nothing is fetched twice).
   const fetchLog = useServerFn(getMyComponentServiceLog);
@@ -195,7 +202,7 @@ function Dashboard() {
     equity: money?.equity ?? null,
     equityPct: money?.equityPct ?? null,
     roi: null,
-    homeScore: homeScore?.score ?? null,
+    homeScore: needsScoreEvidence(homeScore) ? null : homeScore?.score ?? null,
     zones: homeScore?.zones ?? null,
   };
   const docList = docs ?? [];
@@ -214,10 +221,7 @@ function Dashboard() {
   // Not asked again once the homeowner has answered "I don't know" for a system.
   const declined = unknowns ?? [];
   const preliminary = homeScore != null && (pendingSystems > 0 || systems.length === 0);
-  // A number needs some evidence behind it: a system on record or an inspection. With
-  // neither (and an older home), the badge invites a review instead of guessing.
-  const needsConfirmation =
-    homeScore != null && homeScore.explain.assumedPenalty && homeScore.explain.known === 0 && homeScore.explain.findings === 0;
+  const needsConfirmation = needsScoreEvidence(homeScore);
 
   // Ring shares come only from figures already on this screen; unknown stays null (never 0).
   // Maintenance: obligations that have come due, credited from the checklist or the service history.
@@ -283,7 +287,7 @@ function Dashboard() {
             facts={record ? { beds: record.property.beds, baths: record.property.baths, sqft: record.property.sqft } : null}
             badge={<ScoreBadge reviewComplete={systems.length > 0 && systems.every((system) => system.confirmed || declined.includes(system.key))} score={homeScore} preliminary={preliminary} needsConfirmation={needsConfirmation} systems={systems} onReview={setReview} />}
           />
-          {needsAddress ? <CompleteAddressCard compact /> : null}
+          {needsAddress ? <CompleteAddressCard compact onAddressSaved={setProfileAddr} /> : null}
 
           <AskBar />
 
@@ -295,8 +299,8 @@ function Dashboard() {
             </p>
           ) : null}
 
-          {okIntel && !intelLoading && !intelFailed && (
-            <PropertyDiscovery intel={okIntel} />
+          {okIntel && record && !intelLoading && !intelFailed && (
+            <PropertyDiscovery record={record} />
           )}
 
           <HomeHealth
@@ -704,23 +708,24 @@ function HomeHealth({
 /** Read-only first impression: use the existing enrichment response, never another lookup.
  * No account-scoped service history or assumed installation dates are used here.
  */
-function PropertyDiscovery({ intel }: { intel: NonNullable<ReturnType<typeof useHomeIntel>["intel"]> }) {
+function PropertyDiscovery({ record }: { record: HomeRecord }) {
   const { t, language } = useLanguage();
   const es = language === "es";
-  const year = intel.detail?.yearBuilt;
-  const sale = intel.sales?.lastSale;
-  const permits = intel.permits?.events ?? [];
+  const { year, sale, permits, area } = discoveryFacts(record);
   const locale = es ? "es-US" : "en-US";
   const money = (value: number) => new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
   const facts: { label: string; value: string }[] = [];
-  if (typeof year === "number" && Number.isFinite(year) && year > 0 && year <= new Date().getFullYear()) {
+  if (year) {
     facts.push({ label: t("discovery.dashboard.1"), value: String(year) });
   }
-  if (typeof sale?.amount === "number" && Number.isFinite(sale.amount) && sale.amount > 0) {
-    facts.push({ label: t("discovery.dashboard.2"), value: money(sale.amount) });
+  if (area) {
+    facts.push({ label: t("discovery.area"), value: `${area.toLocaleString(locale)} ${t("discovery.welcome.5")}` });
   }
-  if (permits.length > 0) {
-    facts.push({ label: t("discovery.dashboard.3"), value: String(permits.length) });
+  if (sale) {
+    facts.push({ label: t("discovery.dashboard.2"), value: money(sale) });
+  }
+  if (permits) {
+    facts.push({ label: t("discovery.dashboard.3"), value: String(permits) });
   }
   return (
     <section className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-5" data-testid="property-discovery">

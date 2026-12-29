@@ -1,3 +1,4 @@
+import { discoveryFacts } from "@/lib/home-discovery";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -39,6 +40,8 @@ export function HomeownerFirstRun({
   goalsOnly?: boolean;
 }) {
   const { t, language } = useLanguage();
+  const { year, area, permits, sale } = discoveryFacts(record);
+  const locale = language === "es" ? "es-US" : "en-US";
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -277,47 +280,45 @@ export function HomeownerFirstRun({
                       <p className="mt-1 text-muted-foreground" role="status">{t("discovery.welcome.2")}</p>
                     ) : (
                       <ul className="mt-2 space-y-1 text-muted-foreground">
-                        {record?.property.yearBuilt != null && record.property.yearBuilt > 0 && (
-                          <li>{t("discovery.welcome.3")}{record.property.yearBuilt}</li>
-                        )}
-                        {record?.property.sqft != null && record.property.sqft > 0 && (
-                          <li>{t("discovery.welcome.4")}{new Intl.NumberFormat(language === "es" ? "es-US" : "en-US").format(record.property.sqft)} {t("discovery.welcome.5")}</li>
-                        )}
-                        {record?.physical.permits.length ? (
-                          <li>{t("discovery.welcome.6")}{record.physical.permits.length}</li>
-                        ) : null}
+                        {year && <li>{t("discovery.welcome.3")}{year}</li>}
+                        {area && <li>{t("discovery.welcome.4")}{area.toLocaleString(locale)} {t("discovery.welcome.5")}</li>}
+                        {sale && <li>{t("discovery.dashboard.2")}: {sale.toLocaleString(locale, { style: "currency", currency: "USD", maximumFractionDigits: 0 })}</li>}
+                        {permits && <li>{t("discovery.welcome.6")}{permits}</li>}
+                        {!year && !area && !permits && !sale && <li>{t("discovery.dashboard.6")}</li>}
                         <li>{t("discovery.welcome.7")}</li>
                       </ul>
                     )}
                   </div>
                 )}
-                <h3 className="font-semibold">{t(goalsOnly ? "fr.goals.title" : "qw.goal")}</h3>
-                <div className="grid grid-cols-2 gap-2">
-                  {FIRST_RUN_GOAL_OPTIONS.map((goal) => {
-                    const active = goals.includes(goal);
-                    return (
-                      <button
-                        type="button"
-                        key={goal}
-                        aria-pressed={active}
-                        onClick={() => {
-                          if (goalsOnly)
-                            setGoals((current) =>
-                              active ? current.filter((g) => g !== goal) : [...current, goal],
-                            );
-                          else {
-                            setGoals([goal]);
-                            setStep("check");
-                          }
-                        }}
-                        className={`flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 text-left text-sm font-medium ${active ? "border-action-primary bg-surface-intelligence" : "border-border hover:bg-secondary"}`}
-                      >
-                        {t(`qw.goal.${goal}` as TranslationKey)}
-                        {active && <Check className="h-4 w-4 shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </div>
+                {(goalsOnly || !recordLoading) && <>
+                  <h3 className="font-semibold">{t(goalsOnly ? "fr.goals.title" : "qw.goal")}</h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    {FIRST_RUN_GOAL_OPTIONS.map((goal) => {
+                      const active = goals.includes(goal);
+                      return (
+                        <button
+                          type="button"
+                          key={goal}
+                          aria-pressed={active}
+                          onClick={() => {
+                            if (goalsOnly)
+                              setGoals((current) =>
+                                active ? current.filter((g) => g !== goal) : [...current, goal],
+                              );
+                            else {
+                              setGoals([goal]);
+                              setStep("check");
+                            }
+                          }}
+                          className={`flex min-h-12 items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 text-left text-sm font-medium ${active ? "border-action-primary bg-surface-intelligence" : "border-border hover:bg-secondary"}`}
+                        >
+                          {t(`qw.goal.${goal}` as TranslationKey)}
+                          {active && <Check className="h-4 w-4 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>}
                 {goalsOnly ? (
                   <Button className="w-full" onClick={() => void finish()}>
                     {t(busy ? "common.saving" : "fr.goals.save")}

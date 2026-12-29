@@ -3120,6 +3120,7 @@ export const en = {
   "fin.field.monthly_hoa.label": "Monthly HOA dues",
   "fin.field.monthly_hoa.question": "How much are your HOA dues each month?",
   "fin.field.monthly_hoa.help": "Optional. Enter 0 if you have none.",
+  "discovery.area": "Recorded living area",
   "discovery.dashboard.1": "Recorded year built",
   "discovery.dashboard.2": "Last recorded sale",
   "discovery.dashboard.3": "Permit records found",

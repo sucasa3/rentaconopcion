@@ -3161,6 +3161,7 @@ export const es: Dictionary = {
   "fin.field.monthly_hoa.label": "Cuota mensual de la asociación (HOA)",
   "fin.field.monthly_hoa.question": "¿Cuánto pagas de cuota de la asociación (HOA) cada mes?",
   "fin.field.monthly_hoa.help": "Opcional. Escribe 0 si no tienes.",
+  "discovery.area": "Superficie registrada",
   "discovery.dashboard.1": "Año de construcción registrado",
   "discovery.dashboard.2": "Última venta registrada",
   "discovery.dashboard.3": "Permisos encontrados",
