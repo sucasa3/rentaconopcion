@@ -13,7 +13,7 @@ describe('auth email navigation', () => {
  it.each(['https://evil.example','https://preview--rentaconopcion.lovable.app.evil.example','https://id-preview--evil.example','http://preview--rentaconopcion.lovable.app','https://preview--another.lovable.app'])('does not route auth mail to %s', back => {
   expect(new URL(authContinueUrl(verify(back),'en')).origin).toBe('https://sucasa.com');
  });
- it.each(['https://id-preview--abc.lovable.app/claim?t=x','https://project--abc-dev.lovable.app/claim?t=x'])('preserves supported legacy preview %s', back=>expect(new URL(authContinueUrl(verify(back),'en')).origin).toBe(new URL(back).origin));
+ it.each(['https://id-preview--abc.lovable.app/claim?t=x','https://project--abc-dev.lovable.app/claim?t=x'])('rejects unrelated legacy preview %s', back=>expect(new URL(authContinueUrl(verify(back),'en')).origin).toBe('https://sucasa.com'));
  it('accepts only the configured service verification endpoint',()=>{
   expect(safeAuthVerifyTarget(verify('https://sucasa.com'),service)).toBeTruthy();
   for(const url of ['https://evil.example/auth/v1/verify',service+'/auth/v1/verify-extra','http://project.supabase.co/auth/v1/verify','https://user:pass@project.supabase.co/auth/v1/verify','bad']) expect(safeAuthVerifyTarget(url,service)).toBeNull();

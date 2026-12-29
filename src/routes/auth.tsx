@@ -1,3 +1,4 @@
+import { EmailCodeForm } from "@/components/email-code-form";
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { z } from "zod";
 import { useLanguage } from "@/lib/i18n";
@@ -30,7 +31,8 @@ function AuthPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const [pendingEmail, setPendingEmail] = useState("");
   const search = Route.useSearch();
   const [forgot, setForgot] = useState(search.forgot === "1");
 
@@ -83,13 +85,14 @@ function AuthPage() {
           email,
           password,
           options: {
-            emailRedirectTo: window.location.origin,
+            emailRedirectTo: new URL("/auth", window.location.origin).href,
             data: { full_name: fullName },
           },
         });
         if (error) throw error;
         // Email confirmation pending: not signed in yet, so don't navigate.
         if (!signed.session) {
+          setPendingEmail(email.trim());
           setNotice(t("auth.check_email"));
           return;
         }
@@ -142,6 +145,9 @@ function AuthPage() {
             </div>
 
             {notice && <p role="status" className="mb-3 rounded-2xl bg-secondary p-3 text-sm text-foreground">{notice}</p>}
+            {notice && pendingEmail && !forgot && mode === "signup" && (
+              <EmailCodeForm email={pendingEmail} language={language} onVerified={() => window.location.replace("/auth")} />
+            )}
             {forgot ? (
               <form onSubmit={handleForgot} className="space-y-3">
                 <input type="email" required placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-2xl border border-border bg-background px-4 py-2.5 text-sm outline-none focus:border-primary" />

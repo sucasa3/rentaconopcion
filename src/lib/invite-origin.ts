@@ -23,8 +23,10 @@ export function isProjectPreviewOrigin(origin: string): boolean {
 }
 
 export function resolveInviteOrigin(requestUrl: string, clientOrigin: string | null | undefined, canonical: string): string {
-  if (clientOrigin && isProjectPreviewOrigin(clientOrigin)) return clientOrigin;
   const req = new URL(requestUrl);
+  if (req.origin === canonical || req.origin === "https://www.sucasa.com" || clientOrigin === canonical) return canonical;
+  if (isProjectPreviewOrigin(req.origin)) return req.origin;
+  if (clientOrigin && isProjectPreviewOrigin(clientOrigin)) return clientOrigin;
   // Local sandbox only: request and page are both on localhost.
   if (clientOrigin && /^(localhost|127\.0\.0\.1)$/.test(req.hostname)) {
     try { const c = new URL(clientOrigin); if (/^(localhost|127\.0\.0\.1)$/.test(c.hostname)) return c.origin; } catch { /* ignore */ }

@@ -15,9 +15,11 @@ import { Button } from "@/components/ui/button";
  */
 export function CompleteAddressCard({
   compact = false,
+  onAddressSaved,
   mode = "complete",
 }: {
   compact?: boolean;
+  onAddressSaved?: (address: string) => void;
   mode?: "complete" | "edit";
 }) {
 
@@ -68,6 +70,7 @@ export function CompleteAddressCard({
         })
         .eq("id", u.user.id);
       if (error) throw new Error(error.message);
+      onAddressSaved?.([street.trim(), city.trim(), state.trim().toUpperCase(), zip.trim()].filter(Boolean).join(", "));
       toast.success(t("complete_addr.saved"));
       await queryClient.invalidateQueries();
     } catch (e) {

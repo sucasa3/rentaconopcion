@@ -1,4 +1,5 @@
-import { authContinueUrl as continueUrl } from '@/lib/auth-email-navigation'
+import { AuthCodeRecovery } from '@/lib/email-templates/auth-code-recovery'
+import { authContinueUrl as continueUrl, claimLanguage, hasAuthDestination } from '@/lib/auth-email-navigation'
 import * as React from 'react'
 import { createAuthEmailHandler } from '@lovable.dev/email-js'
 import { createFileRoute } from '@tanstack/react-router'
@@ -52,7 +53,10 @@ export const Route = createFileRoute("/lovable/email/auth/webhook")({
             signup: {
               subject: 'Confirm your email',
               render: async (data) => {
-                const language = await lookupLanguage(data.email)
+                const language = claimLanguage(data.url) ?? await lookupLanguage(data.email)
+                if (!hasAuthDestination(data.url)) {
+                  return React.createElement(AuthCodeRecovery, { code: data.token ?? undefined, language })
+                }
                 return React.createElement(SignupEmail, {
                   siteName: SITE_NAME,
                   siteUrl: SITE_URL,
@@ -75,7 +79,10 @@ export const Route = createFileRoute("/lovable/email/auth/webhook")({
             magiclink: {
               subject: 'Your login link',
               render: async (data) => {
-                const language = await lookupLanguage(data.email)
+                const language = claimLanguage(data.url) ?? await lookupLanguage(data.email)
+                if (!hasAuthDestination(data.url)) {
+                  return React.createElement(AuthCodeRecovery, { code: data.token ?? undefined, language })
+                }
                 return React.createElement(MagicLinkEmail, {
                   siteName: SITE_NAME,
                   // Scanner-safe: the link opens a page that needs a tap before the one-time token is used.

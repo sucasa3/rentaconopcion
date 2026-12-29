@@ -152,7 +152,7 @@ async function claimGift(admin: Admin, userId: string, inv: any, address: GiftAd
   // The same homeowner reopening the link changes nothing.
   if (inv.claimed_by === userId) return { ok: true as const, outcome: (inv.connection_outcome ?? null) as "accepted" | "declined" | "conflict" | null, homeConfirmed: true };
   const { data: won } = await admin.from("homeowner_gift_invites").update({ claimed_at: new Date().toISOString(), claimed_by: userId })
-    .eq("id", inv.id).is("claimed_at", null).select("id");
+    .eq("id", inv.id).eq("nonce", inv.nonce).is("revoked_at", null).is("claimed_at", null).select("id");
   if (!won?.length) return { ok: false as const, reason: "already_claimed" as const };
 
   // Existing homes are acknowledged above; accepting the gift never rewrites them.
