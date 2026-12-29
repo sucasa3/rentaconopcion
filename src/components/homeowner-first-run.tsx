@@ -270,6 +270,27 @@ export function HomeownerFirstRun({
                     </div>
                   </>
                 )}
+                {!goalsOnly && (
+                  <div className="rounded-2xl border border-border p-3 text-sm" data-testid="welcome-discovery">
+                    <p className="font-semibold text-sucasa-navy">{language === "es" ? "Esto es lo que encontramos" : "Here is what we found"}</p>
+                    {recordLoading ? (
+                      <p className="mt-1 text-muted-foreground" role="status">{language === "es" ? "Buscando datos de tu propiedad…" : "Looking up your property records…"}</p>
+                    ) : (
+                      <ul className="mt-2 space-y-1 text-muted-foreground">
+                        {record?.property.yearBuilt != null && record.property.yearBuilt > 0 && (
+                          <li>{language === "es" ? "Año de construcción registrado: " : "Recorded year built: "}{record.property.yearBuilt}</li>
+                        )}
+                        {record?.property.sqft != null && record.property.sqft > 0 && (
+                          <li>{language === "es" ? "Superficie registrada: " : "Recorded living area: "}{new Intl.NumberFormat(language === "es" ? "es-US" : "en-US").format(record.property.sqft)} {language === "es" ? "pies²" : "sq ft"}</li>
+                        )}
+                        {record?.physical.permits.length ? (
+                          <li>{language === "es" ? "Permisos encontrados: " : "Permit records found: "}{record.physical.permits.length}</li>
+                        ) : null}
+                        <li>{language === "es" ? "Puedes explorar el valor de tu casa, posibles ahorros y consejos de mantenimiento sin completar más preguntas." : "Explore your home value, potential savings and preventive care without answering more questions."}</li>
+                      </ul>
+                    )}
+                  </div>
+                )}
                 <h3 className="font-semibold">{t(goalsOnly ? "fr.goals.title" : "qw.goal")}</h3>
                 <div className="grid grid-cols-2 gap-2">
                   {FIRST_RUN_GOAL_OPTIONS.map((goal) => {
