@@ -394,8 +394,8 @@ function ScoreDialog({ score, preliminary, needsConfirmation, reviewComplete, sy
 
 /** Animated score ring on the photo. A score waiting on confirmation keeps the circle with a neutral ring and a prompt. */
 function ScoreBadge(props: ScoreProps) {
-  const { t } = useLanguage();
-  const { score, preliminary, needsConfirmation, reviewComplete } = props;
+  const { t, language } = useLanguage();
+  const { score, preliminary, needsConfirmation } = props;
   const known = score != null && !needsConfirmation;
   return (
     <ScoreDialog {...props}>
@@ -408,7 +408,7 @@ function ScoreBadge(props: ScoreProps) {
           <ProgressRing value={known ? score.score / 100 : null} stroke={8} className="w-[72px] text-ring-score sm:w-24">
             <span className="text-center leading-none">
               <span className={`block text-[22px] font-bold tabular-nums sm:text-3xl ${known ? "text-fin-value" : "text-sucasa-navy"}`} data-testid="score-badge-number">
-                {known ? <RingNumber value={score.score} /> : "—"}
+                {known ? <RingNumber value={score.score} /> : <CircleHelp className="mx-auto h-6 w-6" aria-hidden />}
               </span>
               <span className="mx-auto mt-0.5 block max-w-[46px] text-balance text-[8px] font-semibold leading-[1.1] text-muted-foreground sm:max-w-[64px] sm:text-[10px]" data-testid="score-badge-caption">{t("dash.score.label")}</span>
             </span>
@@ -416,7 +416,7 @@ function ScoreBadge(props: ScoreProps) {
         </span>
         {(needsConfirmation || preliminary) && (
           <span className="max-w-[160px] rounded-full bg-card px-2.5 py-1 text-center text-[10px] font-bold leading-tight text-sucasa-navy shadow-soft" data-testid="score-badge-label">
-            {needsConfirmation ? t(reviewComplete ? "qw.reviewed" : "care.review_systems") : t("dash.score.preliminary")}
+            {needsConfirmation ? (language === "es" ? "Faltan datos para calcularlo" : "More evidence needed") : t("dash.score.preliminary")}
           </span>
         )}
       </button>
