@@ -295,6 +295,10 @@ function Dashboard() {
             </p>
           ) : null}
 
+          {okIntel && !intelLoading && !intelFailed && (
+            <PropertyDiscovery intel={okIntel} />
+          )}
+
           <HomeHealth
             equityShare={equityShare}
             maintenance={maintenance}
@@ -691,6 +695,58 @@ function HomeHealth({
             <span className={number}>{percent(documentsShare)}</span>
           </ProgressRing>
           <span className={name}>{t("dash.health.ring.documents")}</span>
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+/** Read-only first impression: use the existing enrichment response, never another lookup.
+ * No account-scoped service history or assumed installation dates are used here.
+ */
+function PropertyDiscovery({ intel }: { intel: NonNullable<ReturnType<typeof useHomeIntel>["intel"]> }) {
+  const { language } = useLanguage();
+  const es = language === "es";
+  const year = intel.detail?.yearBuilt;
+  const sale = intel.sales?.lastSale;
+  const permits = intel.permits?.events ?? [];
+  const locale = es ? "es-US" : "en-US";
+  const money = (value: number) => new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
+  const facts: { label: string; value: string }[] = [];
+  if (typeof year === "number" && Number.isFinite(year) && year > 0 && year <= new Date().getFullYear()) {
+    facts.push({ label: es ? "Año de construcción registrado" : "Recorded year built", value: String(year) });
+  }
+  if (typeof sale?.amount === "number" && Number.isFinite(sale.amount) && sale.amount > 0) {
+    facts.push({ label: es ? "Última venta registrada" : "Last recorded sale", value: money(sale.amount) });
+  }
+  if (permits.length > 0) {
+    facts.push({ label: es ? "Permisos encontrados" : "Permit records found", value: String(permits.length) });
+  }
+  return (
+    <section className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-5" data-testid="property-discovery">
+      <h2 className="text-lg font-bold text-sucasa-navy">{es ? "Lo que descubrimos sobre tu casa" : "What we discovered about your home"}</h2>
+      <p className="mt-1 text-sm text-muted-foreground">{es ? "Datos disponibles de los registros de la propiedad. Pueden estar incompletos." : "Available property records. They may be incomplete."}</p>
+      {facts.length > 0 ? (
+        <dl className="mt-3 grid grid-cols-2 gap-3">
+          {facts.map((fact) => (
+            <div key={fact.label} className="min-w-0 rounded-xl bg-secondary p-3">
+              <dt className="text-xs text-muted-foreground">{fact.label}</dt>
+              <dd className="mt-1 break-words font-bold text-sucasa-navy">{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p className="mt-3 text-sm text-muted-foreground">{es ? "No encontramos más detalles en los registros disponibles por ahora." : "No additional details were found in the available records yet."}</p>
+      )}
+      <div className="mt-4 border-t border-border pt-3">
+        <h3 className="font-semibold text-sucasa-navy">{es ? "Protege tu casa y tu bolsillo" : "Protect your home and your budget"}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{es ? "Ideas preventivas, no problemas detectados ni tareas vencidas." : "Preventive ideas, not detected problems or overdue tasks."}</p>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+          <li>{es ? "Si tienes un sistema de climatización con filtro, revisa su estado para mantener un buen flujo de aire." : "If your HVAC system uses a filter, check its condition to maintain good airflow."}</li>
+          <li>{es ? "Si tienes canaletas, revisa que el agua se aleje de los cimientos." : "If you have gutters, check that water drains away from the foundation."}</li>
+        </ul>
+        <Link to="/home-care" className="mt-3 inline-flex min-h-9 items-center text-sm font-semibold text-sucasa-orange">
+          {es ? "Explora el cuidado de tu casa" : "Explore your home care"} <ChevronRight className="h-4 w-4" />
         </Link>
       </div>
     </section>
