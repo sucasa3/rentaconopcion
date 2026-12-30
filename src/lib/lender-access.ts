@@ -495,6 +495,7 @@ export type ReviewType =
   | "move_planning"
   | "improvement_planning"
   | "ownership_anniversary"
+  | "recent_purchase"
   | "value_milestone"
   | "equity_milestone"
   | "property_change";
@@ -547,6 +548,12 @@ export const REVIEW_TYPES: Record<ReviewType, ReviewMeta> = {
     blurb: "Home project needs suggest planning ahead could be useful.",
     action: "Ask about upcoming projects",
     requires: ["home_project_need"],
+  },
+  recent_purchase: {
+    label: "Post-purchase check-in",
+    blurb: "A recent recorded purchase is a reason to offer a homeownership check-in.",
+    action: "Ask how settling in is going and offer help with questions",
+    requires: ["tenure_years"],
   },
   ownership_anniversary: {
     label: "Ownership anniversary",

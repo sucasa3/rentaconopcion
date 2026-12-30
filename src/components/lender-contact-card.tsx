@@ -9,6 +9,7 @@ import {
   logLenderOutcome,
   setOutreachPermissions,
 } from "@/lib/lender-workspace.functions";
+import { confirmationFor } from "@/lib/lender-daily";
 import { PRIORITY_LABEL } from "@/lib/lender-access";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -204,6 +205,34 @@ export function LenderSpotlightCard({ person, onBrief }: { person: Person; onBri
           </p>
           <p className="mt-1 text-sm font-medium leading-relaxed text-primary">
             {person.whyToday}
+          </p>
+        </div>
+
+        {review && review.why.length > 1 && (
+          <ul className="list-inside list-disc text-sm text-text-secondary">
+            {[...new Set(review.why)].filter((reason) => reason !== person.whyToday).map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        )}
+
+        {person.reviews.length > 1 && (
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">Also on file</p>
+            <ul className="mt-1 space-y-1 text-sm text-text-secondary">
+              {person.reviews.slice(1, 3).map((other) => (
+                <li key={other.id}><span className="font-medium">{other.label}:</span> {other.why[0]}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
+            Confirm with homeowner
+          </p>
+          <p className="mt-1 text-sm leading-relaxed text-text-secondary">
+            {confirmationFor(review?.type, person.askedToConnect)}
           </p>
         </div>
 

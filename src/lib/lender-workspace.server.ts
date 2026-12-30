@@ -52,7 +52,7 @@ const CATEGORY_TO_REVIEW: Record<string, ReviewType> = {
   home_condition: "improvement_planning",
   permit_activity: "property_change",
   free_and_clear: "home_equity_conversation",
-  recent_purchase: "ownership_anniversary",
+  recent_purchase: "recent_purchase",
   investment: "move_planning",
   distress: "property_change",
 };
@@ -821,6 +821,8 @@ export function buildReviews(input: {
   daysSinceContact: number | null;
 }): ReviewCard[] {
   const out: ReviewCard[] = [];
+  const basePriorities = new Map<ReviewType, number>();
+  const recentPurchase = input.tenureYears != null && input.tenureYears >= 0 && input.tenureYears < 0.5;
   const push = (
     type: ReviewType,
     reasonCodes: string[],
@@ -829,7 +831,14 @@ export function buildReviews(input: {
     base: number,
   ) => {
     if (!supportsReview(type, input.facts)) return;
+    if (type === "recent_purchase" && !recentPurchase) return;
+    if (input.noActiveLien && ["equity_review", "equity_milestone", "home_equity_conversation", "refinance_review"].includes(type)) return;
     if (out.some((r) => r.type === type)) return;
+    // Amount-only equity reviews are fallbacks, including saved legacy signals.
+    // Keep their base below supported mortgage and ownership check-ins.
+    if (type === "equity_review") base = Math.min(base, 30);
+    if (type === "home_equity_conversation") base = Math.min(base, 35);
+    basePriorities.set(type, base);
     const meta = REVIEW_TYPES[type];
     out.push({
       id: `${input.clientId}:${type}`,
@@ -854,7 +863,7 @@ export function buildReviews(input: {
       ["equity_estimate_present"],
       ["estimated_equity", "estimated_value"],
       [`Current estimated equity of ${dollars(input.equity)} on a modeled value of ${dollars(input.value)}.`],
-      62,
+      30,
     );
   }
   // Milestones need an earlier saved figure; `supportsReview` also requires
@@ -874,7 +883,7 @@ export function buildReviews(input: {
       ["low_estimated_ltv"],
       ["estimated_equity", "estimated_ltv"],
       [`Estimated loan-to-value of ${input.ltv}% may support a conversation about options.`],
-      52,
+      35,
     );
   }
   if (input.loanAgeYears != null && input.loanAgeYears >= 3) {
@@ -890,7 +899,7 @@ export function buildReviews(input: {
   }
   // Refinance language needs a recorded rate on the same active loan — age alone
   // only supports the broader Mortgage review above.
-  const hasRecordedRate = input.recordedRatePct != null;
+  const hasRecordedRate = input.recordedRatePct != null && Number.isFinite(input.recordedRatePct) && input.recordedRatePct > 0 && !input.noActiveLien;
   if (
     hasRecordedRate &&
     input.loanAgeYears != null &&
@@ -902,7 +911,7 @@ export function buildReviews(input: {
       ["loan_seasoning", "recorded_mortgage_present", "recorded_rate_present"],
       ["estimated_mortgage_balance", "loan_age"],
       [`${input.rateFromRecord ? "Recorded rate" : "Rate on file from your upload"}: ${input.recordedRatePct}% on a loan about ${input.loanAgeYears} years old.`],
-      50,
+      64,
     );
   }
   if (input.tenureYears != null && input.tenureYears >= 7 && input.equity != null) {
@@ -912,6 +921,15 @@ export function buildReviews(input: {
       ["tenure_years", "estimated_equity"],
       [`${Math.round(input.tenureYears)} years in the home with estimated equity of ${dollars(input.equity)}.`],
       46,
+    );
+  }
+  if (recentPurchase) {
+    push(
+      "recent_purchase",
+      ["recent_recorded_purchase"],
+      ["tenure_years"],
+      ["A purchase is recorded within the past six months; confirm the timing and ask how settling in is going."],
+      56,
     );
   }
   if (
@@ -924,7 +942,7 @@ export function buildReviews(input: {
       ["ownership_anniversary"],
       ["tenure_years"],
       [`${Math.round(input.tenureYears)} year homeownership anniversary.`],
-      40,
+      54,
     );
   }
   if (input.historicalComparison && input.value != null && input.value >= 50_000_000) {
@@ -971,10 +989,13 @@ export function buildReviews(input: {
   }
 
   if (input.engagementLine) {
-    for (const r of out) r.why = [input.engagementLine, ...r.why];
+    for (const r of out) r.why = [...r.why, input.engagementLine];
   }
 
-  return out.sort((a, b) => b.priority - a.priority).slice(0, 4);
+  // Contact boosts can cap multiple reviews at 100. Preserve the more specific
+  // base ordering in that case instead of falling back to insertion order.
+  return out.sort((a, b) => b.priority - a.priority ||
+    basePriorities.get(b.type)! - basePriorities.get(a.type)!).slice(0, 4);
 }
 
 /**
