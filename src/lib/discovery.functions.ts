@@ -1,3 +1,4 @@
+import { lenderTopic } from "./matchup-actions";
 /**
  * Free Lender Opportunity Discovery — callable server functions.
  *
@@ -215,16 +216,18 @@ export const getDiscovery = createServerFn({ method: "GET" })
     );
     let revealed: any[] = [];
     if (revealedIds.size) {
-      const { readLenderWorkspace } = await import("./lender-workspace.server");
+      const { readLenderWorkspace, prospectingSuppressed } = await import("./lender-workspace.server");
       const ws = await readLenderWorkspace(context.supabase, context.userId, {
         orgId: (run as any).org_id,
       });
+      const eligible = new Set(ws?.queue.filter(c => c.contactable && !prospectingSuppressed(c)).map(c => c.id));
       revealed = ((ws?.book ?? []) as any[])
         .filter((c) => revealedIds.has(c.id))
         .map((c) => {
           const row = ((results ?? []) as any[]).find((r) => r.portfolio_client_id === c.id);
           return {
             id: c.id,
+            topic: eligible.has(c.id) ? lenderTopic(c.reviews?.[0]?.type) : null,
             name: c.name,
             address: c.address,
             whyToday: c.whyToday,

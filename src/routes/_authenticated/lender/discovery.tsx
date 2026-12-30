@@ -1,3 +1,4 @@
+import { MatchupSuggestion } from "@/components/matchup-suggestion";
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -537,7 +538,7 @@ function DiscoveryCard({ c, onBrief, onView }: { c: any; onBrief: () => void; on
           ))}
         </dl>
       ) : null}
-      {c.objective ? (
+      {c.topic ? <MatchupSuggestion audience="lender" category={c.topic} /> : c.objective ? (
         <div className="mt-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {L("What to accomplish", "Qué lograr")}

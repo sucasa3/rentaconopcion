@@ -1,3 +1,4 @@
+import { MatchupSuggestion } from "@/components/matchup-suggestion";
 import { discoveryEmptyState } from "@/lib/discovery-status";
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -250,6 +251,7 @@ function AgentDiscovery() {
                           </p>
                           <p className="mt-0.5 break-words font-semibold">{c.name}</p>
                           <p className="mt-1 text-sm text-muted-foreground">{c.why || c.headline}</p>
+                          <MatchupSuggestion audience="agent" category={c.topic} />
                         </div>
                         <Link
                           to="/agent/portfolio/$id"

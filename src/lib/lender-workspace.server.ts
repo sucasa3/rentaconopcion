@@ -709,8 +709,6 @@ async function readWorkspace(
   // scheduled administrative step still surfaces — that is real work, not a pitch.
   const dueNow = (v: LenderClientRow) =>
     Boolean(v.openNextStep?.dueAt && new Date(v.openNextStep.dueAt).getTime() <= Date.now());
-  const prospectingSuppressed = (v: LenderClientRow) =>
-    Boolean(v.lastOutcome && SUPPRESSED_STAGES.includes(v.lastOutcome.stage as OutcomeStage));
 
   const queue = visible.filter(
     (v) =>
@@ -1039,4 +1037,9 @@ export async function permittedLenderClientIds(
 ): Promise<Set<string>> {
   const ws = await readLenderWorkspace(supabase, userId);
   return new Set((ws?.book ?? []).filter((c) => c.access.inQueue).map((c) => c.id));
+}
+
+
+export function prospectingSuppressed(v: Pick<LenderClientRow, "lastOutcome">) {
+  return Boolean(v.lastOutcome && SUPPRESSED_STAGES.includes(v.lastOutcome.stage as OutcomeStage));
 }

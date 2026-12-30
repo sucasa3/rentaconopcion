@@ -1,3 +1,4 @@
+import { agentTopic } from "./matchup-actions";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -33,14 +34,14 @@ export const getAgentDiscovery = createServerFn({ method: "POST" })
       || Number((base as any)?.profile_limit ?? 0);
 
     const { buildActionQueue } = await import("./nba.server");
-    let top: { clientId: string; name: string; categoryLabel: string; why: string; headline: string }[] = [];
+    let top: { topic: ReturnType<typeof agentTopic>; clientId: string; name: string; categoryLabel: string; why: string; headline: string }[] = [];
     let signalsFailed = false;
     try {
       const q = await buildActionQueue(context.supabase, context.userId, "agent", 60);
       top = q.items
         .filter((i) => i.portfolioId === data.portfolioId)
         .slice(0, 3)
-        .map((i) => ({ clientId: i.clientId, name: i.name, categoryLabel: i.categoryLabel, why: i.why, headline: i.headline }));
+        .map((i) => ({ topic: agentTopic(i.category, i.channels), clientId: i.clientId, name: i.name, categoryLabel: i.categoryLabel, why: i.why, headline: i.headline }));
     } catch {
       top = [];
       signalsFailed = true;
