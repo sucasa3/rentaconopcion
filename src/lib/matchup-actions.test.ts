@@ -9,7 +9,7 @@ describe("role-specific Matchup action suggestions", () => {
     for (const audience of ["agent", "lender"] as const) {
       for (const category of ["move_up", "heloc", "recent_purchase", "equity"] as const) {
         const action = matchupActionFor(audience, category);
-        expect(action.question).toMatch(/\\?$/);
+        expect(action.question).toMatch(/\?$/);
         expect(action.label).toBeTruthy();
       }
     }
