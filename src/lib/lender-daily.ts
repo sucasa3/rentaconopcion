@@ -87,6 +87,7 @@ const OBJECTIVES: Record<string, string> = {
   move_planning: "Find out whether a move is on the table in the next year",
   improvement_planning: "Talk through upcoming projects and how they'd fund them",
   property_change: "Confirm what changed at the property and offer help",
+  recent_purchase: "Offer a post-purchase check-in and answer homeownership questions",
   ownership_anniversary: "Mark the anniversary and offer a no-pressure check-in",
   value_milestone: "Share the updated value and invite questions",
 };
@@ -98,6 +99,29 @@ export function objectiveFor(reviewType: string | null | undefined): string {
   );
 }
 
+/** Missing facts to confirm in conversation, never inferred from an estimate. */
+export function confirmationFor(reviewType: string | null | undefined, askedToConnect = false): string {
+  if (askedToConnect) return "Confirm what they want help with and their preferred next step.";
+  switch (reviewType) {
+    case "refinance_review":
+      return "Confirm the current rate, balance, remaining term and goal; compare costs before discussing potential savings.";
+    case "mortgage_checkup":
+      return "Confirm whether the recorded mortgage is still current and what they want to review.";
+    case "move_planning":
+      return "Ask whether they are considering a move and their timing. Ownership tenure does not establish intent.";
+    case "recent_purchase":
+      return "Confirm the recorded purchase timing and ask what questions have come up since moving in.";
+    case "ownership_anniversary":
+      return "Confirm the purchase timing and ask whether any home or financing plans have changed.";
+    case "home_equity_conversation":
+    case "equity_review":
+    case "equity_milestone":
+      return "Confirm outstanding loans and the homeowner's goal. Estimated equity is not an available loan amount.";
+    default:
+      return "Confirm that the information is current and ask whether they want help.";
+  }
+}
+
 /** Suggested first line. Warm, factual, never a product pitch. */
 export function openerFor(i: {
   firstName: string;
@@ -107,11 +131,21 @@ export function openerFor(i: {
   const name = i.firstName || "there";
   if (i.askedToConnect)
     return `Hi ${name} — thanks for reaching out through SuCasa. I've pulled up the latest information on your home so we can pick up right where your question left off.`;
+  if (i.reviewType === "refinance_review")
+    return `Hi ${name} — is the mortgage information we have still current? If you'd like, we can compare your current loan with today's options, including costs, to see whether a change would help your goals.`;
+  if (i.reviewType === "mortgage_checkup")
+    return `Hi ${name} — it's been a while since the mortgage information we have was recorded. Is that still your current loan, and is there anything you'd like to review?`;
+  if (i.reviewType === "move_planning")
+    return `Hi ${name} — are you planning to stay in your home, or considering a move? If a move is on your mind, I'd be happy to help you think through the financing.`;
+  if (i.reviewType === "home_equity_conversation")
+    return `Hi ${name} — are there any plans or expenses you'd like to talk through? If helpful, we can review your current mortgage and estimated equity together.`;
   if (i.reviewType === "equity_milestone")
     return `Hi ${name} — I was reviewing the updated information on your home and your estimated equity has changed meaningfully. I thought it might be useful to send the update and see if anything has changed with your plans.`;
   // A current estimate is not a change: no "increased" or "changed" wording.
   if (i.reviewType === "equity_review")
     return `Hi ${name} — I was reviewing the current information on your home, including an estimate of your equity. I thought it might be useful to share it and see if anything has changed with your plans.`;
+  if (i.reviewType === "recent_purchase")
+    return `Hi ${name} — our records show a recent home purchase. How is settling in going, and have any questions come up that I can help with?`;
   if (i.reviewType === "ownership_anniversary")
     return `Hi ${name} — congratulations on another year in the home. I put together your updated home and estimated equity snapshot in case it's useful for your planning.`;
   if (i.reviewType === "property_change")

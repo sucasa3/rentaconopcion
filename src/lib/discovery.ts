@@ -175,6 +175,7 @@ export const REVIEW_GROUP: Record<string, DiscoveryGroup> = {
   equity_milestone: "equity",
   move_planning: "plans",
   ownership_anniversary: "plans",
+  recent_purchase: "plans",
   improvement_planning: "other",
   value_milestone: "other",
   property_change: "other",
