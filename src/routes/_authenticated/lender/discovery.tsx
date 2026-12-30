@@ -569,9 +569,11 @@ function DiscoveryCard({ c, onBrief, onView }: { c: any; onBrief: () => void; on
             );
           })}
         </div>
-        <Button size="sm" variant="outline" onClick={onBrief}>
-          {L("30-Second Brief", "Resumen de 30 segundos")} <ArrowRight className="ml-1 h-4 w-4" />
-        </Button>
+        {c.canSuggest && (
+          <Button size="sm" variant="outline" onClick={onBrief}>
+            {L("30-Second Brief", "Resumen de 30 segundos")} <ArrowRight className="ml-1 h-4 w-4" />
+          </Button>
+        )}
       </div>
     </article>
   );

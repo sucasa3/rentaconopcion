@@ -220,14 +220,19 @@ export const getDiscovery = createServerFn({ method: "GET" })
       const ws = await readLenderWorkspace(context.supabase, context.userId, {
         orgId: (run as any).org_id,
       });
-      const eligible = new Set(ws?.queue.filter(c => c.contactable && !prospectingSuppressed(c)).map(c => c.id));
+      // Due administrative steps can enter the queue even when prospecting is suppressed.
+      const eligible = new Set(
+        ws?.queue.filter((c) => c.contactable && !prospectingSuppressed(c) && c.reviews.length).map((c) => c.id),
+      );
       revealed = ((ws?.book ?? []) as any[])
         .filter((c) => revealedIds.has(c.id))
         .map((c) => {
+          const canSuggest = eligible.has(c.id);
           const row = ((results ?? []) as any[]).find((r) => r.portfolio_client_id === c.id);
           return {
             id: c.id,
-            topic: eligible.has(c.id) ? lenderTopic(c.reviews?.[0]?.type) : null,
+            canSuggest,
+            topic: canSuggest ? lenderTopic(c.reviews?.[0]?.type) : null,
             name: c.name,
             address: c.address,
             whyToday: c.whyToday,
@@ -248,8 +253,8 @@ export const getDiscovery = createServerFn({ method: "GET" })
             estimatedBalanceCents: c.estimatedBalanceCents,
             recordedRatePct: c.recordedRatePct ?? null,
             equityInferredNoLien: Boolean(c.equityInferredNoLien),
-            objective: c.objective,
-            opener: c.opener,
+            objective: canSuggest ? c.objective : null,
+            opener: canSuggest ? c.opener : null,
             channels: c.channels,
             channelReasons: c.channelReasons,
             estimatedValueCents: c.estimatedValueCents,

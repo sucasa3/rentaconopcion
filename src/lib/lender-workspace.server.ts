@@ -353,9 +353,9 @@ async function readWorkspace(
       ),
       admin()
         .from("service_delivery_events")
-        .select("event_type, quantity, created_at")
+        .select("event_type, quantity")
         .eq("org_id", scope.orgId)
-        .gte("created_at", new Date(Date.now() - 30 * DAY).toISOString())
+        .gte("occurred_at", new Date(Date.now() - 30 * DAY).toISOString())
         .limit(3000),
     ]);
 
