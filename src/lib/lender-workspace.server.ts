@@ -1040,6 +1040,10 @@ export async function permittedLenderClientIds(
 }
 
 
+export function eligibleForDiscoveryOutcome(c: LenderClientRow) {
+  return c.contactable && !prospectingSuppressed(c) && c.reviews.length > 0;
+}
+
 export function prospectingSuppressed(v: Pick<LenderClientRow, "lastOutcome">) {
   return Boolean(v.lastOutcome && SUPPRESSED_STAGES.includes(v.lastOutcome.stage as OutcomeStage));
 }

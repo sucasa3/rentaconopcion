@@ -1,3 +1,5 @@
+import { discoveryOptions, discoveryReminder } from "./discovery-outcome";
+import { agentTopic } from "./matchup-actions";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -146,6 +148,7 @@ export const logOutcome = createServerFn({ method: "POST" })
           "not_interested",
         ]),
         note: z.string().max(500).optional(),
+        discovery: discoveryOptions.optional(),
         valueCents: z.number().int().min(0).optional(),
       })
       .parse(i),
@@ -159,6 +162,10 @@ export const logOutcome = createServerFn({ method: "POST" })
     const item = queue.items.find((i) => i.opportunityId === data.opportunityId);
     if (!item) throw new Error("That opportunity is no longer in your queue.");
 
+    if (data.discovery && (data.audience !== "agent" || !agentTopic(item.category, item.channels))) {
+      throw new Error("This opportunity is no longer available for follow-up.");
+    }
+    const dueAt = data.discovery ? discoveryReminder(data.stage, data.discovery) : null;
     const { error } = await context.supabase.from("opportunity_outcomes").insert({
       org_id: item.orgId,
       portfolio_client_id: item.clientId,
@@ -167,6 +174,7 @@ export const logOutcome = createServerFn({ method: "POST" })
       stage: data.stage,
       note: data.note ?? null,
       value_cents: data.valueCents ?? null,
+      ...(dueAt ? { next_step: "Follow up", next_step_due_at: dueAt } : {}),
     });
     if (error) throw new Error(error.message);
 

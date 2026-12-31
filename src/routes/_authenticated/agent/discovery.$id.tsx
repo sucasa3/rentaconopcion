@@ -1,3 +1,4 @@
+import { DiscoveryOutcome } from "@/components/discovery-outcome";
 import { MatchupSuggestion } from "@/components/matchup-suggestion";
 import { discoveryEmptyState } from "@/lib/discovery-status";
 import { useEffect, useRef, useState } from "react";
@@ -260,11 +261,16 @@ function AgentDiscovery() {
                         <Link
                           to="/agent/portfolio/$id"
                           params={{ id }}
+                          search={{ client: c.clientId }}
                           className="shrink-0 text-xs font-semibold text-primary"
                         >
                           {t("adisc.open")}
                         </Link>
                       </div>
+                      {c.opportunityId && (
+                        <DiscoveryOutcome key={c.opportunityId} audience="agent" opportunityId={c.opportunityId}
+                          name={c.name} lastOutcome={c.lastOutcome} nextStepDueAt={c.nextStepDueAt} />
+                      )}
                     </li>
                   ))}
                 </ol>

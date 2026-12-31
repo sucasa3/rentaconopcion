@@ -115,6 +115,7 @@ export interface QueueItem {
   engagementLine: string | null;
   lastContactAt: string | null;
   lastOutcome: OutcomeStage | null;
+  nextStepDueAt: string | null;
   /**
    * Latest post-call conversation for this homeowner, if any. Purely
    * presentational context (why now / what was discussed / suggested opener);
@@ -283,7 +284,7 @@ export async function buildActionQueue(
     selectInChunks(clientIds, (b) =>
       supabase
         .from("opportunity_outcomes")
-        .select("portfolio_client_id, opportunity_id, stage, occurred_at")
+        .select("portfolio_client_id, opportunity_id, stage, occurred_at, next_step_due_at")
         .in("portfolio_client_id", b)
         .order("occurred_at", { ascending: false })
         .limit(500),
@@ -316,12 +317,12 @@ export async function buildActionQueue(
     if (at && !lastContact.has(m.portfolio_client_id)) lastContact.set(m.portfolio_client_id, at);
   }
 
-  const lastOutcomeByOpp = new Map<string, OutcomeStage>();
+  const lastOutcomeByOpp = new Map<string, { stage: OutcomeStage; next_step_due_at: string | null }>();
   const workedClients = new Set<string>();
   for (const o of outcomes ?? []) {
     workedClients.add(o.portfolio_client_id);
     if (o.opportunity_id && !lastOutcomeByOpp.has(o.opportunity_id))
-      lastOutcomeByOpp.set(o.opportunity_id, o.stage as OutcomeStage);
+      lastOutcomeByOpp.set(o.opportunity_id, o);
   }
 
   const sharedClients = new Set((shared ?? []).map((s: any) => s.portfolio_client_id));
@@ -436,7 +437,8 @@ export async function buildActionQueue(
       engagedRecently: Boolean(engagementLine),
       engagementLine,
       lastContactAt: lastAt,
-      lastOutcome: lastOutcomeByOpp.get(o.id) ?? null,
+      lastOutcome: lastOutcomeByOpp.get(o.id)?.stage ?? null,
+      nextStepDueAt: lastOutcomeByOpp.get(o.id)?.next_step_due_at ?? null,
       lastConversation: (() => {
         const cv = lastConvoByClient.get(c.id);
         return cv

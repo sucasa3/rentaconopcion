@@ -1,3 +1,4 @@
+import { DiscoveryOutcome } from "@/components/discovery-outcome";
 import { MatchupSuggestion } from "@/components/matchup-suggestion";
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -579,6 +580,10 @@ function DiscoveryCard({ c, onBrief, onView }: { c: any; onBrief: () => void; on
           </Button>
         )}
       </div>
+      {c.canSuggest && (
+        <DiscoveryOutcome audience="lender" clientId={c.id} name={c.name}
+          lastOutcome={c.lastOutcome} nextStepDueAt={c.nextStepDueAt} />
+      )}
     </article>
   );
 }

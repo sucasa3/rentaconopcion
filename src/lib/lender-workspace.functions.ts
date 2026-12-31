@@ -1,3 +1,4 @@
+import { discoveryOptions, discoveryReminder } from "./discovery-outcome";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -274,12 +275,13 @@ export const logLenderOutcome = createServerFn({ method: "POST" })
           "follow_up",
         ]),
         note: z.string().max(500).optional(),
+        discovery: discoveryOptions.optional(),
         followUpDays: z.number().int().min(1).max(365).optional(),
       })
       .parse(i),
   )
   .handler(async ({ data, context }) => {
-    const { readLenderWorkspace } = await import("./lender-workspace.server");
+    const { readLenderWorkspace, eligibleForDiscoveryOutcome } = await import("./lender-workspace.server");
     const ws = await readLenderWorkspace(context.supabase, context.userId);
     const person = ws?.book.find((c) => c.id === data.clientId);
     if (!ws || !person) throw new Error("Not permitted");
@@ -289,7 +291,21 @@ export const logLenderOutcome = createServerFn({ method: "POST" })
     // sends a message, text or call on the lender's behalf.
     const { nextStepFor } = await import("./lender-daily");
     const plan = nextStepFor(data.stage, { followUpDays: data.followUpDays });
-    const dueAt = new Date(Date.now() + plan.dueInDays * 864e5).toISOString();
+    if (data.discovery && (!ws.queue.some((c) => c.id === person.id) || !eligibleForDiscoveryOutcome(person))) {
+      throw new Error("This review is no longer available for follow-up.");
+    }
+    if (data.discovery) {
+      const { data: unlocked } = await context.supabase
+        .from("lender_discovery_results")
+        .select("portfolio_client_id, lender_discoveries!inner(org_id)")
+        .eq("portfolio_client_id", person.id)
+        .eq("lender_discoveries.org_id", ws.org.id)
+        .eq("revealed", true)
+        .maybeSingle();
+      if (!unlocked) throw new Error("This review is no longer unlocked.");
+    }
+    const customDueAt = data.discovery ? discoveryReminder(data.stage, data.discovery) : null;
+    const dueAt = customDueAt ?? new Date(Date.now() + plan.dueInDays * 864e5).toISOString();
 
     const { error } = await context.supabase.from("opportunity_outcomes").insert({
       org_id: ws.org.id,
@@ -306,6 +322,6 @@ export const logLenderOutcome = createServerFn({ method: "POST" })
       nextStep: plan.nextStep,
       dueAt,
       cadence: plan.cadence,
-      confirmation: plan.confirmation,
+      confirmation: customDueAt ? "Follow-up scheduled." : plan.confirmation,
     };
   });

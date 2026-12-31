@@ -216,13 +216,13 @@ export const getDiscovery = createServerFn({ method: "GET" })
     );
     let revealed: any[] = [];
     if (revealedIds.size) {
-      const { readLenderWorkspace, prospectingSuppressed } = await import("./lender-workspace.server");
+      const { readLenderWorkspace, eligibleForDiscoveryOutcome } = await import("./lender-workspace.server");
       const ws = await readLenderWorkspace(context.supabase, context.userId, {
         orgId: (run as any).org_id,
       });
       // Due administrative steps can enter the queue even when prospecting is suppressed.
       const eligible = new Set(
-        ws?.queue.filter((c) => c.contactable && !prospectingSuppressed(c) && c.reviews.length).map((c) => c.id),
+        ws?.queue.filter(eligibleForDiscoveryOutcome).map((c) => c.id),
       );
       revealed = ((ws?.book ?? []) as any[])
         .filter((c) => revealedIds.has(c.id))
@@ -232,6 +232,8 @@ export const getDiscovery = createServerFn({ method: "GET" })
           return {
             id: c.id,
             canSuggest,
+            lastOutcome: c.lastOutcome?.stage ?? null,
+            nextStepDueAt: canSuggest ? c.openNextStep?.dueAt ?? null : null,
             topic: canSuggest ? lenderTopic(c.reviews?.[0]?.type) : null,
             name: c.name,
             address: c.address,

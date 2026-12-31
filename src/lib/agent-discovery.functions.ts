@@ -34,14 +34,25 @@ export const getAgentDiscovery = createServerFn({ method: "POST" })
       || Number((base as any)?.profile_limit ?? 0);
 
     const { buildActionQueue } = await import("./nba.server");
-    let top: { topic: ReturnType<typeof agentTopic>; clientId: string; name: string; categoryLabel: string; why: string; headline: string }[] = [];
+    type Item = import("./nba.server").QueueItem;
+    let top: (Pick<Item, "clientId" | "name" | "categoryLabel" | "why" | "headline" | "lastOutcome" | "nextStepDueAt"> & {
+      topic: ReturnType<typeof agentTopic>;
+      opportunityId: string | null;
+    })[] = [];
     let signalsFailed = false;
     try {
       const q = await buildActionQueue(context.supabase, context.userId, "agent", 60);
       top = q.items
         .filter((i) => i.portfolioId === data.portfolioId)
         .slice(0, 3)
-        .map((i) => ({ topic: agentTopic(i.category, i.channels), clientId: i.clientId, name: i.name, categoryLabel: i.categoryLabel, why: i.why, headline: i.headline }));
+        .map((i) => {
+          const topic = agentTopic(i.category, i.channels);
+          return {
+            topic, clientId: i.clientId, name: i.name, categoryLabel: i.categoryLabel,
+            why: i.why, headline: i.headline, opportunityId: topic ? i.opportunityId : null,
+            lastOutcome: topic ? i.lastOutcome : null, nextStepDueAt: topic ? i.nextStepDueAt : null,
+          };
+        });
     } catch {
       top = [];
       signalsFailed = true;
