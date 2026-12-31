@@ -1,3 +1,4 @@
+import "@/components/professional-landing.css";
 import { MatchupExample } from "@/components/matchup-example";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -28,14 +29,15 @@ function AgentsLandingPage() {
   const record = useServerFn(recordPublicAgentEvent);
   const track = (action: Action) => void record({ data: { action, ...getAgentAttribution() } });
   useEffect(() => { void record({ data: { action: "agent_landing_view", ...getAgentAttribution() } }); }, [record]);
-  return <div className="min-h-screen overflow-x-hidden bg-background text-foreground"><SiteHeader /><main>
+  return <div className="min-h-screen overflow-x-hidden bg-background text-foreground"><SiteHeader /><main className="pro-landing">
     <section className="border-b border-border bg-surface-warm">
-      <div className="mx-auto grid max-w-6xl gap-8 px-5 pb-10 pt-9 md:grid-cols-[minmax(0,1fr)_minmax(360px,0.82fr)] md:items-center md:pb-14 md:pt-14">
+      <div className="mx-auto grid max-w-6xl gap-8 px-5 pb-10 pt-9 lg:grid-cols-[minmax(0,1fr)_minmax(390px,0.88fr)] md:items-center md:pb-14 md:pt-14">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-status-opportunity">{t("pub.agents.eyebrow")}</p>
           <h1 className="mt-3 max-w-3xl text-[2.5rem] font-semibold leading-[1.04] sm:text-5xl lg:text-6xl">{t("pub.agents.h1")}</h1>
           <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">{t("pub.agents.sub")}</p>
-          <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+          <a href="#solutions" className="pro-jump">Explore four common challenges <ArrowRight size={16} aria-hidden /></a>
+        <div className="mt-7 flex flex-col gap-3 sm:flex-row">
             <Button asChild size="lg" className="min-h-12 bg-sucasa-orange text-sucasa-orange-foreground hover:bg-sucasa-orange/90"><Link to="/agent-start" search={{ source: "agents_hero" }} onClick={() => track("agent_start_clicked")}>{t("pub.agents.cta_primary")} <ArrowRight /></Link></Button>
             <Button asChild size="lg" variant="outline" className="min-h-12"><Link to="/agents/pricing" onClick={() => track("agent_pricing_clicked")}>{t("pub.agents.cta_pricing")}</Link></Button>
           </div>

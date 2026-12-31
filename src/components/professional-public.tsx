@@ -1,5 +1,6 @@
 import { ArrowRight, Check, ShieldCheck } from "lucide-react";
-import type { ReactNode } from "react";
+import { matchupActionFor } from "@/lib/matchup-actions";
+import { useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { useLanguage, type TranslationKey } from "@/lib/i18n";
 
@@ -77,20 +78,60 @@ export function FourAnswers({ audience }: { audience: PreviewKind }) {
           ["pub.four.lender3_title", "pub.four.lender3_desc"],
           ["pub.four.lender4_title", "pub.four.lender4_desc"],
         ];
-  const items: [string, string][] = keyPairs.map(([titleKey, descKey]) => [t(titleKey), t(descKey)]);
+  const items: [string, string][] = keyPairs.map(([titleKey, descKey]) => [
+    t(titleKey),
+    t(descKey),
+  ]);
+  const [selected, select] = useState(0);
+  const cases =
+    audience === "agent"
+      ? ([
+          ["market_timing", "A former buyer asks for a neighborhood update."],
+          ["move_up", "The family is deciding between adding a bedroom and moving."],
+          ["equity", "A homeowner asks what a nearby sale means for their home."],
+          ["recent_purchase", "A recent buyer has a question about maintaining their first home."],
+        ] as const)
+      : ([
+          [
+            "mortgage_review",
+            "A borrower’s annual review is due. Their current financial goals are unknown.",
+          ],
+          ["move_up", "A borrower wants to buy closer to work next spring."],
+          ["refinance_review", "A borrower wants a lower payment but may sell in two years."],
+          ["heloc", "A homeowner is getting bids for a kitchen remodel."],
+        ] as const);
+  const [topic, example] = cases[selected];
+  const action = matchupActionFor(audience, topic);
   return (
-    <section className="border-y border-border bg-background py-12 sm:py-16">
-      <div className="mx-auto max-w-6xl px-5">
-        <p className="text-sm font-semibold text-status-opportunity">{t("pub.four.eyebrow")}</p>
-        <h2 className="mt-2 max-w-3xl text-3xl font-semibold leading-tight sm:text-4xl">{t(audience === "agent" ? "pub.four.title_agent" : "pub.four.title_lender")}</h2>
-        <div className="mt-8 grid gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
-          {items.map(([title, copy], index) => (
-            <article key={title} className="bg-card p-5">
-              <span className="text-xs font-semibold text-status-opportunity">0{index + 1}</span>
-              <h3 className="mt-6 text-sm font-semibold">{title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{copy}</p>
-            </article>
-          ))}
+    <section id="solutions" className="pro-solutions">
+      <div className="pro-inner">
+        <p className="pro-kicker">{t("pub.four.eyebrow")}</p>
+        <h2>{t(audience === "agent" ? "pub.four.title_agent" : "pub.four.title_lender")}</h2>
+        <div className="pro-grid">
+          <div role="group" aria-label="Choose a challenge">
+            {items.map(([title], i) => (
+              <button
+                type="button"
+                key={title}
+                onClick={() => select(i)}
+                aria-pressed={i === selected}
+                aria-controls="solution"
+              >
+                <span>0{i + 1}</span>
+                {title}
+                <ArrowRight size={18} aria-hidden />
+              </button>
+            ))}
+          </div>
+          <article id="solution" aria-live="polite">
+            <p className="pro-kicker">How SuCasa helps</p>
+            <p>{items[selected][1]}</p>
+            <div>
+              <strong>Fictional example</strong> · {example}
+            </div>
+            <p className="pro-kicker">Try this opener</p>
+            <blockquote>“{action.question}”</blockquote>
+          </article>
         </div>
       </div>
     </section>
