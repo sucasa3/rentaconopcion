@@ -467,3 +467,99 @@
     }
   }
 }
+.mu-note {
+  font-size: 14px;
+  line-height: 1.55;
+  margin-top: 16px;
+  color: #425972;
+}
+.mu-note strong {
+  display: block;
+  color: var(--ink);
+}
+.mu-brief {
+  background: linear-gradient(125deg, #fff6ef, #f6f9ff);
+  border: 1px solid #f0dbca;
+  border-radius: 19px;
+  padding: clamp(14px, 2vw, 24px);
+}
+.mu-brief h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mu-brief h3 svg {
+  color: var(--accent);
+}
+.mu-approach {
+  font:
+    500 clamp(20px, 2vw, 25px)/1.24 Georgia,
+    serif;
+  margin-top: 14px;
+}
+.mu-confirm {
+  font-size: 14px;
+  line-height: 1.55;
+  margin-top: 10px;
+  color: #425972;
+}
+.mu-brief button {
+  background: #102744;
+  color: white;
+  font: bold 14px/1.35 Arial;
+  border: none;
+  border-radius: 13px;
+  padding: 12px;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 16px;
+}
+.mu-brief button:hover {
+  background: #20436c;
+}
+.mu-brief button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.mu-brief [aria-live]:not(:empty) {
+  margin-top: 16px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.mu-brief [data-testid="review-brief"] > * {
+  margin-top: 9px;
+}
+.mu-brief [data-testid="review-brief"] h5 {
+  font-size: 15px;
+}
+.mu-card.mu-example {
+  display: block;
+  min-width: 0;
+  align-self: start;
+  overflow: hidden;
+}
+.mu-example .mu-visual {
+  position: relative;
+  top: auto;
+  border-radius: 0;
+  min-height: 300px;
+  gap: 46px;
+}
+.mu-example .mu-person h2 {
+  font-size: 36px;
+}
+.mu-example .mu-read {
+  padding: 0 18px;
+}
+.mu-example .mu-section {
+  padding: 17px 0;
+}
+.mu-example .mu-lead {
+  font-size: 22px;
+}
+.mu-example .mu-approach {
+  font-size: 20px;
+}

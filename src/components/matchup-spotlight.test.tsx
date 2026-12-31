@@ -67,3 +67,35 @@ it("only charts ordered, disclosed history", () => {
   ])
     expect(render(input)).not.toContain("Equity journey");
 });
+
+it("shows the immediate plan once without requesting AI at render", () => {
+  const html = renderToStaticMarkup(
+    <MatchupSpotlight
+      name="Sample"
+      address={null}
+      score={85}
+      label="Priority"
+      category="Review"
+      why="Requested review"
+      lastConversation="Asked for options."
+      signals={[" requested REVIEW!", "Asked for options", "Confirm timing."]}
+      snapshot={{ value: 100000 }}
+      plan={{
+        id: "test",
+        approach: "Confirm timing",
+        confirm: "Confirm timing.",
+        prepare: () => {
+          throw new Error("automatic request");
+        },
+      }}
+    >
+      Actions
+    </MatchupSpotlight>,
+  );
+  expect(html.match(/confirm timing/gi)).toHaveLength(1);
+  expect(html.match(/asked for options/gi)).toHaveLength(1);
+  expect(html.match(/requested review/gi)).toHaveLength(1);
+  expect(html.indexOf("Why now")).toBeLessThan(html.indexOf("SuCasa AI briefing"));
+  expect(html.indexOf("SuCasa AI briefing")).toBeLessThan(html.indexOf("Est. value"));
+  expect(html).toContain("Prepare me for this conversation");
+});

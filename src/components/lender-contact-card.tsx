@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { ChevronDown, FileText, CheckCircle2, Mic } from "lucide-react";
 import {
   getLenderWorkspace,
+  generateHomeownerReviewBrief,
   logLenderOutcome,
   setOutreachPermissions,
 } from "@/lib/lender-workspace.functions";
@@ -18,7 +19,7 @@ import { formatMoney, toDollars } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
 import { markCallInitiated } from "@/lib/post-call";
-import { IntelligenceSurface } from "@/components/intelligence-surface";
+import { REVIEW_BRIEF_VERSION } from "@/lib/review-brief-format";
 import { ChannelActions } from "@/components/channel-actions";
 import { PostCallNoteDialog } from "@/components/post-call-note";
 import { Button } from "@/components/ui/button";
@@ -174,6 +175,7 @@ export function LenderSpotlightCard({
   const [done, setDone] = useState<{ text: string; nextStep?: string | null } | null>(null);
   const outcome = useOutcome(person, setDone);
   const qc = useQueryClient();
+  const prepare = useServerFn(generateHomeownerReviewBrief);
   const permissionFn = useServerFn(setOutreachPermissions);
   const permission = useMutation({
     mutationFn: (fields: Record<string, unknown>) =>
@@ -193,6 +195,8 @@ export function LenderSpotlightCard({
   const topic = allowed ? lenderTopic(review?.type) : null;
   const signals = [
     ...(review?.why ?? []),
+    person.lastConversation?.reason ?? "",
+    person.lastConversation?.timeframeText ?? "",
     ...person.reviews.slice(1, 3).map((r) => [r.label, r.why[0]].filter(Boolean).join(" · ")),
   ];
   return (
@@ -204,6 +208,22 @@ export function LenderSpotlightCard({
       category={review?.label ?? "Relationship check-in"}
       why={person.whyToday}
       signals={signals}
+      activity={<SupportingFactsFor clientId={person.id} />}
+      lastConversation={person.lastConversation?.summary}
+      plan={
+        allowed && review
+          ? {
+              id: person.id,
+              approach: person.recommendedAction,
+              confirm: confirmationFor(review.type, person.askedToConnect),
+              prepare: async () => {
+                const result = await prepare({ data: { clientId: person.id } });
+                if (result.version !== REVIEW_BRIEF_VERSION) throw new Error("Outdated brief");
+                return result;
+              },
+            }
+          : undefined
+      }
       onLater={onLater}
       snapshot={{
         value: toDollars(person.estimatedValueCents),
@@ -222,34 +242,7 @@ export function LenderSpotlightCard({
       direct={topic ? matchupActionFor("lender", topic).question : undefined}
     >
       <div className="space-y-3.5">
-        {allowed && (
-          <>
-            <p className="text-sm font-medium">{person.recommendedAction}</p>
-            <p className="text-sm text-text-secondary">
-              {confirmationFor(review?.type, person.askedToConnect)}
-            </p>
-          </>
-        )}
-        {person.lastConversation && (
-          <IntelligenceSurface label={tr("biz.pc.last_conv")} compact>
-            <div className="space-y-1 text-sm leading-relaxed">
-              {person.lastConversation.reason && (
-                <p>
-                  <span className="font-semibold">{tr("biz.pc.why_now")}:</span>{" "}
-                  {person.lastConversation.reason}
-                </p>
-              )}
-              <p>{person.lastConversation.summary}</p>
-              {allowed && person.lastConversation.opener && (
-                <p>
-                  <span className="font-semibold">{tr("biz.pc.suggested_opener")}:</span>{" "}
-                  &ldquo;{person.lastConversation.opener}&rdquo;
-                </p>
-              )}
-            </div>
-          </IntelligenceSurface>
-        )}
-
+        {!review && allowed && <p>{person.recommendedAction}</p>}
         <ChannelActions
           options={options}
           phone={person.phone}
@@ -264,7 +257,7 @@ export function LenderSpotlightCard({
             onClick={onBrief}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-border-subtle px-5 text-sm font-semibold text-primary"
           >
-            <FileText className="h-4 w-4" /> Prepare me
+            <FileText className="h-4 w-4" /> Contact details
           </button>
         </ChannelActions>
 

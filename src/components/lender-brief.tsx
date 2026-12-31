@@ -1,3 +1,4 @@
+import { ReviewBrief } from "./review-brief";
 import { useState } from "react";
 import { formatLtvPct } from "@/lib/format-loan";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,7 +11,7 @@ import {
   logLenderOutcome,
 } from "@/lib/lender-workspace.functions";
 import { COMPLIANCE_NOTES } from "@/lib/lender-access";
-import { REVIEW_BRIEF_VERSION, parseBrief, type BriefSpan } from "@/lib/review-brief-format";
+import { REVIEW_BRIEF_VERSION } from "@/lib/review-brief-format";
 import {
   Dialog,
   DialogContent,
@@ -287,22 +288,6 @@ function BriefBody({
 
         <Button type="button" onClick={onClose} variant="secondary" className="h-11 w-full rounded-lg">{label("Close", "Cerrar")}</Button>
       </div>
-    </div>
-  );
-}
-
-/** Renders the brief as plain text nodes — headings, bullets and bold only. */
-function ReviewBrief({ text, unavailable }: { text: string | null | undefined; unavailable: string }) {
-  if (!text) return <p className="mt-3 text-sm text-muted-foreground">{unavailable}</p>;
-  const spans = (parts: BriefSpan[]) => parts.map((s, i) => s.bold ? <strong key={i} className="font-semibold text-foreground">{s.text}</strong> : <span key={i}>{s.text}</span>);
-  return (
-    <div data-testid="review-brief" className="mt-3 min-w-0 space-y-2 break-words border-l-2 border-intelligence-accent pl-4 text-sm leading-relaxed text-text-secondary">
-      {parseBrief(text).map((block, i) => {
-        if (block.kind === "heading") return <h5 key={i} className="pt-2 text-sm font-semibold text-foreground first:pt-0">{block.text}</h5>;
-        if (block.kind === "paragraph") return <p key={i}>{spans(block.spans)}</p>;
-        const List = block.ordered ? "ol" : "ul";
-        return <List key={i} className={`${block.ordered ? "list-decimal" : "list-disc"} space-y-1 pl-5`}>{block.items.map((item, j) => <li key={j}>{spans(item)}</li>)}</List>;
-      })}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { generateAgentBrief } from "@/lib/agent.functions";
 import { MatchupHeading, MatchupSpotlight } from "./matchup-spotlight";
 import { agentTopic, matchupActionFor } from "@/lib/matchup-actions";
 import { useEffect, useMemo, useState } from "react";
@@ -388,6 +389,7 @@ function BestMove({
   const qc = useQueryClient();
   const [showOutcomes, setShowOutcomes] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
+  const prepare = useServerFn(generateAgentBrief);
   const topic = agentTopic(item.category, item.channels);
   const f = item.facts;
   const disclose = f.equityActionable || f.equityInferredNoLien;
@@ -399,12 +401,6 @@ function BestMove({
   // The canonical narrative decides the opener. A cached draft is only used
   // when the server has already validated it against the same fact snapshot.
   const opener = n?.openerSeed || item.draftBody?.trim() || item.headline;
-  const convo = (
-    item as {
-      lastConversation?: { summary: string; opener?: string | null; reason?: string | null };
-    }
-  ).lastConversation;
-
   return (
     <MatchupSpotlight
       name={item.name}
@@ -412,8 +408,24 @@ function BestMove({
       score={item.score}
       label="Match score"
       category={item.categoryLabel}
-      why={n?.whyItMatters ?? item.why}
-      signals={supportingFacts}
+      why={n?.whyNow || item.why}
+      lastConversation={item.lastConversation?.summary}
+      activity={<SupportingFactsFor clientId={item.clientId} />}
+      plan={
+        topic
+          ? {
+              id: item.clientId,
+              approach: n?.whyItMatters,
+              confirm: n?.howToBeUseful || item.ask,
+              prepare: () => prepare({ data: { clientId: item.clientId, language: "en" } }),
+            }
+          : undefined
+      }
+      signals={[
+        ...supportingFacts,
+        item.lastConversation?.reason ?? "",
+        item.lastConversation?.timeframeText ?? "",
+      ]}
       snapshot={{
         value: f.value,
         loanEstimate: f.valueSource === "loan_estimate",
@@ -434,29 +446,6 @@ function BestMove({
         {item.propertyCount > 1 && (
           <p className="text-xs">{t("biz.at.homes_on_list", { count: item.propertyCount })}</p>
         )}
-        <SupportingFactsFor clientId={item.clientId} />
-        {topic && <p className="text-sm font-medium">{n?.howToBeUseful ?? item.ask}</p>}
-        {convo && (
-          <div className="space-y-1 rounded-2xl bg-secondary/60 px-3 py-2.5 text-xs text-muted-foreground">
-            {convo.reason && (
-              <p>
-                <span className="font-semibold text-foreground">{t("biz.pc.why_now")}:</span>{" "}
-                {convo.reason}
-              </p>
-            )}
-            <p>
-              <span className="font-semibold text-foreground">{t("biz.pc.last_conv")}:</span>{" "}
-              {convo.summary}
-            </p>
-            {topic && convo.opener && (
-              <p>
-                <span className="font-semibold text-foreground">{t("biz.pc.suggested_opener")}:</span>{" "}
-                &ldquo;{convo.opener}&rdquo;
-              </p>
-            )}
-          </div>
-        )}
-
         <ChannelActions
           options={item.channels ?? []}
           phone={item.phone}

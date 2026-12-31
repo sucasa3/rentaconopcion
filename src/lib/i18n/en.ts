@@ -1104,8 +1104,8 @@ export const en = {
 
   // -------------------------------------------------------- public: /agents
   "pub.agents.eyebrow": "SuCasa for real-estate agents",
-  "pub.agents.h1": "You already have the relationships. Know who to focus on next.",
-  "pub.agents.sub": "SuCasa turns the homeowners already in your database into a prioritized plan—who deserves attention, why now, what you could say, and what to do next.",
+  "pub.agents.h1": "Know which homeowner to check in with today.",
+  "pub.agents.sub": "See the property signals and past conversations behind each Matchup. Prepare for a move, renovation or home value conversation with an on-demand AI briefing and a conversation starter you can copy.",
   "pub.agents.cta_primary": "Get 100 Home Profiles Free",
   "pub.agents.cta_pricing": "View pricing",
   "pub.agents.microcopy": "Free permanently for your first 100 Home Profiles. No credit card required.",
@@ -1169,8 +1169,8 @@ export const en = {
 
   // ------------------------------------------------------- public: /lenders
   "pub.lenders.eyebrow": "SuCasa for mortgage lenders",
-  "pub.lenders.h1": "Your past clients already contain opportunities. Know where to look.",
-  "pub.lenders.sub": "SuCasa turns your existing book into a prioritized plan—who deserves attention, why now, what to say, and what to do next.",
+  "pub.lenders.h1": "Give past clients a timely reason to reconnect.",
+  "pub.lenders.sub": "See which mortgage reviews deserve attention, what the loan and equity estimates show, and what to confirm. Open an AI briefing when you’re ready to prepare for the conversation.",
   "pub.lenders.cta_primary": "Start Free Discovery",
   "pub.lenders.cta_pricing": "View pricing",
   "pub.lenders.microcopy": "Analyze up to 100 past clients. No card, contract, or homeowner contact.",

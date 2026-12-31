@@ -1,5 +1,6 @@
 import { useState, useRef, type ReactNode } from "react";
 import { ArrowDown, Check, Copy } from "lucide-react";
+import { ConversationBrief, type BriefPlan } from "./conversation-brief";
 import photo from "@/assets/home-hero-photo.jpg.asset.json";
 import { formatLtvPct, formatRatePct } from "@/lib/format-loan";
 import { toast } from "sonner";
@@ -30,6 +31,9 @@ type Props = {
   why: string;
   signals: string[];
   snapshot: Snapshot;
+  plan?: BriefPlan;
+  lastConversation?: string | null;
+  activity?: ReactNode;
   opener?: string | null;
   direct?: string;
   onLater?: () => void;
@@ -193,6 +197,9 @@ export function MatchupSpotlight({
   why,
   signals,
   snapshot,
+  plan,
+  lastConversation,
+  activity,
   opener,
   direct,
   onLater,
@@ -202,42 +209,27 @@ export function MatchupSpotlight({
   const [copied, setCopied] = useState(false);
   const message = short && direct ? direct : opener;
   const steps = useRef<HTMLHeadingElement>(null);
-  const reasons = [...new Set(signals.filter((s) => s && s.trim() !== why.trim()))];
+  const seen = new Set<string>();
+  function unique(value?: string | null) {
+    const key = value
+      ?.trim()
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .replace(/[.!?]+$/, "");
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    return value?.trim();
+  }
+  unique(why);
+  unique(category);
+  const note = unique(lastConversation);
+  const approach = unique(plan?.approach);
+  const confirm = unique(plan?.confirm);
+  const reasons = signals.map(unique).filter(Boolean);
+
   return (
     <section className="mu-card" id="today-matchup" aria-label="Today's matchup">
-      <div className="mu-visual">
-        <img
-          src={photo.url}
-          alt=""
-          onError={(e) => {
-            e.currentTarget.hidden = true;
-          }}
-        />
-        <div className="mu-top">
-          <span className="mu-badge">
-            <span aria-hidden="true" />
-            Today’s Matchup
-          </span>
-          {score != null && score > 0 && score <= 100 && (
-            <div
-              className="mu-score"
-              title="Priority for review only. Not a prediction or a credit score."
-            >
-              <span style={{ background: "conic-gradient(#ff693c " + score + "%,#ffffff45 0)" }} />
-              <div>
-                <b>{Math.round(score)}</b>
-                {label}
-              </div>
-            </div>
-          )}
-        </div>
-        <div className="mu-person">
-          <small>Illustrative photo</small>
-          <h2>{name}</h2>
-          {address && <p>{address}</p>}
-          <span>{category}</span>
-        </div>
-      </div>
+      <MatchupPhoto {...{ name, address, score, label, category }} />
       <div className="mu-read">
         <section className="mu-section">
           <h3 className="mu-overline">Why now</h3>
@@ -249,7 +241,31 @@ export function MatchupSpotlight({
               ))}
             </ul>
           )}
+          {note && (
+            <p className="mu-note">
+              <strong>Last conversation</strong> {note}
+            </p>
+          )}
+          {activity}
         </section>
+        {plan && (
+          <ConversationBrief
+            key={JSON.stringify([
+              plan.id,
+              why,
+              signals,
+              snapshot,
+              lastConversation,
+              plan.approach,
+              plan.confirm,
+              opener,
+              direct,
+            ])}
+            {...plan}
+            approach={approach}
+            confirm={confirm}
+          />
+        )}
         <SnapshotPanel facts={snapshot} />
         {message && (
           <section className="mu-section">
@@ -323,5 +339,49 @@ export function MatchupSpotlight({
         )}
       </div>
     </section>
+  );
+}
+
+export function MatchupPhoto({
+  name,
+  address,
+  score,
+  label,
+  category,
+}: Pick<Props, "name" | "address" | "score" | "label" | "category">) {
+  return (
+    <div className="mu-visual">
+      <img
+        src={photo.url}
+        alt=""
+        onError={(e) => {
+          e.currentTarget.hidden = true;
+        }}
+      />
+      <div className="mu-top">
+        <span className="mu-badge">
+          <span aria-hidden="true" />
+          Today’s Matchup
+        </span>
+        {score != null && score > 0 && score <= 100 && (
+          <div
+            className="mu-score"
+            title="Priority for review only. Not a prediction or a credit score."
+          >
+            <span style={{ background: "conic-gradient(#ff693c " + score + "%,#ffffff45 0)" }} />
+            <div>
+              <b>{Math.round(score)}</b>
+              {label}
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="mu-person">
+        <small>Illustrative photo</small>
+        <h2>{name}</h2>
+        {address && <p>{address}</p>}
+        <span>{category}</span>
+      </div>
+    </div>
   );
 }
