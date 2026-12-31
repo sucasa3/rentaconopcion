@@ -1,3 +1,4 @@
+import { DiscoveryLanguage } from "@/lib/i18n";
 import { GiftInviteCard } from "@/components/gift-invite-card";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -26,7 +27,7 @@ export const Route = createFileRoute("/_authenticated/lender/")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: LenderHome,
+  component: () => <DiscoveryLanguage><LenderHome /></DiscoveryLanguage>,
 });
 
 function LenderHome() {
@@ -41,10 +42,10 @@ function LenderHome() {
 
   return (
     <BusinessShell kind="lender" bookId={data?.personalBookId ?? null} isManager={data?.isManager}>
+      <LenderToday />
       <div className="px-4 pt-4 sm:px-5">
         <GiftInviteCard workspace="lender" orgId={orgId} />
       </div>
-      <LenderToday />
       <LenderBook />
       <LenderCommandCenter />
       <BusinessDashboard kind="lender" isManager={data?.isManager} showQueue={false} showHeader={false} />

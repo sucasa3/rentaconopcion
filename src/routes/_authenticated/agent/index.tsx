@@ -12,7 +12,7 @@ import { getMyAgentOnboarding } from "@/lib/agent-discovery.functions";
 import { Link } from "@tanstack/react-router";
 import { Sparkles, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useT } from "@/lib/i18n";
+import { DiscoveryLanguage, useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authenticated/agent/")({
   head: () => ({
@@ -26,7 +26,7 @@ export const Route = createFileRoute("/_authenticated/agent/")({
       { name: "robots", content: "noindex" },
     ],
   }),
-  component: AgentHome,
+  component: () => <DiscoveryLanguage><AgentHome /></DiscoveryLanguage>,
 });
 
 function AgentHome() {
@@ -69,10 +69,10 @@ function AgentHome() {
           <AgentContinuationCard orgId={orgId} />
         </div>
       ) : null}
+      <AgentToday />
       <div className="px-4 pt-4 sm:px-5">
         <GiftInviteCard workspace="agent" orgId={orgId} />
       </div>
-      <AgentToday />
       {orgId && (
         <div className="px-4 pb-6 sm:px-5">
           <DailyReadPreference orgId={orgId} audience="agent" />

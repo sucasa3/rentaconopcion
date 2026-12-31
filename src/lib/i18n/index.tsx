@@ -136,7 +136,7 @@ const english: Ctx = {
   t: (key, vars) => translate("en", key, vars),
 };
 
-/** Keep Discovery in English until the site translation is complete.
+/** Keep Discovery and Today in English until the site translation is complete.
  * Never change the account or device preference for a temporary display choice.
  */
 export function DiscoveryLanguage({ children }: { children: ReactNode }) {

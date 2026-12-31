@@ -1,3 +1,4 @@
+import { MatchupHeading } from "./matchup-spotlight";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -28,6 +29,7 @@ export function LenderToday() {
     staleTime: 60_000,
   });
   const [brief, setBrief] = useState<{ id: string; name: string } | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [whyOpen, setWhyOpen] = useState(false);
 
@@ -39,8 +41,13 @@ export function LenderToday() {
   const handled = metrics.relationshipsHandledToday ?? 0;
   const monitored = metrics.homeownersMonitored;
 
-  const spotlight = daily[0] ?? null;
-  const rest = showAll ? queue.slice(1) : daily.slice(1);
+  const visible = showAll ? queue : daily;
+  const spotlight = visible.find(p=>p.id===focusId) ?? visible[0] ?? null;
+  const rest = visible.filter(p=>p.id!==spotlight?.id);
+  function focus(id:string) {
+    setFocusId(id);
+    document.getElementById("today-matchup")?.scrollIntoView({block:"start"});
+  }
   const requests = askedToConnectList.filter((r) => r.clientId !== spotlight?.id);
   const quiet = daily.length === 0;
 
@@ -51,18 +58,9 @@ export function LenderToday() {
     <SupportingFactsProvider audience="lender" clientIds={[spotlight?.id, ...rest.map((x) => x.id)].filter(Boolean) as string[]}>
     <div className="professional-detail space-y-6 bg-background px-4 pb-12 pt-4 sm:px-6 sm:pt-6">
       {/* DAILY READ — compact briefing band */}
-      <header>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
-          {data.org.name} · {t("biz.lt.daily_read")}
-        </p>
-        <h1 className="mt-1.5 text-[26px] font-semibold leading-[1.15] tracking-tight sm:text-[30px]">
-          {greeting}
-          {firstName ? `, ${firstName}` : ""}.{" "}
-          <span className="text-text-secondary">
-            {quiet ? t("biz.lt.steady") : t("biz.lt.moved")}
-          </span>
-        </h1>
-
+      {spotlight ? <MatchupHeading greeting={firstName ? greeting+", "+firstName : greeting} /> : <h1 className="text-2xl font-semibold">{greeting}. {t("biz.lt.steady")}</h1>}
+      <details className="text-sm">
+        <summary className="cursor-pointer font-semibold text-primary">{data.org.name} · {t("biz.lt.daily_read")}</summary>
         <div className="mt-3 overflow-hidden rounded-xl border border-surface-intelligence-border bg-surface-intelligence">
           <div className="px-4 py-3">
             <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-surface-intelligence-foreground">
@@ -107,14 +105,15 @@ export function LenderToday() {
             {t(handled === 1 ? "biz.at.handled_one" : "biz.at.handled_many", { count: handled })}
           </p>
         )}
-      </header>
+      </details>
 
       {/* START HERE */}
       {spotlight ? (
         <section className="space-y-2.5">
-          <SectionHeader title={t("biz.at.start_here")} />
           <LenderSpotlightCard
+            key={spotlight.id}
             person={spotlight}
+            onLater={rest.length ? () => focus(visible[(visible.indexOf(spotlight)+1)%visible.length].id) : undefined}
             onBrief={() => setBrief({ id: spotlight.id, name: spotlight.name })}
           />
           <SupportingFactsFor clientId={spotlight.id} />
@@ -183,11 +182,12 @@ export function LenderToday() {
           <>
             {rest.length > 0 ? (
               <ul className="space-y-2.5">
-                {rest.map((p, i) => (
+                {rest.map((p) => (
                   <LenderQueueRow
                     key={p.id}
                     person={p}
-                    rank={i + 2}
+                    rank={visible.indexOf(p)+1}
+                    onFocus={() => focus(p.id)}
                     onBrief={() => setBrief({ id: p.id, name: p.name })}
                   />
                 ))}

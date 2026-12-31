@@ -1,3 +1,6 @@
+import { MatchupSpotlight } from "./matchup-spotlight";
+import { lenderTopic, matchupActionFor } from "@/lib/matchup-actions";
+import { SUPPRESSED_STAGES } from "@/lib/lender-daily";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -11,11 +14,11 @@ import {
 } from "@/lib/lender-workspace.functions";
 import { confirmationFor } from "@/lib/lender-daily";
 import { PRIORITY_LABEL } from "@/lib/lender-access";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, toDollars } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
 import { markCallInitiated } from "@/lib/post-call";
-import { IntelligenceSurface, OpportunityDot } from "@/components/intelligence-surface";
+import { IntelligenceSurface } from "@/components/intelligence-surface";
 import { ChannelActions } from "@/components/channel-actions";
 import { PostCallNoteDialog } from "@/components/post-call-note";
 import { Button } from "@/components/ui/button";
@@ -155,7 +158,15 @@ function ViewHomeowner({ person, size = "md" }: { person: Person; size?: "sm" | 
  * Start here — the highest-priority relationship, with everything the lender
  * needs to decide and act. Ranking, permissions and outcomes are unchanged.
  */
-export function LenderSpotlightCard({ person, onBrief }: { person: Person; onBrief: () => void }) {
+export function LenderSpotlightCard({
+  person,
+  onBrief,
+  onLater,
+}: {
+  onLater?: () => void;
+  person: Person;
+  onBrief: () => void;
+}) {
   const tr = useT();
   const [noteOpen, setNoteOpen] = useState(false);
   const [showOutcomes, setShowOutcomes] = useState(false);
@@ -174,81 +185,51 @@ export function LenderSpotlightCard({ person, onBrief }: { person: Person; onBri
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const t = TEMP[person.temperature ?? "nurture"];
   const review = person.reviews[0];
-  const facts = supportingFacts(person);
   const options = channelOptions(person);
-
+  const allowed =
+    options.some((o) => o.available) &&
+    !SUPPRESSED_STAGES.some((stage) => stage === person.lastOutcome?.stage);
+  const topic = allowed ? lenderTopic(review?.type) : null;
+  const signals = [
+    ...(review?.why ?? []),
+    ...person.reviews.slice(1, 3).map((r) => [r.label, r.why[0]].filter(Boolean).join(" · ")),
+  ];
   return (
-    <section className="animate-in fade-in overflow-hidden rounded-xl border border-border bg-card shadow-elevated">
-      <div className="h-[3px] w-full bg-sucasa-orange" aria-hidden />
-      <div className="bg-surface-warm px-5 py-4">
-        <p className="flex items-center gap-1.5 text-xs font-semibold text-status-opportunity">
-          <OpportunityDot /> {review?.label ?? "Relationship check-in"}
-        </p>
-        <h2 className="mt-1 text-[25px] font-semibold leading-tight tracking-tight">
-          {person.name}
-        </h2>
-        <p className={cn("mt-1 flex items-center gap-1.5 text-[11px] font-medium", t.text)}>
-          <span className={cn("h-1.5 w-1.5 rounded-full", t.dot)} aria-hidden />
-          {t.label}
-        </p>
-        {facts.length > 0 && (
-          <p className="mt-2 text-[13px] leading-snug text-text-secondary">{facts.join(" · ")}</p>
+    <MatchupSpotlight
+      name={person.name}
+      address={person.address}
+      score={review ? person.priority : null}
+      label="Contact priority"
+      category={review?.label ?? "Relationship check-in"}
+      why={person.whyToday}
+      signals={signals}
+      onLater={onLater}
+      snapshot={{
+        value: toDollars(person.estimatedValueCents),
+        balance: toDollars(person.estimatedBalanceCents),
+        equity: toDollars(person.estimatedEquityCents),
+        ltv: person.estimatedLtvPct,
+        rate: person.recordedRatePct,
+        loanAge: person.loanAgeYears,
+        purchase: person.purchaseDateOnRecord,
+        lastContact: person.lastContactAt,
+        withheld: person.equityWithheldReason,
+        inferred: person.equityInferredNoLien,
+        loanEstimate: person.valueSource === "loan_estimate",
+      }}
+      opener={allowed ? person.opener : null}
+      direct={topic ? matchupActionFor("lender", topic).question : undefined}
+    >
+      <div className="space-y-3.5">
+        {allowed && (
+          <>
+            <p className="text-sm font-medium">{person.recommendedAction}</p>
+            <p className="text-sm text-text-secondary">
+              {confirmationFor(review?.type, person.askedToConnect)}
+            </p>
+          </>
         )}
-      </div>
-
-      <div className="space-y-3.5 px-5 py-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
-            Why now
-          </p>
-          <p className="mt-1 text-sm font-medium leading-relaxed text-primary">
-            {person.whyToday}
-          </p>
-        </div>
-
-        {review && review.why.length > 1 && (
-          <ul className="list-inside list-disc text-sm text-text-secondary">
-            {[...new Set(review.why)].filter((reason) => reason !== person.whyToday).map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
-        )}
-
-        {person.reviews.length > 1 && (
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">Also on file</p>
-            <ul className="mt-1 space-y-1 text-sm text-text-secondary">
-              {person.reviews.slice(1, 3).map((other) => (
-                <li key={other.id}><span className="font-medium">{other.label}:</span> {other.why[0]}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
-            Confirm with homeowner
-          </p>
-          <p className="mt-1 text-sm leading-relaxed text-text-secondary">
-            {confirmationFor(review?.type, person.askedToConnect)}
-          </p>
-        </div>
-
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
-            Recommended next step
-          </p>
-          <p className="mt-1 text-sm font-medium leading-relaxed">{person.recommendedAction}</p>
-        </div>
-
-        {person.opener && (
-          <IntelligenceSurface label="Suggested opener" compact>
-            <p className="text-sm leading-relaxed">{person.opener}</p>
-          </IntelligenceSurface>
-        )}
-
         {person.lastConversation && (
           <IntelligenceSurface label={tr("biz.pc.last_conv")} compact>
             <div className="space-y-1 text-sm leading-relaxed">
@@ -259,7 +240,7 @@ export function LenderSpotlightCard({ person, onBrief }: { person: Person; onBri
                 </p>
               )}
               <p>{person.lastConversation.summary}</p>
-              {person.lastConversation.opener && (
+              {allowed && person.lastConversation.opener && (
                 <p>
                   <span className="font-semibold">{tr("biz.pc.suggested_opener")}:</span>{" "}
                   &ldquo;{person.lastConversation.opener}&rdquo;
@@ -431,7 +412,7 @@ export function LenderSpotlightCard({ person, onBrief }: { person: Person; onBri
           </p>
         </div>
       )}
-    </section>
+    </MatchupSpotlight>
   );
 }
 
@@ -439,10 +420,12 @@ export function LenderSpotlightCard({ person, onBrief }: { person: Person; onBri
 export function LenderQueueRow({
   person,
   rank,
+  onFocus,
   onBrief,
 }: {
   person: Person;
   rank: number;
+  onFocus: () => void;
   onBrief: () => void;
 }) {
   const t = TEMP[person.temperature ?? "nurture"];
@@ -461,7 +444,7 @@ export function LenderQueueRow({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <p className="truncate text-[16px] font-semibold leading-tight">{person.name}</p>
+            <button type="button" onClick={onFocus} className="truncate text-left text-[16px] font-semibold leading-tight hover:underline">{person.name}</button>
             <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", t.dot)} aria-hidden />
           </div>
           <p className="mt-0.5 text-xs font-medium text-status-opportunity">

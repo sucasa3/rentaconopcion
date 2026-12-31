@@ -1,3 +1,5 @@
+import { MatchupHeading, MatchupSpotlight } from "./matchup-spotlight";
+import { agentTopic, matchupActionFor } from "@/lib/matchup-actions";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -13,11 +15,11 @@ import {
   UserPlus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { IntelligenceSurface, OpportunityDot } from "@/components/intelligence-surface";
+
 import { getBusinessOverview } from "@/lib/business.functions";
 import { getMyBusinessTasks } from "@/lib/tasks.functions";
 import { getActionQueue, logOutcome } from "@/lib/nba.functions";
-import { OUTCOME_STAGES, TEMPERATURE_META, type OutcomeStage } from "@/lib/next-best-action";
+import { OUTCOME_STAGES, type OutcomeStage } from "@/lib/next-best-action";
 import {
   firstName,
   firstRunMode,
@@ -73,7 +75,7 @@ export function AgentToday() {
     staleTime: 30_000,
   });
 
-  const [cursor, setCursor] = useState(0);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const [handledNote, setHandledNote] = useState<{ name: string; next: string } | null>(null);
   const [seen, setSeen] = useState(true);
   useEffect(() => {
@@ -93,6 +95,7 @@ export function AgentToday() {
   };
 
   const items = useMemo(() => queue?.items ?? [], [queue]);
+  const cursor = Math.max(0, items.findIndex((item) => item.opportunityId === focusId));
   const navigationBookId = resolveNavigationBook("agent", overview);
   const book = overview?.books?.find((b: any) => b.id === navigationBookId) ?? null;
   const clientCount = overview?.counts?.people ?? 0;
@@ -121,7 +124,7 @@ export function AgentToday() {
         name: firstName(done?.name ?? ""),
         next: nextMovePrompt(next?.name ?? null),
       });
-      setCursor((c) => Math.min(c + 1, Math.max(items.length - 1, 0)));
+      setFocusId(next?.opportunityId ?? null);
       qc.invalidateQueries({ queryKey: ["action-queue", "agent"] });
       qc.invalidateQueries({ queryKey: ["business-tasks", "agent"] });
       qc.invalidateQueries({ queryKey: ["business-funnel", "agent"] });
@@ -163,7 +166,11 @@ export function AgentToday() {
   }
 
   const best = items[cursor] ?? null;
-  const upNext = items.slice(cursor + 1, cursor + 6);
+  const upNext = items.filter((_, i) => i !== cursor).slice(0, 5);
+  function focus(id: string) {
+    setFocusId(id);
+    document.getElementById("today-matchup")?.scrollIntoView({block:"start"});
+  }
   const handled = handledToday(queue?.recentOutcomes ?? []);
   const monitored = clientCount;
   const engagedCount = queue?.counts?.engaged ?? 0;
@@ -174,16 +181,9 @@ export function AgentToday() {
   return (
     <SupportingFactsProvider audience="agent" clientIds={[best?.clientId, ...upNext.map((x) => x.clientId)].filter(Boolean) as string[]}>
     <div className="professional-detail space-y-6 bg-background px-4 pb-12 pt-4 sm:px-6 sm:pt-6">
-      <header className="-mx-4 border-b border-border bg-surface-warm px-4 pb-4 pt-1 sm:-mx-6 sm:px-6">
-        <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
-          <OpportunityDot /> {t("biz.at.daily_intel")}
-        </p>
-        <h1 className="mt-1.5 text-[27px] font-semibold leading-[1.12] tracking-tight sm:text-[34px]">
-          {greeting}.
-          <span className="block text-text-secondary">
-            {quiet ? t("biz.at.steady") : t("biz.at.moving")}
-          </span>
-        </h1>
+      {best ? <MatchupHeading greeting={greeting} /> : <h1 className="text-2xl font-semibold">{greeting}. {t("biz.at.steady")}</h1>}
+      <details className="text-sm">
+        <summary className="cursor-pointer font-semibold text-primary">{t("biz.at.daily_intel")} · {attentionTotal} {t("biz.at.need_attention")}</summary>
         <dl className="mt-3 grid max-w-xl grid-cols-3 divide-x divide-border">
           <DailyMetric value={attentionTotal} label={t("biz.at.need_attention")} />
           <DailyMetric value={tasksDue} label={t("biz.at.followups")} />
@@ -200,7 +200,7 @@ export function AgentToday() {
             {t(handled === 1 ? "biz.at.handled_one" : "biz.at.handled_many", { count: handled })}
           </p>
         )}
-      </header>
+      </details>
 
       {mode === "aha" && best && (
         <div className="-mt-2 flex items-center justify-between gap-3 text-xs text-text-secondary">
@@ -225,9 +225,10 @@ export function AgentToday() {
 
       {best ? (
         <section className="space-y-2.5">
-          <SectionHeader title={t("biz.at.start_here")} />
           <BestMove
+            key={best.opportunityId}
             item={best}
+            onLater={items.length > 1 ? () => focus(items[(cursor + 1) % items.length].opportunityId) : undefined}
             onOutcome={(stage, note) =>
               outcome.mutate({ opportunityId: best.opportunityId, stage, note })
             }
@@ -251,12 +252,12 @@ export function AgentToday() {
         <section className="space-y-2.5">
           <SectionHeader title={t("biz.at.next_rel")} />
           <ul className="space-y-2.5">
-            {upNext.map((item, i) => (
+            {upNext.map((item) => (
               <NextRelationship
                 key={item.opportunityId}
                 item={item}
-                rank={i + 2}
-                onFocus={() => setCursor(cursor + 1 + i)}
+                rank={items.indexOf(item) + 1}
+                onFocus={() => focus(item.opportunityId)}
                 onAct={(channel) =>
                   outcome.mutate({
                     opportunityId: item.opportunityId,
@@ -375,9 +376,11 @@ function NextRelationship({
 function BestMove({
   item,
   onOutcome,
+  onLater,
   pending,
 }: {
   item: QueueItem;
+  onLater?: () => void;
   onOutcome: (stage: OutcomeStage, note?: string) => void;
   pending: boolean;
 }) {
@@ -385,66 +388,54 @@ function BestMove({
   const qc = useQueryClient();
   const [showOutcomes, setShowOutcomes] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
-  const meta = TEMPERATURE_META[item.temperature];
+  const topic = agentTopic(item.category, item.channels);
+  const f = item.facts;
+  const disclose = f.equityActionable || f.equityInferredNoLien;
   const n = item.narrative;
-  const supportingFacts = [...(n?.supportingSignals ?? []), ...(n?.secondarySignals ?? [])].slice(0, 3);
+  const supportingFacts = [...(n?.supportingSignals ?? []), ...(n?.secondarySignals ?? [])].slice(
+    0,
+    3,
+  );
   // The canonical narrative decides the opener. A cached draft is only used
   // when the server has already validated it against the same fact snapshot.
   const opener = n?.openerSeed || item.draftBody?.trim() || item.headline;
-  const convo = (item as { lastConversation?: { summary: string; opener?: string | null; reason?: string | null } })
-    .lastConversation;
-
+  const convo = (
+    item as {
+      lastConversation?: { summary: string; opener?: string | null; reason?: string | null };
+    }
+  ).lastConversation;
 
   return (
-    <section className="animate-in fade-in overflow-hidden rounded-xl border border-border bg-card shadow-elevated">
-      {/* 3px brand line — the only large-format orange on the page. */}
-      <div className="h-[3px] w-full bg-sucasa-orange" aria-hidden />
-      <div className="bg-surface-warm px-5 py-4">
-        <p className="flex items-center gap-1.5 text-xs font-semibold text-status-opportunity">
-          <OpportunityDot /> {item.categoryLabel}
-        </p>
-        <h2 className="mt-1 text-[25px] font-semibold leading-tight tracking-tight">{item.name}</h2>
-        <p className={cn("mt-1 flex items-center gap-1.5 text-[11px] font-medium", meta.text)}>
-          <span className={cn("h-1.5 w-1.5 rounded-full", meta.dot)} aria-hidden />
-          {t(`biz.temp.${item.temperature}` as const)}
-        </p>
+    <MatchupSpotlight
+      name={item.name}
+      address={item.address}
+      score={item.score}
+      label="Match score"
+      category={item.categoryLabel}
+      why={n?.whyItMatters ?? item.why}
+      signals={supportingFacts}
+      snapshot={{
+        value: f.value,
+        loanEstimate: f.valueSource === "loan_estimate",
+        equity: disclose ? f.equityDollars : null,
+        balance: f.loanBalance,
+        ltv: disclose ? f.ltvPct : null,
+        rate: f.ratePct,
+        inferred: f.equityInferredNoLien,
+        withheld: disclose ? null : f.suppressionReason,
+        purchase: f.purchaseDateOnRecord,
+        lastContact: item.lastContactAt,
+      }}
+      onLater={onLater}
+      opener={topic ? opener : null}
+      direct={topic ? matchupActionFor("agent", topic).question : undefined}
+    >
+      <div className="space-y-3.5">
         {item.propertyCount > 1 && (
-          <p className="mt-1 text-[11px] font-medium text-text-secondary">
-            {t("biz.at.homes_on_list", { count: item.propertyCount })}
-          </p>
+          <p className="text-xs">{t("biz.at.homes_on_list", { count: item.propertyCount })}</p>
         )}
-        {supportingFacts.length ? (
-          <p className="mt-2 text-[13px] leading-snug text-text-secondary">
-            {supportingFacts.join(" · ")}
-          </p>
-        ) : null}
-      </div>
-
-      <div className="space-y-3.5 px-5 py-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
-            {t("biz.at.why_now")}
-          </p>
-          <p className="mt-1 text-sm font-medium leading-relaxed text-primary">
-            {n?.whyItMatters ?? item.why}
-          </p>
-          <SupportingFactsFor clientId={item.clientId} />
-        </div>
-
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
-            {t("biz.at.next_step")}
-          </p>
-          <p className="mt-1 text-sm font-medium leading-relaxed">{n?.howToBeUseful ?? item.ask}</p>
-        </div>
-
-
-        {opener && (
-          <IntelligenceSurface label={t("biz.at.opener")} compact>
-            <p className="text-sm leading-relaxed">{opener}</p>
-          </IntelligenceSurface>
-        )}
-
+        <SupportingFactsFor clientId={item.clientId} />
+        {topic && <p className="text-sm font-medium">{n?.howToBeUseful ?? item.ask}</p>}
         {convo && (
           <div className="space-y-1 rounded-2xl bg-secondary/60 px-3 py-2.5 text-xs text-muted-foreground">
             {convo.reason && (
@@ -457,7 +448,7 @@ function BestMove({
               <span className="font-semibold text-foreground">{t("biz.pc.last_conv")}:</span>{" "}
               {convo.summary}
             </p>
-            {convo.opener && (
+            {topic && convo.opener && (
               <p>
                 <span className="font-semibold text-foreground">{t("biz.pc.suggested_opener")}:</span>{" "}
                 &ldquo;{convo.opener}&rdquo;
@@ -558,7 +549,7 @@ function BestMove({
           }}
         />
       )}
-    </section>
+    </MatchupSpotlight>
 
   );
 }
