@@ -13,7 +13,7 @@ import { BulkClientUpload } from "@/components/bulk-client-upload";
 import { Button } from "@/components/ui/button";
 import { DiscoveryUploadRows } from "@/components/discovery-upload-rows";
 import { UploadReversePanel } from "@/components/upload-reverse-panel";
-import { useT } from "@/lib/i18n";
+import { DiscoveryLanguage, useT } from "@/lib/i18n";
 import {
   claimAgentFree,
   confirmAgentPhone,
@@ -40,7 +40,11 @@ export const Route = createFileRoute("/_authenticated/agent/discovery/$id")({
       { name: "robots", content: "noindex" },
     ],
   }),
-  component: AgentDiscovery,
+  component: () => (
+    <DiscoveryLanguage>
+      <AgentDiscovery />
+    </DiscoveryLanguage>
+  ),
 });
 
 function AgentDiscovery() {

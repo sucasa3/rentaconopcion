@@ -130,15 +130,25 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }
 
+const english: Ctx = {
+  language: "en",
+  setLanguage: async () => {},
+  t: (key, vars) => translate("en", key, vars),
+};
+
+/** Keep Discovery in English until the site translation is complete.
+ * Never change the account or device preference for a temporary display choice.
+ */
+export function DiscoveryLanguage({ children }: { children: ReactNode }) {
+  return (
+    <LanguageContext.Provider value={english}>
+      <div lang="en" className="contents">{children}</div>
+    </LanguageContext.Provider>
+  );
+}
+
 export function useLanguage(): Ctx {
-  const ctx = useContext(LanguageContext);
-  if (ctx) return ctx;
-  // Safe fallback for anything rendered outside the provider (e.g. error pages).
-  return {
-    language: "en",
-    setLanguage: async () => {},
-    t: (key, vars) => translate("en", key, vars),
-  };
+  return useContext(LanguageContext) ?? english;
 }
 
 /** Shorthand when a component only needs the translate function. */

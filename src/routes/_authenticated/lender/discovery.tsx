@@ -28,7 +28,7 @@ import {
   uploadDiscoveryCsv,
 } from "@/lib/discovery.functions";
 import { recordAuthenticatedAgentEvent } from "@/lib/agent-funnel.functions";
-import { useT, useLanguage } from "@/lib/i18n";
+import { DiscoveryLanguage, useT, useLanguage } from "@/lib/i18n";
 
 function useL() {
   const { language } = useLanguage();
@@ -36,7 +36,11 @@ function useL() {
 }
 
 export const Route = createFileRoute("/_authenticated/lender/discovery")({
-  component: DiscoveryPage,
+  component: () => (
+    <DiscoveryLanguage>
+      <DiscoveryPage />
+    </DiscoveryLanguage>
+  ),
 });
 
 function money(cents: number | null | undefined) {
