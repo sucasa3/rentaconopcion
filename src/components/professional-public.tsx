@@ -86,19 +86,16 @@ export function FourAnswers({ audience }: { audience: PreviewKind }) {
   const cases =
     audience === "agent"
       ? ([
-          ["market_timing", "A former buyer asks for a neighborhood update."],
-          ["move_up", "The family is deciding between adding a bedroom and moving."],
-          ["equity", "A homeowner asks what a nearby sale means for their home."],
-          ["recent_purchase", "A recent buyer has a question about maintaining their first home."],
+          ["equity", "After a nearby sale, Elena asks what her home might sell for this spring."],
+          ["move_up", "Maya needs another bedroom but wants to stay in the same school district."],
+          ["market_timing", "Luis put his search on hold last year. He now has a job start date in Atlanta."],
+          ["investment", "A former client asks about rental demand near the university."],
         ] as const)
       : ([
-          [
-            "mortgage_review",
-            "A borrower’s annual review is due. Their current financial goals are unknown.",
-          ],
-          ["move_up", "A borrower wants to buy closer to work next spring."],
-          ["refinance_review", "A borrower wants a lower payment but may sell in two years."],
-          ["heloc", "A homeowner is getting bids for a kitchen remodel."],
+          ["move_up", "Maya wants to list in May and buy a larger home before school starts."],
+          ["equity", "Jordan asks how much of the sale proceeds could go toward the next home."],
+          ["mortgage_review", "A lead who paused last winter now wants to buy before a lease expires."],
+          ["heloc", "A homeowner is comparing a contractor’s bid with the cost of a larger home."],
         ] as const);
   const [topic, example] = cases[selected];
   const action = matchupActionFor(audience, topic);
@@ -108,7 +105,7 @@ export function FourAnswers({ audience }: { audience: PreviewKind }) {
         <p className="pro-kicker">{t("pub.four.eyebrow")}</p>
         <h2>{t(audience === "agent" ? "pub.four.title_agent" : "pub.four.title_lender")}</h2>
         <div className="pro-grid">
-          <div role="group" aria-label="Choose a challenge">
+          <div role="group" aria-label="Choose a signal">
             {items.map(([title], i) => (
               <button
                 type="button"
@@ -124,12 +121,12 @@ export function FourAnswers({ audience }: { audience: PreviewKind }) {
             ))}
           </div>
           <article id="solution" aria-live="polite">
-            <p className="pro-kicker">How SuCasa helps</p>
+            <p className="pro-kicker">What to explore</p>
             <p>{items[selected][1]}</p>
             <div>
               <strong>Fictional example</strong> · {example}
             </div>
-            <p className="pro-kicker">Try this opener</p>
+            <p className="pro-kicker">Confirm their plans</p>
             <blockquote>“{action.question}”</blockquote>
           </article>
         </div>

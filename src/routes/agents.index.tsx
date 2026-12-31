@@ -13,10 +13,10 @@ import { useLanguage } from "@/lib/i18n";
 
 export const Route = createFileRoute("/agents/")({
   head: () => ({ meta: [
-    { title: "SuCasa for Agents — Your Relationships, Prioritized" },
-    { name: "description", content: "Know who deserves attention, why now, what to say, and what to do next. Start with 100 Home Profiles free." },
-    { property: "og:title", content: "SuCasa for Agents — Your Relationships, Prioritized" },
-    { property: "og:description", content: "Turn your existing homeowner relationships into a clear daily priority list." },
+    { title: "SuCasa for Agents — Find Buyers and Sellers in Your Database" },
+    { name: "description", content: "Spot buying and selling signals among past clients and leads. See who to call, why now and how to start the conversation." },
+    { property: "og:title", content: "SuCasa for Agents — Find Buyers and Sellers in Your Database" },
+    { property: "og:description", content: "Spot buying and selling signals among past clients and leads. See who to call, why now and how to start the conversation." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }, { name: "robots", content: "index,follow" },
   ], links: [{ rel: "canonical", href: "https://sucasa.com/agents" }] }),
   component: AgentsLandingPage,
@@ -36,7 +36,7 @@ function AgentsLandingPage() {
           <p className="text-sm font-semibold text-status-opportunity">{t("pub.agents.eyebrow")}</p>
           <h1 className="mt-3 max-w-3xl text-[2.5rem] font-semibold leading-[1.04] sm:text-5xl lg:text-6xl">{t("pub.agents.h1")}</h1>
           <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">{t("pub.agents.sub")}</p>
-          <a href="#solutions" className="pro-jump">Explore four common challenges <ArrowRight size={16} aria-hidden /></a>
+          <a href="#solutions" className="pro-jump">See four signals in action <ArrowRight size={16} aria-hidden /></a>
         <div className="mt-7 flex flex-col gap-3 sm:flex-row">
             <Button asChild size="lg" className="min-h-12 bg-sucasa-orange text-sucasa-orange-foreground hover:bg-sucasa-orange/90"><Link to="/agent-start" search={{ source: "agents_hero" }} onClick={() => track("agent_start_clicked")}>{t("pub.agents.cta_primary")} <ArrowRight /></Link></Button>
             <Button asChild size="lg" variant="outline" className="min-h-12"><Link to="/agents/pricing" onClick={() => track("agent_pricing_clicked")}>{t("pub.agents.cta_pricing")}</Link></Button>

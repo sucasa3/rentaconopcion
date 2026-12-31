@@ -3,18 +3,14 @@ import { ConversationBrief } from "./conversation-brief";
 
 export const sampleBriefs = {
   agent: {
-    approach: "Compare the cost of adding a bedroom with the cost of moving nearby.",
-    confirm:
-      "Ask which matters more to Maya, staying on her street or having more space this year.",
-    sample:
-      "## Start with her priorities\nWhat would an extra room change for your family?\n## If she wants to stay\nOffer to share recent sales of similar homes with and without additions. Avoid assuming a renovation will pay for itself.\n## If she is open to moving\nAsk which neighborhoods she would consider before sending listings.",
+    approach: "One move could mean a listing and a purchase.",
+    confirm: "Ask whether staying in the school district matters more than adding space right away.",
+    sample: "## Start with her plans\nWould you consider a larger home nearby, or would you prefer to add on?\n## If she wants to move\nOffer a pricing review of her current home and a short list of larger homes in the same district.\n## If she wants to stay\nOffer recent comparable sales to help her evaluate the addition.",
   },
   lender: {
-    approach: "Maya wants to understand how an addition could affect her monthly budget.",
-    confirm:
-      "Confirm the project estimate and her preferred payment range before comparing options.",
-    sample:
-      "## Start with the budget\nHow much of the project would you like to cover from savings?\n## What to verify\nCheck the current loan statement, contractor estimate and timeline with Maya. Estimated equity alone does not establish borrowing eligibility.\n## If she is still deciding\nOffer a cost comparison when she has written estimates.",
+    approach: "The sale of Maya’s current home could help fund her next purchase.",
+    confirm: "Check whether she needs the sale proceeds before she can close on another home.",
+    sample: "## Start with the timing\nWould you like to sell first, or are you hoping to buy before you move out?\n## Verify the numbers\nAsk for a current payoff statement and review estimated selling costs. Estimated equity alone cannot establish buying power.\n## Next step\nOffer to review a purchase budget based on her preferred payment and verified funds.",
   },
 };
 export function MatchupExample({ role }: { role: "agent" | "lender" }) {
@@ -26,15 +22,15 @@ export function MatchupExample({ role }: { role: "agent" | "lender" }) {
         address="Roswell, Georgia · Fictional example"
         score={agent ? 94 : 89}
         label={agent ? "Match score" : "Contact priority"}
-        category={agent ? "Home plans" : "Mortgage review"}
+        category={agent ? "Possible sale & purchase" : "Potential purchase loan"}
       />
       <div className="mu-read">
         <section className="mu-section">
           <h3 className="mu-overline">Why now</h3>
           <p className="mu-lead">
             {agent
-              ? "Maya needs another bedroom and wants to stay near her family."
-              : "Maya asked about funding an addition while keeping her current mortgage."}
+              ? "Maya asked what her home could sell for and whether she could buy a four-bedroom nearby."
+              : "Maya plans to sell this spring and buy a larger home before school starts."}
           </p>
         </section>
         <ConversationBrief id={role} {...sampleBriefs[role]} />
