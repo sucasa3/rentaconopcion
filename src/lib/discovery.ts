@@ -141,7 +141,7 @@ export const GROUP_LABEL: Record<DiscoveryGroup, string> = {
 
 export const GROUP_BLURB: Record<DiscoveryGroup, string> = {
   mortgage_review: "Loan facts suggest a review of the current mortgage may be worthwhile.",
-  equity: "Estimated equity has moved enough that an equity conversation may be worthwhile.",
+  equity: "The current equity estimate may be worth reviewing with the homeowner.",
   plans: "Signals suggest the homeowner's plans for the home may be changing.",
   other: "Other property or engagement signals worth a look.",
 };

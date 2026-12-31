@@ -449,3 +449,144 @@
     display: none;
   }
 }
+.sc-layout:not(.sc-story) > div > h2 {
+  font:
+    500 clamp(35px, 4vw, 56px)/1.06 Georgia,
+    serif;
+  letter-spacing: -0.045em;
+  margin: 14px 0 20px;
+  text-wrap: balance;
+}
+.sc-discover,
+.sc-faq {
+  scroll-margin-top: 84px;
+}
+.sc-discover {
+  border-bottom: 1px solid #dbe1ea;
+}
+.sc-discover ol {
+  list-style: none;
+  padding: 0;
+  margin-top: 26px;
+}
+.sc-discover li {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.sc-discover li b {
+  font: italic 24px Georgia;
+  color: #c34017;
+}
+.sc-discover h3 {
+  font-size: 18px;
+  font-weight: 700;
+}
+.sc-discover li p,
+.sc-benefits p,
+.sc-faq details p {
+  color: #50627c;
+  font-size: 16px;
+  line-height: 1.55;
+  margin-top: 5px;
+}
+.sc-discover .sc-actions > *:only-child {
+  background: #ce4217;
+  color: #fff;
+}
+.sc-discover .op-report {
+  box-shadow: 0 22px 60px #0d294315;
+}
+.sc-value {
+  background: linear-gradient(125deg, #fff4e9, #f4f7fb);
+}
+.sc-calc {
+  border: 1px solid #e2e7ed;
+  border-radius: 24px;
+  background: white;
+  padding: clamp(16px, 3vw, 32px);
+  box-shadow: 0 16px 48px #1027440d;
+}
+.sc-calc label {
+  display: grid;
+  grid-template-columns: 1fr 44%;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+.sc-calc input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #bbc8d8;
+  padding: 11px 8px;
+  border-radius: 10px;
+  background: white;
+  color: #102744;
+  font-size: 16px;
+}
+.sc-calc output {
+  display: block;
+  border-radius: 16px;
+  padding: 20px;
+  color: white;
+  background: #102744;
+  margin: 19px 0 12px;
+  overflow-wrap: anywhere;
+}
+.sc-calc output strong {
+  display: block;
+  font: 500 clamp(32px, 4vw, 50px)/1.1 Georgia;
+  margin-top: 6px;
+}
+.sc-calc small {
+  display: block;
+  line-height: 1.5;
+  color: #51637b;
+}
+.sc-benefits {
+  align-items: start;
+}
+.sc-benefits svg {
+  color: #c34017;
+  width: 36px;
+  height: 36px;
+}
+.sc-layout.sc-benefits > div > h2 {
+  font-size: clamp(30px, 3vw, 40px);
+}
+.sc-faq {
+  border-top: 1px solid #dbe1ea;
+  align-items: start;
+}
+.sc-faq details {
+  border-bottom: 1px solid #dbe1ea;
+  padding-block: 17px;
+}
+.sc-faq summary {
+  cursor: pointer;
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  font-weight: 650;
+}
+.sc-faq svg {
+  color: #c34017;
+  flex: none;
+}
+.sc-faq details[open] svg {
+  transform: rotate(45deg);
+}
+@media (max-width: 420px) {
+  .sc-actions > * {
+    font-size: 14px;
+    padding: 12px 15px;
+  }
+  .sc-calc label {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}

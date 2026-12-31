@@ -1,3 +1,4 @@
+import { summarizeRankedBook } from "./ranked-report";
 import { agentTopic } from "./matchup-actions";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -40,10 +41,12 @@ export const getAgentDiscovery = createServerFn({ method: "POST" })
       opportunityId: string | null;
     })[] = [];
     let signalsFailed = false;
+    let opportunityReport: ReturnType<typeof summarizeRankedBook> | null = null;
     try {
       const q = await buildActionQueue(context.supabase, context.userId, "agent", 60);
-      top = q.items
-        .filter((i) => i.portfolioId === data.portfolioId)
+      const book = q.items.filter((i) => i.portfolioId === data.portfolioId);
+      opportunityReport = summarizeRankedBook(book, q.counts.total > q.items.length);
+      top = book
         .slice(0, 3)
         .map((i) => {
           const topic = agentTopic(i.category, i.channels);
@@ -72,6 +75,7 @@ export const getAgentDiscovery = createServerFn({ method: "POST" })
       capacity: { total: Math.max(granted, 0), remaining, active: active ?? 0, hasFree, freeGranted: Math.max(freeGranted, 0) },
       hasRun: Boolean(run),
       signalsFailed,
+      opportunityReport,
       processing,
       report: (run as any)?.report ?? null,
       pendingCount: ((run as any)?.pending_rows ?? []).length,

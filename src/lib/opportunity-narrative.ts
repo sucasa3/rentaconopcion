@@ -98,8 +98,9 @@ function agentPlay(input: NarrativeInput): string {
   if (cat(c, "move_up", "downsize")) return "move_up";
   if (cat(c, "listing_ready", "market_activity", "value_change")) return "market_update";
   if (cat(c, "maintenance", "home_care", "inspection")) return "home_care";
-  if (cat(c, "permits")) return "improvements";
+  if (cat(c, "permits") || (cat(c, "permit_activity") && (f.permitCount || f.lastPermitDate))) return "improvements";
   if (cat(c, "recent_purchase")) return "new_homeowner";
+  if (cat(c, "free_and_clear") && f.lienStatus === "likely_paid_off") return "verify_record";
   // Financing detections become a relationship play for agents.
   if (c.some((x) => FINANCING.has(x))) {
     const smallAndLong =
@@ -223,16 +224,28 @@ function agentNarrative(play: string, input: NarrativeInput): Narrative {
         openerSeed: `Hi ${name} — a couple of seasonal items are coming due on your home. Want me to point you to someone good?`,
       };
 
+    case "verify_record":
+      return {
+        ...base,
+        play,
+        headline: "Home record review",
+        whyNow: "An earlier mortgage appears in the records, but no active lien was found.",
+        whyItMatters: "Records can be incomplete. Confirm the information before discussing plans.",
+        howToBeUseful: "Offer a current home value review and ask what has changed.",
+        cta: "Review the home record",
+        openerSeed: `Hi ${name}, would a current home value update be helpful as you think about your plans?`,
+      };
+
     case "improvements":
       return {
         ...base,
         play,
-        headline: "Recent improvements — worth noting",
+        headline: "Permit activity on record",
         whyNow: f.lastPermitDate ? `Permit activity recorded ${f.lastPermitDate}.` : "Recorded permit activity on the property.",
-        whyItMatters: "Work done on the home can change its position and is a natural thing to ask about.",
+        whyItMatters: "A permit can be a reason to ask about a project. It does not establish that work was completed.",
         howToBeUseful: "Ask about the project and update your record of the home.",
         cta: "Ask about the project",
-        openerSeed: `Hi ${name} — I noticed some work recorded on your home. How did the project turn out?`,
+        openerSeed: `Hi ${name} — I saw a permit on file for your property. Is there a project you’d like to talk through?`,
       };
 
     case "new_homeowner":

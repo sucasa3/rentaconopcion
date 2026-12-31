@@ -1,3 +1,4 @@
+import {DiscoveryExample} from "./professional-benefits";
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { ArrowRight, Pause, Play } from "lucide-react";
@@ -9,31 +10,31 @@ import type { PreviewKind } from "./professional-public";
 const stories = {
   agent: {
     signals: [
-      "Home value question",
-      "More space needed",
+      "Home value review",
+      "Permit activity",
       "Moving plans",
       "Estimated equity",
       "Ownership history",
-      "Investment interest",
+      "Recent purchase",
     ],
     title: "The sign in their yard has someone else’s name.",
     loss: "You helped them buy the house. Then a few years went by. By the time you heard they needed another bedroom, they’d already chosen a listing agent.",
     lead: "Remember the buyer who put the search on hold? A new moving date in your notes gives you a reason to ask what’s changed.",
-    step: "Review Maya’s question about selling, then ask what she needs from her next home. One conversation could lead to a listing and a purchase.",
+    step: "Maya’s purchase record and estimated equity give you a reason to offer a value update. If she wants more room, you can help her weigh a sale and a purchase.",
   },
   lender: {
     signals: [
       "Next purchase",
-      "Down payment question",
+      "Estimated LTV",
       "Estimated equity",
       "Loan age",
       "Mortgage review",
-      "Renovation plans",
+      "Recorded rate",
     ],
     title: "You closed their first loan. Who gets the next one?",
     loss: "Your past borrower starts touring homes. By the time you hear about the move, another lender has already walked them through a purchase budget.",
     lead: "A lead who paused last year now has a lease ending in June. That timing can matter more than a change in rates.",
-    step: "Check how Maya’s planned sale fits her purchase timeline. Ask whether she needs to sell first before you discuss a budget.",
+    step: "A decade of ownership and estimated equity give you a reason to check in. If Maya is considering a move, ask whether she needs to sell before buying.",
   },
 };
 export function ProfessionalStory({
@@ -71,7 +72,7 @@ export function ProfessionalStory({
                 </>
               ) : (
                 <>
-                  Your next loan <em>already closed</em> with you once.
+                  Your next loan <em>could be in</em> your database.
                 </>
               )}
             </h1>
@@ -103,11 +104,11 @@ export function ProfessionalStory({
             <div className="sc-signal">
               <small>● &nbsp; Sample signal</small>
               <strong>
-                {agent ? "“What could we sell for?”" : "“Can we buy before we sell?”"}
+                {agent ? "Est. equity · $250,000" : "10 years in the home"}
               </strong>
               {agent
-                ? "Past buyer · Needs another bedroom"
-                : "Past borrower · Planning a spring sale"}
+                ? "10 years in a two-bedroom home"
+                : "Past borrower · $250,000 estimated equity"}
             </div>
             <span>Fictional example</span>
           </div>
@@ -133,6 +134,7 @@ export function ProfessionalStory({
           {paused ? <Play size={16} /> : <Pause size={16} />}
         </button>
       </div>
+      <DiscoveryExample role={role} start={start}/>
       <section className="sc-layout sc-story" id="matchup">
         <div>
           <p className="pro-kicker">The missed opportunity</p>

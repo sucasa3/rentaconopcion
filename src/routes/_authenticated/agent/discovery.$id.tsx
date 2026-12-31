@@ -1,3 +1,4 @@
+import { OpportunityReport } from "@/components/opportunity-report";
 import { DiscoveryOutcome } from "@/components/discovery-outcome";
 import { MatchupSuggestion } from "@/components/matchup-suggestion";
 import { discoveryEmptyState } from "@/lib/discovery-status";
@@ -232,9 +233,17 @@ function AgentDiscovery() {
             </section>
           )}
 
+          {d?.opportunityReport && !d.signalsFailed && d.opportunityReport.total > 0 && (
+            <OpportunityReport groups={d.opportunityReport.groups}
+              scope={d.opportunityReport.limited
+                ? "This book’s contacts in the first 60 workspace priorities. Each person appears once."
+                : "Current ranked contacts in this book. Each person appears once, under their highest priority."}
+              target="agent-priorities" />
+          )}
+
           {d && (
             <section className="rounded-3xl border border-border bg-card p-4 shadow-soft sm:p-5">
-              <h2 className="text-base font-semibold">{t("adisc.top_title")}</h2>
+              <h2 id="agent-priorities" className="scroll-mt-24 text-base font-semibold">{t("adisc.top_title")}</h2>
               {d.top.length > 0 && <p className="mt-1 text-xs text-muted-foreground">{t("adisc.top_note")}</p>}
               {(d.processing.awaiting > 0 || d.processing.needsReview > 0) && (
                 <p className="mt-1 text-xs text-muted-foreground">

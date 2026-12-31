@@ -1,3 +1,4 @@
+import { OpportunityReport } from "@/components/opportunity-report";
 import { DiscoveryOutcome } from "@/components/discovery-outcome";
 import { MatchupSuggestion } from "@/components/matchup-suggestion";
 import { useEffect, useRef, useState } from "react";
@@ -338,18 +339,12 @@ function DiscoveryPage() {
 
 
           {data.groups?.length ? (
-            <section className="grid gap-3 sm:grid-cols-2">
-              {data.groups.map((g: any) => (
-                <div key={g.key} className="rounded-2xl border border-border bg-card p-4">
-                  <p className="text-2xl font-semibold text-foreground">{g.count}</p>
-                  <p className="text-sm font-medium text-foreground">{g.label}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{g.blurb}</p>
-                </div>
-              ))}
-            </section>
+            <OpportunityReport groups={data.groups}
+              scope="Across your book, grouped by primary review. Counts include preview-only results."
+              target={data.revealed.length ? "lender-priorities" : undefined} />
           ) : null}
 
-          <section className="space-y-3">
+          <section id="lender-priorities" className="scroll-mt-24 space-y-3">
             <h2 className="text-base font-semibold text-foreground">
               {data.revealed.length
                 ? L(`Your top ${data.revealed.length} unlocked now`, `Tus ${data.revealed.length} principales, desbloqueados ahora`)

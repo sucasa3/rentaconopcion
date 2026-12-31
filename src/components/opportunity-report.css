@@ -1,0 +1,87 @@
+.op-report {
+  min-width: 0;
+  border-radius: 24px;
+  border: 1px solid #dce5ef;
+  background: white;
+  overflow: hidden;
+  color: #102744;
+  padding: clamp(18px, 3vw, 32px);
+  box-shadow: 0 12px 40px #1027440b;
+}
+.op-report header span {
+  color: #ad3713;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font: 700 11px Arial;
+}
+.op-report h2 {
+  font:
+    500 32px/1.1 Georgia,
+    serif;
+  letter-spacing: -0.04em;
+  margin: 7px 0 16px;
+}
+.op-report strong {
+  font:
+    500 48px/1 Georgia,
+    serif;
+  margin-right: 6px;
+  color: #b83b17;
+}
+.op-report small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #51637b;
+  margin-top: 6px;
+}
+.op-report ul {
+  list-style: none;
+  margin: 20px 0;
+  padding: 0;
+}
+.op-report li {
+  margin-top: 16px;
+}
+.op-report li > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.op-track {
+  height: 7px;
+  border-radius: 10px;
+  background: #edf1f6;
+  margin-top: 6px;
+  overflow: hidden;
+}
+.op-track i {
+  background: #173d68;
+  border-radius: 10px;
+}
+.op-report li:first-child i {
+  background: #ef602c;
+}
+.op-report a {
+  color: #b43b16;
+  font-weight: 700;
+  font-size: 14px;
+  display: inline-block;
+  padding: 10px 0;
+}
+
+.op-report summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: #264f78;
+  padding: 8px 0;
+}
+.op-report details[open] {
+  padding-bottom: 10px;
+}
+.op-report details small {
+  margin-top: 0;
+}

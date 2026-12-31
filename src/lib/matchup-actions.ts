@@ -52,6 +52,10 @@ const ACTIONS: Record<MatchupAudience, Partial<Record<OpportunityCategory, Local
         question: "¿Te ayudaría revisar el valor actual de tu casa y tu capital acumulado?",
       },
     },
+    permit_activity: {
+      en: {label:"Project check-in",question:"Is there a project I can help you plan or evaluate?"},
+      es: {label:"Consulta sobre proyectos",question:"¿Hay algún proyecto que pueda ayudarte a planificar o evaluar?"},
+    },
     home_condition: {
       en: {
         label: "Home improvement check-in",

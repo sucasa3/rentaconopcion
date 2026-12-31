@@ -86,16 +86,16 @@ export function FourAnswers({ audience }: { audience: PreviewKind }) {
   const cases =
     audience === "agent"
       ? ([
-          ["equity", "After a nearby sale, Elena asks what her home might sell for this spring."],
-          ["move_up", "Maya needs another bedroom but wants to stay in the same school district."],
-          ["market_timing", "Luis put his search on hold last year. He now has a job start date in Atlanta."],
-          ["investment", "A former client asks about rental demand near the university."],
+          ["equity", "Elena’s estimated value is $600,000, with an estimated balance of $350,000."],
+          ["move_up", "Maya’s recorded purchase was 10 years ago. She has an estimated $250,000 in equity."],
+          ["permit_activity", "A permit is on file for Luis’s home. The record doesn’t confirm completion."],
+          ["market_timing", "A previous loan appears in Jordan’s records, but no current lien was found."],
         ] as const)
       : ([
-          ["move_up", "Maya wants to list in May and buy a larger home before school starts."],
-          ["equity", "Jordan asks how much of the sale proceeds could go toward the next home."],
-          ["mortgage_review", "A lead who paused last winter now wants to buy before a lease expires."],
-          ["heloc", "A homeowner is comparing a contractor’s bid with the cost of a larger home."],
+          ["move_up", "Maya has owned her home for 10 years and has an estimated $250,000 in equity."],
+          ["equity", "Jordan’s modeled home value is $500,000 and the estimated loan balance is $275,000."],
+          ["refinance_review", "Lee’s file shows a rate of 6.75% and an estimated balance of $310,000."],
+          ["recent_purchase", "Avery’s purchase was recorded eight months ago."],
         ] as const);
   const [topic, example] = cases[selected];
   const action = matchupActionFor(audience, topic);
