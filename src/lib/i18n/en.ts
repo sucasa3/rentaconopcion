@@ -1105,7 +1105,7 @@ export const en = {
   // -------------------------------------------------------- public: /agents
   "pub.agents.eyebrow": "SuCasa for real-estate agents",
   "pub.agents.h1": "Find your next buyer or seller in your database.",
-  "pub.agents.sub": "Upload your past clients and leads. SuCasa looks for buying and selling signals in property records and conversations you’ve saved, then ranks who to reach out to and shows you why.",
+  "pub.agents.sub": "A past client needs more space. A lead you met last year is ready to look again. SuCasa helps you spot buying and selling signals in your existing database.",
   "pub.agents.cta_primary": "Get 100 Home Profiles Free",
   "pub.agents.cta_pricing": "View pricing",
   "pub.agents.microcopy": "Free permanently for your first 100 Home Profiles. No credit card required.",
@@ -1170,7 +1170,7 @@ export const en = {
   // ------------------------------------------------------- public: /lenders
   "pub.lenders.eyebrow": "SuCasa for mortgage lenders",
   "pub.lenders.h1": "Find your next purchase loan in your database.",
-  "pub.lenders.sub": "Which past clients and leads might sell and buy again? SuCasa brings together moving plans, mortgage details and estimated equity to help you spot potential borrowers and prioritize your calls.",
+  "pub.lenders.sub": "Your past borrowers and leads may be planning their next move. SuCasa helps you spot purchase opportunities using saved conversations, mortgage details and estimated equity.",
   "pub.lenders.cta_primary": "Start Free Discovery",
   "pub.lenders.cta_pricing": "View pricing",
   "pub.lenders.microcopy": "Review up to 100 contacts. No card, contract or automatic outreach.",
