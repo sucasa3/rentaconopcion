@@ -56,14 +56,14 @@ export function AgentToday() {
   const qc = useQueryClient();
 
   const overviewFn = useServerFn(getBusinessOverview);
-  const { data: overview, isLoading: overviewLoading, refetch: refetchOverview } = useQuery({
+  const { data: overview, isLoading: overviewLoading, isFetching: refreshingOverview, isError: overviewFailed, refetch: refetchOverview } = useQuery({
     queryKey: ["business-overview", "agent"],
     queryFn: () => overviewFn({ data: { orgType: "agent" } }),
     staleTime: 60_000,
   });
 
   const queueFn = useServerFn(getActionQueue);
-  const { data: queue, isLoading: queueLoading, isError: queueFailed, refetch: refetchQueue } = useQuery({
+  const { data: queue, isLoading: queueLoading, isFetching: refreshingQueue, isError: queueFailed, refetch: refetchQueue } = useQuery({
     queryKey: ["action-queue", "agent"],
     queryFn: () => queueFn({ data: { audience: "agent", limit: 25 } }),
     staleTime: 30_000,
@@ -136,12 +136,12 @@ export function AgentToday() {
   if (overviewLoading || queueLoading) return <TodaySkeleton />;
 
   // No homeowners yet — the intelligent import state, never a zeroed dashboard.
-  if (clientCount === 0) {
+  if (!overviewFailed && clientCount === 0) {
     return <EmptyBook bookId={book?.id ?? null} />;
   }
 
   // A failed signal request is an error with a retry, never "preparing".
-  if (queueFailed || (overview as any)?.signalsError) {
+  if (overviewFailed || queueFailed || (overview as any)?.signalsError) {
     return (
       <SignalsFailed
         count={clientCount}
@@ -162,10 +162,8 @@ export function AgentToday() {
     enrichmentPending: ((overview as any)?.enrichmentProcessing ?? 0) > 0,
   });
 
-  if (mode === "preparing") {
-    return <PreparingBook count={clientCount} bookId={book?.id ?? null} />;
-  }
-
+  const analysis = overview?.analysis;
+  const incomplete = analysis && (analysis.waiting + analysis.running + analysis.needsReview > 0);
   const best = items[cursor] ?? null;
   const upNext = items.filter((_, i) => i !== cursor).slice(0, 5);
   function focus(id: string) {
@@ -175,16 +173,15 @@ export function AgentToday() {
   const handled = handledToday(queue?.recentOutcomes ?? []);
   const monitored = clientCount;
   const engagedCount = queue?.counts?.engaged ?? 0;
-  const quiet = items.length === 0;
   const hour = new Date().getHours();
   const greeting = t(hour < 12 ? "biz.greet.morning" : hour < 18 ? "biz.greet.afternoon" : "biz.greet.evening");
 
   return (
     <SupportingFactsProvider audience="agent" clientIds={[best?.clientId, ...upNext.map((x) => x.clientId)].filter(Boolean) as string[]}>
     <div className="professional-detail space-y-6 bg-background px-4 pb-12 pt-4 sm:px-6 sm:pt-6">
-      {best ? <MatchupHeading greeting={greeting} /> : <h1 className="text-2xl font-semibold">{greeting}. {t("biz.at.steady")}</h1>}
+      {best ? <MatchupHeading greeting={greeting} /> : <h1 className="text-2xl font-semibold">{greeting}.</h1>}
       <details className="text-sm">
-        <summary className="cursor-pointer font-semibold text-primary">{t("biz.at.daily_intel")} · {attentionTotal} {t("biz.at.need_attention")}</summary>
+        <summary className="cursor-pointer font-semibold text-primary">{t("biz.at.daily_intel")}{(!incomplete || attentionTotal > 0) && <> · {attentionTotal} {t("biz.at.need_attention")}</>}</summary>
         <dl className="mt-3 grid max-w-xl grid-cols-3 divide-x divide-border">
           <DailyMetric value={attentionTotal} label={t("biz.at.need_attention")} />
           <DailyMetric value={tasksDue} label={t("biz.at.followups")} />
@@ -236,17 +233,16 @@ export function AgentToday() {
             pending={outcome.isPending}
           />
         </section>
-      ) : (
+      ) : null}
 
-        <div className="rounded-3xl border border-surface-warm-border bg-surface-warm p-6 text-center">
-          <CheckCircle2 className="mx-auto h-7 w-7 text-status-positive" />
-          <p className="mt-2 font-semibold">{t("biz.at.good_shape")}</p>
-          <p className="mt-1.5 text-sm leading-relaxed text-text-secondary">
-            {t(monitored === 1 ? "biz.at.good_shape_body_one" : "biz.at.good_shape_body_many", {
-              count: monitored.toLocaleString(),
-            })}
-          </p>
-        </div>
+      {incomplete ? (
+        <AnalysisStatus {...analysis} count={clientCount} compact={!!best}
+          refreshing={refreshingOverview || refreshingQueue}
+          onRefresh={() => { void refetchOverview(); void refetchQueue(); }} />
+      ) : !best && (
+        <p className="rounded-3xl border bg-surface-warm p-6 text-center font-semibold">
+          No ranked Matchups today. You can still search your homeowners below.
+        </p>
       )}
 
       {upNext.length > 0 && (
@@ -701,44 +697,35 @@ function SignalsFailed({ count, bookId, onRetry }: { count: number; bookId: stri
   );
 }
 
-function PreparingBook({ count, bookId }: { count: number; bookId: string | null }) {
-  const t = useT();
-  const steps = [
-    t("biz.at.prep_s1"),
-    t("biz.at.prep_s2"),
-    t("biz.at.prep_s3"),
-    t("biz.at.prep_s4"),
-  ];
-  const [step, setStep] = useState(0);
-  useEffect(() => {
-    const id = window.setInterval(() => setStep((s) => (s + 1) % steps.length), 1600);
-    return () => window.clearInterval(id);
-  }, [steps.length]);
-
+function AnalysisStatus({ waiting, running, needsReview, count, compact, refreshing, onRefresh }: {
+  waiting: number; running: number; needsReview: number; count: number;
+  compact: boolean; refreshing: boolean; onRefresh: () => void;
+}) {
   return (
-    <div className="px-4 py-10 sm:px-6">
-      <div className="mx-auto max-w-md">
-        <h1 className="text-2xl font-semibold tracking-tight">{t("biz.at.prep_title")}</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {t("biz.at.prep_body", { count: count.toLocaleString() })}
-        </p>
-        {bookId && <AddHomeownersActions bookId={bookId} />}
-        <ul className="mt-6 space-y-3">
-          {steps.map((s, i) => (
-            <li key={i} className="flex items-center gap-3 text-sm">
-              {i < step ? (
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-primary" />
-              ) : i === step ? (
-                <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" />
-              ) : (
-                <span className="h-5 w-5 shrink-0 rounded-full border border-border" />
-              )}
-              <span className={i <= step ? "" : "text-muted-foreground"}>{s}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
+    <section className="rounded-3xl bg-[#102b46] p-5 text-white sm:p-7" aria-live="polite">
+      <p className="text-xs font-bold uppercase tracking-widest text-[#ffac81]">
+        Property analysis · {count.toLocaleString()} {count === 1 ? "home" : "homes"} saved
+      </p>
+      {!compact && (
+        <h2 className="mt-3 font-serif text-3xl leading-tight">
+          {running ? "Analysis in progress" : waiting ? "Waiting for analysis" : "Analysis needs review"}
+        </h2>
+      )}
+      <dl className="my-5 grid grid-cols-3 gap-2 border-y border-white/20 py-4">
+        {([["Queued", waiting], ["In progress", running], ["Needs review", needsReview]] as const).map(([label, value]) => (
+          <div key={label} className="flex flex-col-reverse">
+            <dt className="text-xs text-white/80">{label}</dt>
+            <dd className="text-2xl font-semibold tabular-nums">{value.toLocaleString()}</dd>
+          </div>
+        ))}
+      </dl>
+      {waiting > 0 && <p className="text-sm leading-relaxed">Queued homes are waiting for processing. SuCasa can rank new Matchups once it has enough property data.</p>}
+      {needsReview > 0 && <p className="text-sm leading-relaxed">Contact SuCasa support for help with records marked for review.</p>}
+      <button type="button" disabled={refreshing} onClick={onRefresh}
+        className="mt-4 rounded-full bg-white px-5 py-3 text-sm font-semibold text-[#102b46]">
+        {refreshing ? "Checking…" : "Refresh status"}
+      </button>
+    </section>
   );
 }
 

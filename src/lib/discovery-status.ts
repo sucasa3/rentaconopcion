@@ -19,3 +19,10 @@ export function discoveryEmptyState(i: { signalsFailed: boolean; awaiting: numbe
   if (i.awaiting > 0) return "processing";
   return i.hasRun || i.active > 0 ? "no_results" : "before_upload";
 }
+
+/** Waiting for a release and actively running are distinct on Today. */
+export function todayAnalysis(rows: { status: string }[]) {
+  const { awaiting, needsReview } = summarizeDiscoveryProcessing(rows);
+  const waiting = rows.filter(row => row.status === "pending").length;
+  return { waiting, running: awaiting - waiting, needsReview };
+}

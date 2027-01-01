@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { personalBook } from "./personal-book";
+import { todayAnalysis } from "./discovery-status";
 import { selectInChunks } from "./chunked-in";
 
 /**
@@ -69,6 +70,7 @@ export const getBusinessOverview = createServerFn({ method: "POST" })
       campaigns: [] as any[],
       signalsError: null as string | null,
       enrichmentProcessing: 0,
+      analysis: todayAnalysis([]),
     };
     if (!orgIds.length) {
       // A member paused by a seat reduction gets an explicit message, not "no access yet".
@@ -107,10 +109,13 @@ export const getBusinessOverview = createServerFn({ method: "POST" })
     const bookIds = visible.map((p: any) => p.id);
     if (!bookIds.length) return { ...empty, orgs };
 
-    const { data: clients } = await supabase
+    const clientQuery = supabase
       .from("lender_portfolio_clients")
       .select("id, portfolio_id, client_name, client_email, client_phone, homeowner_id, created_at, updated_at")
       .in("portfolio_id", bookIds);
+    if (data.orgType === "agent") clientQuery.is("archived_at", null);
+    const { data: clients, error: clientError } = await clientQuery;
+    if (clientError) throw new Error("Unable to load homeowners");
     const rows = clients ?? [];
     const clientById = new Map(rows.map((c: any) => [c.id, c]));
     // Unique people behind the property rows (one person can own several
@@ -129,7 +134,7 @@ export const getBusinessOverview = createServerFn({ method: "POST" })
     // to the client (signalsError) instead of looking like "no signals yet".
     let opps: any[] = [];
     let signalsError: string | null = null;
-    let processing = 0;
+    let analysis = todayAnalysis([]);
     try {
       const ids = rows.map((r: any) => r.id);
       opps = (
@@ -145,11 +150,11 @@ export const getBusinessOverview = createServerFn({ method: "POST" })
       )
         .sort((a: any, b: any) => (b.score ?? 0) - (a.score ?? 0))
         .slice(0, 200);
-      // Only jobs a worker has actually claimed count as preparation.
-      const jobs = await selectInChunks(ids, (b) =>
-        supabase.from("property_enrichment_queue").select("id").in("portfolio_client_id", b).eq("status", "processing"),
-      );
-      processing = jobs.length;
+      const jobs = await selectInChunks(ids, (b) => {
+        const query = supabase.from("property_enrichment_queue").select("status").in("portfolio_client_id", b);
+        return data.orgType === "agent" ? query : query.eq("status", "processing");
+      });
+      analysis = todayAnalysis(jobs);
     } catch (e) {
       console.error("[business-overview] signal fetch failed", e);
       signalsError = "signals_unavailable";
@@ -260,6 +265,7 @@ export const getBusinessOverview = createServerFn({ method: "POST" })
       today,
       campaigns,
       signalsError,
-      enrichmentProcessing: processing,
+      enrichmentProcessing: analysis.running,
+      analysis,
     };
   });
