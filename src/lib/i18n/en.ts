@@ -1105,14 +1105,14 @@ export const en = {
   // -------------------------------------------------------- public: /agents
   "pub.agents.eyebrow": "SuCasa for real-estate agents",
   "pub.agents.h1": "Find your next buyer or seller in your database.",
-  "pub.agents.sub": "Find potential listings and buyers among past clients and leads. SuCasa ranks contacts using available property records, estimated equity and relationship history.",
+  "pub.agents.sub": "SuCasa spots buying and selling signals among past clients and leads so you know who to call and why.",
   "pub.agents.cta_primary": "Get 100 Home Profiles Free",
   "pub.agents.cta_pricing": "View pricing",
   "pub.agents.microcopy": "Free permanently for your first 100 Home Profiles. No credit card required.",
   "pub.agents.signin": "Already use SuCasa? Sign in",
   "pub.agents.final_eyebrow": "Start with the people you already know",
   "pub.agents.final_title": "Which past client could become your next listing?",
-  "pub.agents.final_sub": "100 Home Profiles free. No credit card required.",
+  "pub.agents.final_sub": "Your first 100 Home Profiles stay free. No credit card required.",
   "pub.agents.final_cta": "See Agent Plans",
   "pub.agents.final_free": "Start free",
 
@@ -1170,7 +1170,7 @@ export const en = {
   // ------------------------------------------------------- public: /lenders
   "pub.lenders.eyebrow": "SuCasa for mortgage lenders",
   "pub.lenders.h1": "Find your next purchase loan in your database.",
-  "pub.lenders.sub": "Find purchase, refinance and home equity conversations among past borrowers and leads. SuCasa highlights the loan and property facts behind each review.",
+  "pub.lenders.sub": "SuCasa uses mortgage and equity data to help you find purchase opportunities among past borrowers and leads.",
   "pub.lenders.cta_primary": "Start Free Discovery",
   "pub.lenders.cta_pricing": "View pricing",
   "pub.lenders.microcopy": "Review up to 100 contacts. No card, contract or automatic outreach.",

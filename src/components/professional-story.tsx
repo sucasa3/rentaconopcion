@@ -40,11 +40,9 @@ const stories = {
 export function ProfessionalStory({
   role,
   start,
-  links,
 }: {
   role: PreviewKind;
   start: ReactNode;
-  links: ReactNode;
 }) {
   const { t } = useLanguage();
   const [paused, setPaused] = useState(false);
@@ -68,28 +66,15 @@ export function ProfessionalStory({
             <h1>
               {agent ? (
                 <>
-                  Your next listing <em>already knows</em> your name.
+                  Could a past buyer be <em>your next seller?</em>
                 </>
               ) : (
                 <>
-                  Your next loan <em>could be in</em> your database.
+                  Who’s getting ready to <em>buy again?</em>
                 </>
               )}
             </h1>
-            <p className="sc-copy">
-              {t(agent ? "pub.agents.sub" : "pub.lenders.sub")}{" "}
-              <strong>See who to call, why now and what to say.</strong>
-            </p>
-            <div className="sc-actions">
-              {start}
-              <a href="#matchup">
-                Try a Matchup <ArrowRight size={16} />
-              </a>
-            </div>
-            <p className="sc-small">
-              {t(agent ? "pub.agents.microcopy" : "pub.lenders.microcopy")}
-            </p>
-            <div className="sc-links">{links}</div>
+            <p className="sc-copy">{t(agent ? "pub.agents.sub" : "pub.lenders.sub")}</p>
           </div>
           <div className="sc-property">
             <img src={photo.url} alt="" fetchPriority="high" />

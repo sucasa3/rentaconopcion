@@ -86,7 +86,7 @@ export function DiscoveryExample({ role, start }: { role: PreviewKind; start: Re
             </li>
           ))}
         </ol>
-        <div className="sc-actions">{start}</div>
+        <div className="sc-actions">{start}<a href="#matchup">Try a Matchup ↓</a></div>
       </div>
       <OpportunityReport
         sample

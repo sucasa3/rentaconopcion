@@ -31,15 +31,12 @@ function AgentsLandingPage() {
   const track = (action: Action) => void record({ data: { action, ...getAgentAttribution() } });
   useEffect(() => { void record({ data: { action: "agent_landing_view", ...getAgentAttribution() } }); }, [record]);
   return <div className="min-h-screen overflow-x-hidden bg-background text-foreground"><SiteHeader /><main className="pro-landing">
-    <ProfessionalStory role="agent" start={<Button asChild size="lg" className="min-h-12 bg-sucasa-orange text-sucasa-orange-foreground hover:bg-sucasa-orange/90"><Link to="/agent-start" search={{ source: "agents_hero" }} onClick={() => track("agent_start_clicked")}>Discover my opportunities free <ArrowRight /></Link></Button>} links={<>
-      <Button asChild size="lg" variant="outline" className="min-h-12"><Link to="/agents/pricing" onClick={() => track("agent_pricing_clicked")}>{t("pub.agents.cta_pricing")}</Link></Button>
-      <Link to="/agent-start" search={{ source: "agents_signin" }} onClick={() => track("agent_signin_clicked")} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary">{t("pub.agents.signin")} <ChevronRight className="h-4 w-4" /></Link>
-    </>} />
+    <ProfessionalStory role="agent" start={<Button asChild size="lg" className="min-h-12 bg-sucasa-orange text-sucasa-orange-foreground hover:bg-sucasa-orange/90"><Link to="/agent-start" search={{ source: "agents_hero" }} onClick={() => track("agent_start_clicked")}>Discover my opportunities free <ArrowRight /></Link></Button>} />
     <FourAnswers audience="agent" />
     <ProfessionalBenefits role="agent" />
     <TrustStatement kind="agent" />
     <section className="bg-sucasa-navy py-12 text-primary-foreground sm:py-16"><div className="mx-auto grid max-w-6xl gap-6 px-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-      <div><p className="text-sm font-semibold text-sucasa-orange">{t("pub.agents.final_eyebrow")}</p><h2 className="mt-2 text-3xl font-semibold sm:text-4xl">{t("pub.agents.final_title")}</h2><p className="mt-3 max-w-2xl text-primary-foreground/70">{t("pub.agents.final_sub")}</p></div>
+      <div><p className="text-sm font-semibold text-sucasa-orange">{t("pub.agents.final_eyebrow")}</p><h2 className="mt-2 text-3xl font-semibold sm:text-4xl">{t("pub.agents.final_title")}</h2><p className="mt-3 max-w-2xl text-primary-foreground/70">{t("pub.agents.final_sub")}</p><Link to="/agent-start" search={{ source: "agents_signin" }} onClick={() => track("agent_signin_clicked")} className="sc-signin">{t("pub.agents.signin")} <ChevronRight className="h-4 w-4" /></Link></div>
       <div className="flex flex-col gap-3 sm:flex-row"><Button asChild size="lg" className="min-h-12 bg-sucasa-orange text-sucasa-orange-foreground hover:bg-sucasa-orange/90"><Link to="/agents/pricing" onClick={() => track("agent_pricing_clicked")}>{t("pub.agents.final_cta")} <ArrowRight /></Link></Button><Button asChild size="lg" variant="outline" className="min-h-12 border-primary-foreground/25 bg-transparent text-primary-foreground hover:bg-primary-foreground/10"><Link to="/agent-start" search={{ source: "agents_final" }} onClick={() => track("agent_start_clicked")}>{t("pub.agents.final_free")}</Link></Button></div>
     </div></section>
   </main><SiteFooter /></div>;
